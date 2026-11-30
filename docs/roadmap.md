@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-10-20
+last_updated: 2026-11-30
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -15,19 +15,19 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - The store port, migrations, and the SQLite, PostgreSQL and D1 adapters, each passing the store conformance suite in CI.
 - One Fetch handler served by both runtimes, with the security headers of invariant 5 and a health check.
 - The Docker image, smoke-tested in CI, and the Workers template, tested in workerd.
+- The logger port, which redacts secret-bearing fields and URL credentials (invariant 2).
 
 ## Toward 0.0.1
 
 0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes.
 
-1. **Logout in `@codenhub/oidc`.** RP-initiated logout, upstream in codenhub. It is the first known gap, and 0.0.1's sign-out needs it.
-2. **`OidcStore` in every adapter,** passing `@codenhub/oidc/testing`'s conformance cases on each database.
-3. **Signing keys and the master secret:** key generation on first run, encryption at rest, JWKS.
-4. **The setup token and the first admin.**
-5. **Users, sessions and the login page,** server-rendered, with CSRF protection.
-6. **Apps and client secrets,** through a minimal admin API.
-7. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent.
-8. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
+1. **`OidcStore` in every adapter,** passing `@codenhub/oidc/testing`'s conformance cases on each database.
+2. **Signing keys and the master secret:** key generation on first run, encryption at rest, JWKS.
+3. **The setup token and the first admin.**
+4. **Users, sessions and the login page,** server-rendered, with CSRF protection.
+5. **Apps and client secrets,** through a minimal admin API.
+6. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent, and sign-out through its RP-initiated and back-channel logout.
+7. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
 
 ## Toward 0.1
 
