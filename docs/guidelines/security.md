@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: How the invariants turn into code, for anyone writing or reviewing a change.
 ---
 
@@ -55,7 +55,7 @@ scope: How the invariants turn into code, for anyone writing or reviewing a chan
 
 ## Outbound calls and dependencies
 
-Symbolon calls only the services the operator configured: their mail transport, their database. No telemetry, no update checks, no breached-password lookups unless the operator turned them on ([invariant 11](../specs/invariants.md#11-free-forever)).
+Symbolon calls only the services the operator configured: their mail transport, their database, and the back-channel logout URIs admins register for their apps. No telemetry, no update checks, no breached-password lookups unless the operator turned them on ([invariant 11](../specs/invariants.md#11-free-forever)).
 
 Every dependency is a trust decision. The rule in [Coding guidelines](code.md#architecture-and-design) on adding dependencies applies with extra force to anything that runs at install time or handles secrets.
 
