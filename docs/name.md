@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-10-20
+last_updated: 2026-11-30
 scope: What the name Symbolon means and why the project carries it.
 ---
 
@@ -28,7 +28,7 @@ An identity provider is a modern symbolon practice:
 The project holds the name where people will look for it:
 
 - **GitHub:** the repository `codenhub/symbolon`, and the image `ghcr.io/codenhub/symbolon`.
-- **npm:** the package `symbolon`, published as a placeholder (`0.0.0`, no code) on 2026-10-20, and the `symbolon` organization, which owns the `@symbolon` scope. Symbolon does not ship on npm; these exist so that nothing else can publish an "identity provider" under its name. The placeholder's README says so and points to this repository. It may become a real package later, such as an integration helper.
+- **npm:** the package `symbolon`, published as a placeholder (`0.0.0`, no code), and the `symbolon` organization, which owns the `@symbolon` scope. Symbolon does not ship on npm; these exist so that nothing else can publish an "identity provider" under its name. The placeholder's README says so and points to this repository. It may become a real package later, such as an integration helper.
 
 Docker Hub and trademark conflicts were not checked.
 
