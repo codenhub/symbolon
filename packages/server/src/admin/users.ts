@@ -1,9 +1,12 @@
 import { email, object, optional, pipe, searchParams, string } from "@codenhub/validation";
 import { randomId, randomToken, sha256, type Role, type User, type UserStatus } from "@symbolon/core";
 
+import { INVITATION_LINK_SECONDS } from "../emails";
+import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors } from "../pages/forms";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
+import { mailAccountLink, pendingInvitations } from "../registration";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -27,6 +30,10 @@ import {
 export const PASSWORD_LINK_SECONDS = 7 * 86_400;
 
 const MAX_SEARCH_LENGTH = 100;
+
+const inviteForm = searchParams(
+  object({ email: pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email()) }),
+);
 
 const userForm = searchParams(
   object({
@@ -173,6 +180,109 @@ function newUserPage(
       </form>
     `,
   });
+}
+
+function invitePage(
+  context: Context,
+  roles: readonly Role[],
+  mine: readonly Role[],
+  state: { email?: string | undefined; chosen?: readonly Role[]; errors?: FieldErrors; status?: number },
+): Response {
+  const { t } = context;
+  const errors = state.errors ?? {};
+  return adminPage(context, {
+    title: t("users.inviteTitle"),
+    section: "users",
+    status: state.status,
+    alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
+    body: html`
+      <form class="card stack" method="post" action="/admin/users/invite" novalidate>
+        ${csrfField(context)}
+        ${field({
+          name: "email",
+          label: t("common.email"),
+          type: "email",
+          autocomplete: "off",
+          value: state.email,
+          error: errors["email"],
+          maxLength: MAX_EMAIL_LENGTH,
+          hasFocus: true,
+        })}
+        ${roleChoices(context, roles, state.chosen ?? [], mine)}
+        <p class="text-body hint">${t("users.inviteHint", { days: INVITATION_LINK_SECONDS / 86_400 })}</p>
+        <div class="cluster">
+          <button class="btn primary" type="submit">${t("users.inviteSubmit")}</button>
+          <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
+        </div>
+      </form>
+    `,
+  });
+}
+
+function inviteNeedsMail(context: Context): Response {
+  return adminPage(context, {
+    title: context.t("users.inviteTitle"),
+    section: "users",
+    status: 409,
+    body: html`
+      <p class="text-body">${context.t("users.inviteNeedsMail")}</p>
+    `,
+  });
+}
+
+// The invitations still waiting, for the users list. Their addresses are shown to `users:read`, which sees
+// every user's address anyway.
+async function invitationList(context: Context): Promise<Html | false> {
+  const { t } = context;
+  const { store } = context.services;
+  const pending = await pendingInvitations(store, context.now);
+  if (pending.length === 0) {
+    return false;
+  }
+  const [mine, roles] = await Promise.all([actorRoles(context), store.roles.list()]);
+  const inviterIds = [...new Set(pending.map(({ invitation }) => invitation.invitedBy ?? ""))];
+  const found = await Promise.all(inviterIds.map((id) => store.users.findById(id)));
+  const inviters = new Map(inviterIds.map((id, index) => [id, found[index]?.user.email ?? t("users.deletedUser")]));
+  const rows = pending.map(({ invitation }) => {
+    const granted = roles.filter((role) => invitation.roles.includes(role.id));
+    const canRevoke = context.permissions.has("users:write") && mayGrant(mine, granted);
+    return html`
+      <tr>
+        <td>${invitation.email}</td>
+        <td>${inviters.get(invitation.invitedBy ?? "") ?? ""}</td>
+        <td>${granted.length === 0 ? "—" : granted.map((role) => role.name).join(", ")}</td>
+        <td>${formatTime(context, invitation.expiresAt)}</td>
+        <td>
+          ${
+            canRevoke &&
+            html`
+              <form method="post" action="/admin/users/invitations/${invitation.id}/revoke">
+                ${csrfField(context)}
+                <button class="btn destructive secondary sm" type="submit">${t("users.revokeInvitation")}</button>
+              </form>
+            `
+          }
+        </td>
+      </tr>
+    `;
+  });
+  return html`
+    <section class="stack">
+      <h2 class="text-title-sm">${t("users.invitations")}</h2>
+      ${table(
+        t("users.invitations"),
+        [
+          t("common.email"),
+          t("users.invitedBy"),
+          t("users.roles"),
+          t("users.invitationExpires"),
+          t("users.invitationAction"),
+        ],
+        rows,
+        "",
+      )}
+    </section>
+  `;
 }
 
 async function userPage(
@@ -394,6 +504,8 @@ export const userRoutes: readonly AppRoute[] = [
       const roles = await store.roles.list();
       const roleId = roles.find((role) => role.id === context.url.searchParams.get("role"))?.id;
       const found = await store.users.list({ search, roleId, limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE });
+      const canInvite = context.permissions.has("users:write") && (await mailSettings(context.services)) !== undefined;
+      const invitations = await invitationList(context);
       const rows = found.items.map(
         (user) => html`
           <tr>
@@ -448,12 +560,20 @@ export const userRoutes: readonly AppRoute[] = [
               </select>
               <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
             </form>
-            ${
-              context.permissions.has("users:write") &&
-              html`
-                <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
-              `
-            }
+            <div class="cluster">
+              ${
+                canInvite &&
+                html`
+                  <a class="btn secondary" href="/admin/users/invite">${t("users.invite")}</a>
+                `
+              }
+              ${
+                context.permissions.has("users:write") &&
+                html`
+                  <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
+                `
+              }
+            </div>
           </div>
           ${table(
             t("users.title"),
@@ -461,7 +581,7 @@ export const userRoutes: readonly AppRoute[] = [
             rows,
             search === "" && roleId === undefined ? t("users.none") : t("users.noMatch"),
           )}
-          ${pager(context, found.total)}
+          ${pager(context, found.total)} ${invitations}
         `,
       });
     },
@@ -529,6 +649,77 @@ export const userRoutes: readonly AppRoute[] = [
         });
       }
       return passwordLinkPage(context, user, t("users.createdTitle"));
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/users/invite",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      if ((await mailSettings(context.services)) === undefined) {
+        return inviteNeedsMail(context);
+      }
+      return invitePage(context, await context.services.store.roles.list(), await actorRoles(context), {});
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/users/invite",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const settings = await mailSettings(context.services);
+      if (settings === undefined) {
+        return inviteNeedsMail(context);
+      }
+      const [roles, mine] = await Promise.all([store.roles.list(), actorRoles(context)]);
+      const chosen = postedRoles(context, roles);
+      const parsed = inviteForm(context.form);
+      if (!parsed.ok) {
+        return invitePage(context, roles, mine, {
+          email: context.form.get("email")?.slice(0, MAX_EMAIL_LENGTH),
+          chosen,
+          errors: fieldErrors(context, parsed.error),
+          status: 400,
+        });
+      }
+      if (!mayGrant(mine, chosen)) {
+        return forbidden(context);
+      }
+      const { user } = admin(context);
+      const request = {
+        email: parsed.value.email,
+        roles: chosen.map((role) => role.id),
+        invitedBy: { id: user.id, email: user.email },
+      };
+      // The same for an address that has an account, which is told so by email (invariant 3).
+      afterResponse(context, "invitation_failed", () => mailAccountLink(context, settings, request));
+      return redirect("/admin/users?done=invited");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/users/invitations/:id/revoke",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const id = context.params["id"] ?? "";
+      const found = (await pendingInvitations(store, context.now)).find(({ invitation }) => invitation.id === id);
+      if (found === undefined) {
+        return notFound(context);
+      }
+      const granted = (await store.roles.list()).filter((role) => found.invitation.roles.includes(role.id));
+      if (!mayGrant(await actorRoles(context), granted)) {
+        return forbidden(context);
+      }
+      // Spending a token takes no audit entry, so the entry follows it.
+      if ((await store.oneTimeTokens.consume(found.token.hash, "invitation", context.now)) !== undefined) {
+        await store.audit.record(auditBy(context, "user.invitation_revoked", { type: "invitation", id }));
+      }
+      return redirect("/admin/users?done=invitationRevoked");
     },
   },
   {

@@ -511,9 +511,9 @@ describe("second factor", () => {
     const { browser: owner } = await signedIn(app, "owner@example.com", ["owner"]);
     const { browser: member } = await signedIn(app, "member@example.com", []);
 
-    const on = await owner.submit("/admin/settings", { mfa_required: "on" });
+    const on = await owner.submit("/admin/settings", { mfa_required: "on", registration: "closed" });
     const isOn = await app.store.settings.get(MFA_REQUIRED_SETTING);
-    const off = await owner.submit("/admin/settings", {});
+    const off = await owner.submit("/admin/settings", { registration: "closed" });
 
     expect(on.headers.get("Location")).toBe("/admin/settings?done=saved");
     expect(isOn).toBe(true);

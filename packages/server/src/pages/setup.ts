@@ -21,9 +21,11 @@ import { page } from "./layout";
 export const MAX_NAME_LENGTH = 100;
 /** The longest email address, as SMTP allows. */
 export const MAX_EMAIL_LENGTH = 254;
-// A password's UTF-16 length bound, before checkNewPassword counts its characters: four units per character
-// at most, after NFKC.
-const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
+/**
+ * A password's UTF-16 length bound, before checkNewPassword counts its characters: four units per character at
+ * most, after NFKC.
+ */
+export const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
 
 const setupForm = searchParams(
   object({

@@ -18,6 +18,7 @@ import {
 import { MFA_REQUIRED_SETTING } from "../mfa";
 import { checkbox, csrfField, field, select, type FieldErrors } from "../pages/forms";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
+import { REGISTRATION_MODES, REGISTRATION_SETTING, registrationMode, type RegistrationMode } from "../registration";
 import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -51,11 +52,18 @@ function savedForm(stored: StoredMail | undefined): MailForm {
 
 async function settingsPage(
   context: Context,
-  state: { mail?: MailForm; errors?: FieldErrors; alert?: string; status?: number } = {},
+  state: {
+    mail?: MailForm;
+    mode?: RegistrationMode;
+    errors?: FieldErrors;
+    alert?: string;
+    status?: number;
+  } = {},
 ): Promise<Response> {
   const { t } = context;
   const { store } = context.services;
   const isMfaRequired = (await store.settings.get(MFA_REQUIRED_SETTING)) === true;
+  const mode = state.mode ?? (await registrationMode(store));
   const saved = await mailSettings(context.services);
   const mail = state.mail ?? savedForm(saved);
   const errors = state.errors ?? {};
@@ -74,6 +82,11 @@ async function settingsPage(
     resend: "settings.providerResend",
     postmark: "settings.providerPostmark",
   } as const;
+  const modeLabel = {
+    closed: "settings.registrationClosed",
+    invite_only: "settings.registrationInviteOnly",
+    open: "settings.registrationOpen",
+  } as const;
   return adminPage(context, {
     title: t("settings.title"),
     section: "settings",
@@ -88,6 +101,17 @@ async function settingsPage(
           label: t("settings.mfaRequired"),
           hint: t("settings.mfaRequiredHint"),
           isChecked: isMfaRequired,
+        })}
+        ${select({
+          name: "registration",
+          label: t("settings.registration"),
+          hint: t("settings.registrationHint"),
+          error: errors["registration"],
+          choices: REGISTRATION_MODES.map((value) => ({
+            value,
+            label: t(modeLabel[value]),
+            isChosen: mode === value,
+          })),
         })}
         <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
       </form>
@@ -281,6 +305,22 @@ export const settingsRoutes: readonly AppRoute[] = [
     recent: true,
     async handle(context) {
       const { store } = context.services;
+      const mode = REGISTRATION_MODES.find((value) => value === context.form.get("registration"));
+      // Signing up confirms the address by email, so open registration needs mail.
+      if (mode === undefined || (mode === "open" && (await mailSettings(context.services)) === undefined)) {
+        return settingsPage(context, {
+          errors: { registration: context.t(mode === undefined ? "field.required" : "settings.openNeedsMail") },
+          alert: context.t("common.problems"),
+          status: 400,
+        });
+      }
+      if ((await registrationMode(store)) !== mode) {
+        await store.settings.set(
+          REGISTRATION_SETTING,
+          mode,
+          auditBy(context, "settings.updated", { type: "settings", id: REGISTRATION_SETTING }, { value: mode }),
+        );
+      }
       const isMfaRequired = context.form.get("mfa_required") !== null;
       if (((await store.settings.get(MFA_REQUIRED_SETTING)) === true) !== isMfaRequired) {
         await store.settings.set(
@@ -314,6 +354,13 @@ export const settingsRoutes: readonly AppRoute[] = [
         });
       }
       const { settings } = choice;
+      if (settings === null && (await registrationMode(store)) === "open") {
+        return settingsPage(context, {
+          errors: { provider: context.t("settings.mailNeededByOpen") },
+          alert: context.t("common.problems"),
+          status: 409,
+        });
+      }
       // The audit entry names the provider, never the address, the server or the secret.
       await store.settings.set(
         MAIL_SETTING,
