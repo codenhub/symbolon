@@ -141,6 +141,7 @@ async function checkValues(
   context: Context,
   values: AppValues,
   roles: readonly Role[],
+  keptUserIds: readonly string[],
 ): Promise<{ ok: true; fields: AppFields } | { ok: false; errors: FieldErrors }> {
   const { t } = context;
   const errors: Record<string, string> = {};
@@ -180,8 +181,10 @@ async function checkValues(
   }
   const allowedRoleIds = roles.filter((role) => values.allowedRoleIds.includes(role.id)).map((role) => role.id);
   const emails = [...new Set(lines(values.allowedUsers).map((line) => line.toLowerCase()))];
-  const allowedUserIds: string[] = [];
-  if (values.access === "restricted") {
+  // Without access to users, the field is not shown and the users already listed stay: looking an email up would
+  // tell whether it has an account.
+  const allowedUserIds: string[] = seesUsers(context) ? [] : [...keptUserIds];
+  if (values.access === "restricted" && seesUsers(context)) {
     if (emails.length > MAX_ALLOWED_USERS) {
       errors["allowedUsers"] = t("apps.tooManyUsers", { max: MAX_ALLOWED_USERS });
     } else {
@@ -192,7 +195,7 @@ async function checkValues(
       );
       const unknown = emails.filter((_, index) => found[index] === undefined);
       if (unknown.length > 0) {
-        // The admin can list users already, so naming the addresses with no account tells them nothing new.
+        // The admin can list users, so naming the addresses with no account tells them nothing new.
         errors["allowedUsers"] = t("apps.unknownUsers", { emails: unknown.slice(0, 5).join(", ") });
       }
       allowedUserIds.push(...found.flatMap((credentials) => (credentials === undefined ? [] : [credentials.user.id])));
@@ -373,14 +376,22 @@ function appForm(
             })),
           })
         }
-        ${textarea({
-          name: "allowedUsers",
-          label: t("apps.allowedUsers"),
-          value: values.allowedUsers,
-          error: errors["allowedUsers"],
-          hint: t("apps.allowedUsersHint", { max: MAX_ALLOWED_USERS }),
-          rows: 3,
-        })}
+        ${
+          seesUsers(context)
+            ? textarea({
+                name: "allowedUsers",
+                label: t("apps.allowedUsers"),
+                value: values.allowedUsers,
+                error: errors["allowedUsers"],
+                hint: t("apps.allowedUsersHint", { max: MAX_ALLOWED_USERS }),
+                rows: 3,
+              })
+            : html`
+                <p class="text-body hint">
+                  ${t("apps.allowedUsersHidden", { count: state.app?.allowedUserIds.length ?? 0 })}
+                </p>
+              `
+        }
         ${
           state.canWrite &&
           html`
@@ -440,7 +451,15 @@ async function secretPage(
   });
 }
 
+/** Whether the signed-in admin may see who has an account, and so the emails of the users an app lists. */
+function seesUsers(context: Context): boolean {
+  return context.permissions.has("users:read");
+}
+
 async function allowedEmails(context: Context, app: App): Promise<readonly string[]> {
+  if (!seesUsers(context)) {
+    return [];
+  }
   const found = await Promise.all(app.allowedUserIds.map((id) => context.services.store.users.findById(id)));
   return found.flatMap((credentials) => (credentials === undefined ? [] : [credentials.user.email]));
 }
@@ -460,7 +479,9 @@ async function appPage(
     store.consents.listForApp(app.clientId, { limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE }),
   ]);
   const values = state.values ?? valuesOf(app, await allowedEmails(context, app));
-  const consentUsers = await Promise.all(consents.items.map((consent) => store.users.findById(consent.userId)));
+  const consentUsers = seesUsers(context)
+    ? await Promise.all(consents.items.map((consent) => store.users.findById(consent.userId)))
+    : [];
 
   const facts = html`
     <dl class="stack tight text-body">
@@ -562,7 +583,15 @@ async function appPage(
   const consentRows = consents.items.map(
     (consent, index) => html`
       <tr>
-        <td>${consentUsers[index]?.user.email ?? consent.userId}</td>
+        <td>
+          ${
+            consentUsers[index] === undefined
+              ? html`
+                  <code class="code">${consent.userId}</code>
+                `
+              : consentUsers[index].user.email
+          }
+        </td>
         <td>${consent.scopes.join(" ")}</td>
         <td>${formatTime(context, consent.updatedAt)}</td>
         <td>
@@ -591,7 +620,7 @@ async function appPage(
         <h2 class="text-title-sm">${t("apps.consents")}</h2>
         ${table(
           t("apps.consents"),
-          [t("common.email"), t("apps.scopes"), t("apps.consentChanged"), ""],
+          [seesUsers(context) ? t("common.email") : t("apps.userId"), t("apps.scopes"), t("apps.consentChanged"), ""],
           consentRows,
           t("apps.noConsents"),
         )}
@@ -686,7 +715,7 @@ export const appRoutes: readonly AppRoute[] = [
       }
       const roles = await store.roles.list();
       const values = postedValues(context, authMethod);
-      const checked = await checkValues(context, values, roles);
+      const checked = await checkValues(context, values, roles, []);
       if (!checked.ok) {
         return adminPage(context, {
           title: t("apps.newTitle"),
@@ -732,7 +761,7 @@ export const appRoutes: readonly AppRoute[] = [
     handle: withApp(async (context, app) => {
       const { store } = context.services;
       const values = postedValues(context, app.authMethod);
-      const checked = await checkValues(context, values, await store.roles.list());
+      const checked = await checkValues(context, values, await store.roles.list(), app.allowedUserIds);
       if (!checked.ok) {
         return appPage(context, app, { values, errors: checked.errors, status: 400 });
       }

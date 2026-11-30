@@ -371,6 +371,37 @@ describe("apps", () => {
     const [registered] = await app.store.apps.list();
     expect(registered).toMatchObject({ type: "public", requirePkce: true, allowedUserIds: [member.id], secrets: [] });
   });
+
+  // Looking an email up would tell an admin who may not see users whether it has an account.
+  it("shouldShowNoEmailsToAnAppManagerWithoutAccessToUsers", async () => {
+    const app = await instance();
+    const { browser: owner } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app, { email: "member@example.com" });
+    await owner.submit("/admin/apps/new", {
+      ...fields,
+      authMethod: "none",
+      access: "restricted",
+      allowedUsers: "member@example.com",
+    });
+    const [registered] = await app.store.apps.list();
+    const clientId = registered?.clientId ?? "";
+    await app.store.consents.save(member.id, clientId, ["openid"], START, audit("consent.granted"));
+    const manager = await addRole(app, "App manager", ["apps:read", "apps:write"]);
+    const { browser } = await signedIn(app, "apps@example.com", [manager.id]);
+
+    const page = await (await browser.get(`/admin/apps/${clientId}`)).text();
+    const saved = await browser.submit(`/admin/apps/${clientId}`, {
+      ...fields,
+      access: "restricted",
+      allowedUsers: "nobody@example.com",
+    });
+
+    expect(page).not.toContain("member@example.com");
+    expect(page).toContain(member.id);
+    expect(page).toContain("1 user is listed one by one.");
+    expect(saved.status).toBe(303);
+    expect((await app.store.apps.find(clientId))?.allowedUserIds).toEqual([member.id]);
+  });
 });
 
 describe("keys", () => {

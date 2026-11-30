@@ -241,6 +241,9 @@ export const en = {
     accessRestricted: "Only the roles and users chosen",
     allowedRoles: "Roles that can sign in",
     allowedUsers: "Users that can sign in",
+    allowedUsersHidden:
+      "{count, plural, =0 {No users are listed one by one.} one {# user is listed one by one.} other {# users are listed one by one.}} Seeing or changing them takes access to users.",
+    userId: "User id",
     allowedUsersHint: "Email addresses, one per line, at most {max}. For more, use a role.",
     tooManyUsers: "List at most {max} users. For more, use a role.",
     unknownUsers: "No account has these addresses: {emails}.",
