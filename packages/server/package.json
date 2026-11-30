@@ -16,7 +16,8 @@
     "@codenhub/jwt": "catalog:",
     "@codenhub/oidc": "catalog:",
     "@codenhub/validation": "catalog:",
-    "@symbolon/core": "workspace:*"
+    "@symbolon/core": "workspace:*",
+    "uqr": "catalog:"
   },
   "devDependencies": {
     "@codenhub/styles": "catalog:",
