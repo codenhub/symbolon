@@ -103,6 +103,14 @@ export interface UserStore {
     audit: AuditEntry | undefined,
   ): Promise<void>;
   /**
+   * Replaces a hash with a stronger hash of the same password, after a sign-in proved the password. Sessions
+   * are kept: the password did not change.
+   *
+   * @param previousHash - The hash the sign-in checked. Nothing changes when the stored hash is no longer it, so a
+   *   password changed in the meantime is never overwritten with a hash of the old one.
+   */
+  rehashPassword(id: string, passwordHash: string, previousHash: string): Promise<void>;
+  /**
    * Replaces a user's role memberships.
    *
    * @throws {StoreError} `not_found`, or `last_owner` when no active owner would remain.

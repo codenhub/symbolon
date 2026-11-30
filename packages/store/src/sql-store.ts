@@ -180,6 +180,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
           ),
         );
       },
+      async rehashPassword(id, passwordHash, previousHash) {
+        await batch([
+          sql`UPDATE users SET password_hash = ${passwordHash} WHERE id = ${id} AND password_hash = ${previousHash}`,
+        ]);
+      },
       async setRoles(id, roleIds, audit) {
         await batch([
           userExists(id),
