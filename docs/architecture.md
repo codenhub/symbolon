@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: Workspace layout, dependency direction, the runtime boundary, and the structural decisions behind them.
 ---
 
@@ -42,13 +42,13 @@ apps/node, apps/workers
 
 ### Ports live in core
 
-The `Store` interface is declared in `core`, where it is used, and `store` implements against it. The scope placed the storage interfaces in `store`; that makes `core` depend on `store` for its types while `store` needs `core`'s domain types for its records, a cycle. Declaring the port in its consumer is the usual way out, and it means a new runtime implements interfaces from one package.
+The `Store` interface is declared in `core`, where it is used, and `store` implements against it. Declaring a port in its consumer means a new runtime implements interfaces from one package. Rejected: the storage interfaces in `store`, as in [the scope's proposed layout](scope.md), which makes `core` depend on `store` for its types while `store` needs `core`'s domain types for its records, a cycle.
 
 The `Logger` port differs in one way: `core` also implements it, with `createLogger`, so redaction (invariant 2) is written once. A runtime hands it only the sink, a function that writes a line; both apps pass `console.error`, which Docker and Workers Logs collect.
 
 ### `server` is separate from `core`
 
-The scope proposed `apps/server` for the HTTP layer. It is a package instead, because both runtimes serve the same handler: `apps/node` and `apps/workers` are each a few dozen lines that build a store, call `createHandler`, and serve it. Keeping HTTP out of `core` keeps the domain testable without requests, and keeps request parsing, cookies and headers in one place, where invariants 4 and 5 are enforced.
+The HTTP layer is a package because both runtimes serve the same handler: `apps/node` and `apps/workers` are each a few dozen lines that build a store, call `createHandler`, and serve it. Keeping HTTP out of `core` keeps the domain testable without requests, and keeps request parsing, cookies and headers in one place, where invariants 4 and 5 are enforced. Rejected: `apps/server`, as in the scope's proposed layout, which makes the handler an app of its own when it is what both apps serve.
 
 ## Runtime boundary
 
