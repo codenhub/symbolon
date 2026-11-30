@@ -190,7 +190,12 @@ export interface SessionStore {
   ): Promise<void>;
   /** Ends a session. Nothing happens when it does not exist. */
   delete(id: string, audit: AuditEntry | undefined): Promise<void>;
-  /** Ends every session of a user except one. */
+  /**
+   * Ends every session of a user except one, and revokes the tokens apps got in them. Ending them all revokes every
+   * token the user holds, so an account taken over is cut off every app.
+   *
+   * @param exceptId - The session to keep; `undefined` ends them all.
+   */
   deleteForUser(userId: string, exceptId: string | undefined, audit: AuditEntry | undefined): Promise<void>;
 }
 

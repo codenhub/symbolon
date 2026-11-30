@@ -360,6 +360,32 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "ending a user's sessions revokes what apps got in them, and ending them all revokes every token",
+    async run(store) {
+      const member = await addUser(store);
+      const kept = session(member.id);
+      const ended = session(member.id);
+      await store.sessions.create(kept, id("cookie"), undefined);
+      await store.sessions.create(ended, id("cookie"), undefined);
+      const keptTokens = await issueTokens(store, { subject: member.id, clientId: "any", sessionId: kept.id });
+      const endedTokens = await issueTokens(store, { subject: member.id, clientId: "any", sessionId: ended.id });
+      const sessionless = await issueTokens(store, { subject: member.id, clientId: "any" });
+      await store.sessions.deleteForUser(member.id, kept.id, audit("user.sessions_ended"));
+      same(
+        (await store.sessions.listForUser(member.id)).map((s) => s.id),
+        [kept.id],
+        "only the kept session",
+      );
+      check(!(await isRevoked(store, keptTokens.accessKey)), "the kept session's tokens still work");
+      check(await isRevoked(store, endedTokens.accessKey), "the ended session's tokens are revoked");
+      check(!(await isRevoked(store, sessionless.accessKey)), "tokens from no ended session still work");
+      await store.sessions.deleteForUser(member.id, undefined, audit("user.sessions_ended"));
+      same(await store.sessions.listForUser(member.id), [], "every session ended");
+      check(await isRevoked(store, keptTokens.accessKey), "every token revoked");
+      check(await isRevoked(store, sessionless.accessKey), "tokens outliving their session revoked");
+    },
+  },
+  {
     name: "a rehash keeps the sessions and never overwrites a password changed meanwhile",
     async run(store) {
       const member = await addUser(store);

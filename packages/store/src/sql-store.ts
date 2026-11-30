@@ -321,7 +321,17 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async deleteForUser(userId, exceptId, audit) {
         const condition =
           exceptId === undefined ? sql`user_id = ${userId}` : sql`user_id = ${userId} AND id <> ${exceptId}`;
-        await batch(audited([sql`DELETE FROM sessions WHERE ${frag(condition)}`], audit));
+        // Ending them all cuts the user off every app, including tokens that outlived the session they came from.
+        const granted =
+          exceptId === undefined
+            ? sql`subject = ${userId}`
+            : sql`session_id IN (SELECT id FROM sessions WHERE ${frag(condition)})`;
+        await batch(
+          audited(
+            [...revokeGrants(granted, audit?.at ?? nowSeconds()), sql`DELETE FROM sessions WHERE ${frag(condition)}`],
+            audit,
+          ),
+        );
       },
     },
 
