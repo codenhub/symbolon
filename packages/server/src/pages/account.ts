@@ -8,6 +8,7 @@ import {
 } from "@symbolon/core";
 
 import { auditBy, formatTime, table } from "../admin/layout";
+import { mailSettings } from "../mail";
 import { confirmTotp, isMfaRequired, pendingTotpSecret, recoveryHashes } from "../mfa";
 import { endingSessions } from "../oidc/logout";
 import type { SignedIn } from "../sessions";
@@ -31,6 +32,7 @@ const NOTICES = [
   "sessionEnded",
   "otherSessionsEnded",
   "appRemoved",
+  "confirmationSent",
 ] as const;
 
 const profileForm = searchParams(object({ name: string({ trim: true, max: MAX_NAME_LENGTH }) }));
@@ -73,7 +75,8 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const { store } = context.services;
   const { user, session: current } = me(context);
   const errors = state.errors ?? {};
-  const [factor, isRequired, sessions, consents, apps] = await Promise.all([
+  const [settings, factor, isRequired, sessions, consents, apps] = await Promise.all([
+    mailSettings(context.services),
     store.mfa.findTotp(user.id),
     isMfaRequired(store, user.id),
     store.sessions.listForUser(user.id),
@@ -99,9 +102,26 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           error: errors["name"],
           maxLength: MAX_NAME_LENGTH,
         })}
-        <p class="text-body hint">${t("account.email", { email: user.email })}</p>
         <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
       </form>
+      <p class="text-body">
+        ${t("account.email", { email: user.email })}
+        ${
+          !user.isEmailVerified &&
+          html`
+            <span class="badge">${t("account.emailUnconfirmed")}</span>
+          `
+        }
+      </p>
+      ${
+        settings !== undefined &&
+        html`
+          <div class="cluster">
+            ${!user.isEmailVerified && postButton(context, "/account/email/confirm", t("account.sendConfirmation"))}
+            <a class="btn secondary" href="/account/email">${t("account.changeEmail")}</a>
+          </div>
+        `
+      }
     `,
   );
 

@@ -1,5 +1,5 @@
 import type { Provider } from "@codenhub/oidc/provider";
-import type { Config, Logger, PasswordHasher, Permission, SecretBox, Signer, Store } from "@symbolon/core";
+import type { Config, Logger, PasswordHasher, Permission, SecretBox, SendSmtp, Signer, Store } from "@symbolon/core";
 
 import type { Locale, Translate } from "../i18n";
 import type { SignedIn } from "../sessions";
@@ -31,8 +31,13 @@ export interface Services {
   readonly keys: SigningKeys;
   /** The OpenID Provider for the current signing keys. */
   readonly provider: () => Promise<Provider>;
-  /** Sends the requests Symbolon makes itself: back-channel logouts, to the URIs admins registered. */
+  /**
+   * Sends the requests Symbolon makes itself: back-channel logouts, to the URIs admins registered, and mail, to
+   * the provider the operator configured.
+   */
   readonly fetch: typeof fetch;
+  /** Sends mail through an SMTP server, on a runtime that can; `undefined` elsewhere. */
+  readonly smtp: SendSmtp | undefined;
 }
 
 /** One request, as a handler sees it. */
@@ -65,6 +70,11 @@ export interface Context {
   readonly form: URLSearchParams;
   /** `Set-Cookie` values the response gets, whatever handler or step added them. */
   readonly cookies: string[];
+  /**
+   * Runs work after the response, which does not wait for it. The work must handle its own failures:
+   * `afterResponse` in `mail.ts` logs them.
+   */
+  readonly defer: (work: () => Promise<void>) => void;
 }
 
 /** A route of Symbolon's table. */

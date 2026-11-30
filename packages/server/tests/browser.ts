@@ -1,4 +1,13 @@
-import { randomId, totpCode, totpStep, type PasswordHasher, type Store, type User } from "@symbolon/core";
+import {
+  randomId,
+  totpCode,
+  totpStep,
+  type MailMessage,
+  type PasswordHasher,
+  type SmtpServer,
+  type Store,
+  type User,
+} from "@symbolon/core";
 import { createSqliteStore } from "@symbolon/store-sqlite";
 
 import { createHandler, type Handler } from "../src/create-handler";
@@ -37,6 +46,13 @@ export interface Instance {
   /** The requests the instance sent, such as back-channel logouts, which `respond` answers. */
   readonly sent: Request[];
   respond: (request: Request) => Promise<Response>;
+  /** The mail sent through the SMTP server, which `smtp` answers. */
+  readonly mail: MailMessage[];
+  smtp: (server: SmtpServer, message: MailMessage) => Promise<void>;
+  /** What the instance logged, by event name. */
+  readonly logged: { event: string; fields: Record<string, unknown> }[];
+  /** The handler without {@link Instance.handler}'s wait for the work a request leaves for after its response. */
+  readonly respondNow: Handler;
 }
 
 export async function instance(): Promise<Instance> {
@@ -47,10 +63,22 @@ export async function instance(): Promise<Instance> {
   const announced: string[] = [];
   const sent: Request[] = [];
   const outbound = { respond: async (_request: Request) => new Response(null, { status: 200 }) };
-  const handler = createHandler({
+  const mail: MailMessage[] = [];
+  const logged: { event: string; fields: Record<string, unknown> }[] = [];
+  const mailServer = {
+    smtp: async (_server: SmtpServer, message: MailMessage): Promise<void> => {
+      mail.push(message);
+    },
+  };
+  const respondNow = createHandler({
     config: { issuer: ISSUER, secret: "s".repeat(44), isDevMode: false },
     store,
-    logger: { error: () => {} },
+    logger: {
+      error: (event, fields = {}) => {
+        logged.push({ event, fields });
+      },
+    },
+    smtp: (server, message) => mailServer.smtp(server, message),
     announce: (message) => announced.push(message),
     hasher,
     now: () => clock.now,
@@ -60,9 +88,19 @@ export async function instance(): Promise<Instance> {
       return outbound.respond(request);
     },
   });
+  // Waits for the work a request leaves for after its response, such as mail, so a test sees its effects.
+  const handler: Handler = async (request, client) => {
+    const pending: Promise<unknown>[] = [];
+    const response = await respondNow(request, { ...client, waitUntil: (work) => pending.push(work) });
+    await Promise.all(pending);
+    return response;
+  };
   return {
     store,
     handler,
+    respondNow,
+    mail,
+    logged,
     clock,
     hasher,
     announced,
@@ -73,7 +111,36 @@ export async function instance(): Promise<Instance> {
     set respond(value) {
       outbound.respond = value;
     },
+    get smtp() {
+      return mailServer.smtp;
+    },
+    set smtp(value) {
+      mailServer.smtp = value;
+    },
   };
+}
+
+/** Sets mail up to go through the test SMTP server, which records it in {@link Instance.mail}. */
+export async function setUpMail(app: Instance): Promise<void> {
+  await app.store.settings.set("mail", {
+    provider: "smtp",
+    from: "id@example.com",
+    host: "smtp.example.com",
+    port: 587,
+    security: "starttls",
+    username: "",
+  });
+}
+
+/** The path and query of the one link on the instance an email carries, in its text. */
+export function linkIn(message: MailMessage | undefined): string {
+  const text = message?.text ?? "";
+  const start = text.indexOf(`${ISSUER}/`);
+  if (start === -1) {
+    throw new Error("The email has no link.");
+  }
+  const [link = ""] = text.slice(start + ISSUER.length).split(/\s/);
+  return link;
 }
 
 /** A browser: keeps the cookies an instance sets, and sends them back as a browser would. */

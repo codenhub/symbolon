@@ -1,0 +1,124 @@
+import { randomId, type User } from "@symbolon/core";
+import { describe, expect, it } from "vitest";
+
+import { addUser, Browser, instance, signIn, START, type Instance } from "../../tests/browser";
+import { availableProviders, MAIL_SETTING } from "../mail";
+import type { Services } from "../web/context";
+
+// Test values, never real keys.
+const RESEND_KEY = "re_test_value_for_symbolon";
+const POSTMARK_TOKEN = "postmark-test-value-for-symbolon";
+
+const audit = (action: string) => ({ id: randomId(), at: START, action, actor: { type: "system" as const } });
+
+async function owner(app: Instance): Promise<{ user: User; browser: Browser }> {
+  const user = await addUser(app, { email: "owner@example.com" });
+  await app.store.users.setRoles(user.id, ["owner"], audit("user.roles_changed"));
+  const browser = new Browser(app.handler);
+  await signIn(browser, user.email);
+  return { user, browser };
+}
+
+async function saveMail(browser: Browser, fields: Record<string, string>): Promise<Response> {
+  return browser.submit("/admin/settings", fields, "/admin/settings/mail");
+}
+
+describe("mail settings", () => {
+  it("shouldSealTheApiKeyAndAuditOnlyTheProvider_I2", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const response = await saveMail(browser, { provider: "resend", from: "ID@example.com", api_key: RESEND_KEY });
+
+    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    const stored = await app.store.settings.get(MAIL_SETTING);
+    expect(stored).toMatchObject({ provider: "resend", from: "id@example.com" });
+    expect(JSON.stringify(stored)).not.toContain(RESEND_KEY);
+    const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
+    expect(entries.items.map((entry) => entry.details)).toEqual([{ provider: "resend" }]);
+    expect(JSON.stringify(entries)).not.toContain(RESEND_KEY);
+    expect(await (await browser.get("/admin/settings")).text()).not.toContain(RESEND_KEY);
+  });
+
+  it("shouldSendATestEmailThroughResend", async () => {
+    const app = await instance();
+    const { user, browser } = await owner(app);
+    await saveMail(browser, { provider: "resend", from: "id@example.com", api_key: RESEND_KEY });
+
+    const response = await browser.submit("/admin/settings", {}, "/admin/settings/mail/test");
+
+    expect(response.headers.get("Location")).toBe("/admin/settings?done=testSent");
+    const [request] = app.sent;
+    expect(request?.url).toBe("https://api.resend.com/emails");
+    expect(request?.method).toBe("POST");
+    expect(request?.headers.get("Authorization")).toBe(`Bearer ${RESEND_KEY}`);
+    expect(await request?.json()).toMatchObject({
+      from: "id@example.com",
+      to: [user.email],
+      subject: "Test email from id.example.com",
+    });
+  });
+
+  it("shouldSendThroughPostmarkAndShowItsRefusal", async () => {
+    const app = await instance();
+    const { user, browser } = await owner(app);
+    await saveMail(browser, { provider: "postmark", from: "id@example.com", api_key: POSTMARK_TOKEN });
+    app.respond = async () => new Response(JSON.stringify({ ErrorCode: 300 }), { status: 422 });
+
+    const response = await browser.submit("/admin/settings", {}, "/admin/settings/mail/test");
+
+    expect(response.status).toBe(502);
+    expect(await response.text()).toContain("postmark answered 422.");
+    const [request] = app.sent;
+    expect(request?.url).toBe("https://api.postmarkapp.com/email");
+    expect(request?.headers.get("X-Postmark-Server-Token")).toBe(POSTMARK_TOKEN);
+    expect(await request?.json()).toMatchObject({ From: "id@example.com", To: user.email, MessageStream: "outbound" });
+    expect(app.logged).toEqual([{ event: "mail_test_failed", fields: { error: "postmark answered 422." } }]);
+  });
+
+  it("shouldKeepTheSavedKeyWhenTheFieldIsLeftEmpty", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    await saveMail(browser, { provider: "resend", from: "id@example.com", api_key: RESEND_KEY });
+    const before = await app.store.settings.get(MAIL_SETTING);
+
+    const kept = await saveMail(browser, { provider: "resend", from: "auth@example.com", api_key: "" });
+    const switched = await saveMail(browser, { provider: "postmark", from: "auth@example.com", api_key: "" });
+
+    expect(kept.status).toBe(303);
+    expect(await app.store.settings.get(MAIL_SETTING)).toEqual({ ...(before as object), from: "auth@example.com" });
+    expect(switched.status).toBe(400);
+  });
+
+  it("shouldSaveAnSmtpServerAndRefusePlainTextOutsideDevMode", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    const server = { provider: "smtp", from: "id@example.com", host: "smtp.example.com", port: "587" };
+
+    const plain = await saveMail(browser, { ...server, security: "none", username: "" });
+    const noPassword = await saveMail(browser, { ...server, security: "starttls", username: "symbolon" });
+    const badHost = await saveMail(browser, { ...server, host: "smtp example", security: "starttls" });
+    const saved = await saveMail(browser, { ...server, security: "starttls", username: "symbolon", password: "pw" });
+
+    expect([plain.status, noPassword.status, badHost.status, saved.status]).toEqual([400, 400, 400, 303]);
+    const stored = await app.store.settings.get(MAIL_SETTING);
+    expect(stored).toMatchObject({ host: "smtp.example.com", port: 587, security: "starttls", username: "symbolon" });
+    expect(JSON.stringify(stored)).not.toContain('"pw"');
+  });
+
+  it("shouldTurnMailOff", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    await saveMail(browser, { provider: "resend", from: "id@example.com", api_key: RESEND_KEY });
+
+    await saveMail(browser, { provider: "none" });
+
+    expect(await app.store.settings.get(MAIL_SETTING)).toBeNull();
+    expect(await (await new Browser(app.handler).get("/login")).text()).not.toContain("/password/forgot");
+  });
+
+  it("shouldOfferSmtpOnlyOnARuntimeThatCanOpenConnections", () => {
+    expect(availableProviders({ smtp: undefined } as Services)).toEqual(["resend", "postmark"]);
+    expect(availableProviders({ smtp: async () => {} } as unknown as Services)).toEqual(["smtp", "resend", "postmark"]);
+  });
+});
