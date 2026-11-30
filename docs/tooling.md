@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: Setup, how the root scripts are implemented, the TypeScript and Vitest configuration, narrowing a run, local development, and adding a package.
 ---
 
@@ -27,21 +27,21 @@ Setup needs pnpm on the `PATH`, installed apart from Node.js, with the standalon
 
 ## Scripts
 
-| Script               | Runs                                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`           | The Node.js server, rebuilt and restarted on every change (`pnpm --filter @symbolon/node run dev`). Reads `apps/node/.env`.                |
-| `pnpm format:check`  | `oxfmt --check`, then `prettier --check` over `**/*.md`.                                                                                   |
-| `pnpm format:fix`    | The same two formatters, rewriting files.                                                                                                  |
-| `pnpm lint:check`    | `oxlint --deny-warnings`: a warning fails it, like an error.                                                                               |
-| `pnpm lint:fix`      | `oxlint --fix`.                                                                                                                            |
-| `pnpm typecheck`     | `tsc -b` over the solution in `tsconfig.json`: the root config files and every package, app and suite it references.                       |
-| `pnpm test`          | `vitest run`: every package's and app's Vitest project, in one run. No browser.                                                            |
-| `pnpm test:watch`    | `vitest`, in watch mode.                                                                                                                   |
-| `pnpm test:coverage` | `vitest run --coverage`, with a V8 coverage report in `coverage/`.                                                                         |
-| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against a freshly built Node.js server.                                                              |
-| `pnpm build`         | `pnpm -r --if-present run build`: the Node.js bundle, the Worker dry run and the dashboard. A package without a `build` script is skipped. |
-| `pnpm verify`        | The checks above in the order [Workspace](workspace.md#root-scripts) gives. Not `test:e2e`.                                                |
-| `pnpm prepare`       | `git config core.hooksPath .githooks`, reporting rather than failing when git cannot.                                                      |
+| Script               | Runs                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`           | The Node.js server, rebuilt and restarted on every change (`pnpm --filter @symbolon/node run dev`). Reads `apps/node/.env`. |
+| `pnpm format:check`  | `oxfmt --check`, then `prettier --check` over `**/*.md`.                                                                    |
+| `pnpm format:fix`    | The same two formatters, rewriting files.                                                                                   |
+| `pnpm lint:check`    | `oxlint --deny-warnings`: a warning fails it, like an error.                                                                |
+| `pnpm lint:fix`      | `oxlint --fix`.                                                                                                             |
+| `pnpm typecheck`     | `tsc -b` over the solution in `tsconfig.json`: the root config files and every package, app and suite it references.        |
+| `pnpm test`          | `vitest run`: every package's and app's Vitest project, in one run. No browser.                                             |
+| `pnpm test:watch`    | `vitest`, in watch mode.                                                                                                    |
+| `pnpm test:coverage` | `vitest run --coverage`, with a V8 coverage report in `coverage/`.                                                          |
+| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against a freshly built Node.js server.                                               |
+| `pnpm build`         | `pnpm -r --if-present run build`: the Node.js bundle and the Worker dry run. A package without a `build` script is skipped. |
+| `pnpm verify`        | The checks above in the order [Workspace](workspace.md#root-scripts) gives. Not `test:e2e`.                                 |
+| `pnpm prepare`       | `git config core.hooksPath .githooks`, reporting rather than failing when git cannot.                                       |
 
 `pnpm verify` is what CI runs, plus the PostgreSQL tests, the browser suites and the Docker image ([CI](ci.md)).
 
@@ -54,7 +54,7 @@ Setup needs pnpm on the `PATH`, installed apart from Node.js, with the standalon
 | `tsconfig.node.json`             | The base plus the DOM library and Node.js types, for the Node.js adapters, `apps/node`, and the tests of every package.                                                                                                      |
 | `tsconfig.root.json`             | The project for the root config files, such as `vitest.config.ts`. Node.js runs these directly, so it checks them by Node's rules: Node.js types, NodeNext resolution, and relative imports with the file's own extension.   |
 | `tsconfig.json`                  | The solution `tsc -b` builds. It lists projects and holds no files.                                                                                                                                                          |
-| `vitest.config.ts`               | The Vitest projects (`packages/*`, `apps/node`, `apps/workers`) and the V8 coverage settings. The dashboard and the browser suite are not Vitest projects.                                                                   |
+| `vitest.config.ts`               | The Vitest projects (`packages/*`, `apps/node`, `apps/workers`) and the V8 coverage settings. The browser suite is not a Vitest project.                                                                                     |
 
 ## Narrowing a run
 
@@ -100,7 +100,7 @@ cp apps/workers/.dev.vars.example apps/workers/.dev.vars   # then fill in SYMBOL
 pnpm --filter @symbolon/workers run dev
 ```
 
-The dashboard runs under Vite's dev server: `pnpm --filter @symbolon/dashboard run dev`.
+Pages are served by both of those. After changing a class in `packages/server/src/pages` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
 
 ### PostgreSQL tests
 

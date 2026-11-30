@@ -37,8 +37,8 @@ Everything else in [section 3 of the scope](scope.md#3-scope-for-01), in roughly
 
 These open questions from the scope are decided when the code that needs them is written, and recorded in [the architecture](architecture.md):
 
-- An HTTP framework or the internal router: when `server` has enough routes to compare.
-- The dashboard as an SPA or server-rendered, and how it is served: with the admin API.
-- Password hashing on Workers: measured on a real Workers plan before the login page.
 - Rate limiting per runtime, and whether 0.1 supports several Node.js instances: with brute-force protection.
+
+Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing per runtime](architecture.md#users-and-sessions). Password hashing on Workers was measured on local workerd only; a measurement on a real Workers plan is still owed.
+
 - An opt-out for automatic migrations, and the command that runs them by hand: before the first release that has a second migration.

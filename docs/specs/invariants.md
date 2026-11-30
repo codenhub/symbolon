@@ -14,7 +14,7 @@ These hold in every release. Breaking one takes a strong, explained reason, reco
 
 A freshly deployed instance can't be claimed without the setup token, has no default credentials, uses closed or invite-only registration, and refuses to run on plain HTTP outside an explicit local-development mode.
 
-Enforced by: `loadConfig` refuses an `http://` issuer unless `SYMBOLON_DEV_MODE=true` (`packages/core/src/config.test.ts`). A setup token exists only while no owner does, and lasts an hour (`packages/server/src/setup-token.test.ts`). The setup page that requires it, credentials and registration mode: not yet.
+Enforced by: `loadConfig` refuses an `http://` issuer unless `SYMBOLON_DEV_MODE=true` (`packages/core/src/config.test.ts`). A setup token exists only while no owner does, and lasts an hour (`packages/server/src/setup-token.test.ts`). The setup page creates the owner only with an unexpired token, spends the token only once every other field is right, and stops answering once an owner exists (`packages/server/src/pages/pages.test.ts`). Credentials and registration mode: not yet.
 
 ## 2. No secret is ever stored in plaintext
 
@@ -22,19 +22,19 @@ No secret is stored in plaintext, and none appears in logs, errors, audit entrie
 
 Exception, permanent: the setup token is printed once, to the console of the instance that created it, as one line of text and never as a structured log entry. It is the only way the token reaches the operator of a fresh instance, who by definition has no account yet, and [the scope](../scope.md) requires it. Whoever reads that console already controls the instance. The token lasts an hour and stops working once an owner exists, so an old log holds nothing usable. Rejected: showing it on the setup page, which hands the instance to whoever visits it first.
 
-Enforced by: configuration errors name variables, never values (`packages/core/src/config.test.ts`); an unexpected error becomes a 500 response with no detail, and is logged with its path but not its query (`packages/server/src/create-handler.test.ts`, `apps/node/tests/integration/serve.test.ts`); the logger redacts fields with secret-bearing names and credentials in URLs (`packages/core/src/logger.test.ts`). Private signing keys are sealed with AES-256-GCM under a key derived from the master secret (`packages/core/src/crypto.test.ts`, `packages/server/src/signing-keys.test.ts`), and the setup token is stored as its SHA-256 digest (`packages/server/src/setup-token.test.ts`). Storage of the other secrets: not yet.
+Enforced by: configuration errors name variables, never values (`packages/core/src/config.test.ts`); an unexpected error becomes a 500 response with no detail, and is logged with its path but not its query (`packages/server/src/create-handler.test.ts`, `apps/node/tests/integration/serve.test.ts`); the logger redacts fields with secret-bearing names and credentials in URLs (`packages/core/src/logger.test.ts`). Private signing keys are sealed with AES-256-GCM under a key derived from the master secret (`packages/core/src/crypto.test.ts`, `packages/server/src/signing-keys.test.ts`), and the setup token is stored as its SHA-256 digest (`packages/server/src/setup-token.test.ts`). Passwords are stored as Argon2id hashes on Node.js and PBKDF2 hashes elsewhere (`packages/core/src/passwords.test.ts`, `apps/node/src/argon2.test.ts`), and session tokens as their SHA-256 digests (`packages/server/src/pages/pages.test.ts`). Storage of the other secrets: not yet.
 
 ## 3. No user enumeration
 
 Login, registration, and password reset respond the same whether or not an account exists, in both content and timing as far as practical.
 
-Enforced by: not yet.
+Enforced by: a sign-in with a missing account gets the same status and page as a wrong password, after checking the password against a hash made by the same hasher, and says an account is disabled only to someone who gave its password (`packages/server/src/pages/pages.test.ts`). Registration and password reset: not yet.
 
 ## 4. Every input is untrusted
 
 Validate all request input (forms, query strings, JSON, headers) with `@codenhub/validation` at the boundary. Every input has a bounded size.
 
-Enforced by: the environment is validated by `loadConfig` (`packages/core/src/config.test.ts`) and, for the Node.js server's own variables, by `loadNodeConfig` (`apps/node/src/node-config.test.ts`). Request bodies are read with a byte limit by `readBody` (`packages/server/src/read-body.test.ts`), and request URLs are rebuilt on the issuer's origin by `issuerUrl` (`packages/server/src/request-url.test.ts`, `apps/node/tests/integration/serve.test.ts`). Request validation: not yet; there is no route that reads any input.
+Enforced by: the environment is validated by `loadConfig` (`packages/core/src/config.test.ts`) and, for the Node.js server's own variables, by `loadNodeConfig` (`apps/node/src/node-config.test.ts`). Request bodies are read with a byte limit by `readBody` (`packages/server/src/read-body.test.ts`), and request URLs are rebuilt on the issuer's origin by `issuerUrl` (`packages/server/src/request-url.test.ts`, `apps/node/tests/integration/serve.test.ts`). Forms are read only as `application/x-www-form-urlencoded`, up to 16 KiB, and every field is validated and bounded with `@codenhub/validation` (`packages/server/src/pages/pages.test.ts`); cookies are bounded and validated before use (`packages/server/src/web/cookies.test.ts`), as are `Accept-Language` (`packages/server/src/i18n/i18n.test.ts`) and the address `X-Forwarded-For` names (`apps/node/tests/integration/serve.test.ts`).
 
 ## 5. Web hygiene on every HTML response
 
@@ -44,13 +44,13 @@ Enforced by: the environment is validated by `loadConfig` (`packages/core/src/co
 - CSRF protection on every state change
 - `Cache-Control: no-store` on authenticated pages
 
-Enforced by: `withSecurityHeaders` puts the CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options` and, over HTTPS, HSTS on every response, not only HTML ones (`packages/server/src/create-handler.test.ts`, in workerd by `apps/workers/tests/integration/worker.test.ts`, and in three browsers by `tests/e2e/specs/health.spec.ts`). CSRF and authenticated pages: not yet.
+Enforced by: `withSecurityHeaders` puts the CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options` and, over HTTPS, HSTS on every response, not only HTML ones (`packages/server/src/create-handler.test.ts`, in workerd by `apps/workers/tests/integration/worker.test.ts`, and in three browsers by `tests/e2e/specs/health.spec.ts`). Every `POST` route checks a CSRF token bound to the browser and the session, and refuses requests the browser marks as cross-site (`packages/server/src/routes.test.ts`, `packages/server/src/pages/pages.test.ts`); every page is `no-store` (`packages/server/src/pages/pages.test.ts`).
 
 ## 6. Every authorization check is server-side
 
-The dashboard hides what a user can't do, but the API enforces it. Every admin API route declares the permission it needs, and a test proves that every route has one.
+The dashboard hides what a user can't do, but the server enforces it. Every admin route declares the permission it needs, and a test proves that every route has one.
 
-Enforced by: not yet.
+Enforced by: `createHandler` checks each route's declared access before the route runs, and `packages/server/src/routes.test.ts` fails when a route under `/admin` declares no permission. There are no admin routes yet; the change that adds them adds the test that a missing permission is refused.
 
 ## 7. Audit everything security-relevant
 

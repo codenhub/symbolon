@@ -67,4 +67,4 @@ oxlint checks the structure of the tags: `.oxlintrc.json` enables the `jsdoc` ru
 
 ## Frameworks and styling
 
-The admin dashboard is a Vite single-page app that uses `@codenhub/styles` and `@codenhub/icons`; `apps/dashboard/AGENTS.md` records its traps, and [the architecture](../architecture.md#dashboard) its decisions.
+Every page, the admin dashboard included, is rendered by `packages/server` and styled with `@codenhub/styles` classes; there is no front-end framework. [The architecture](../architecture.md#pages) records why, and `packages/server/AGENTS.md` the traps.

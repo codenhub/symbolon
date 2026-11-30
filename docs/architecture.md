@@ -6,21 +6,20 @@ scope: Workspace layout, dependency direction, the runtime boundary, and the str
 
 # Architecture
 
-This document records how the repository is put together and why; [the scope](scope.md) is where the product requirements live. The code follows it. Two decisions in it are provisional and say so, the HTTP framework and the dashboard, and are settled when the code that needs them is written.
+This document records how the repository is put together and why; [the scope](scope.md) is where the product requirements live. The code follows it.
 
 ## Layout
 
 | Path                      | Package                    | Holds                                                                                                                      | Runs on          |
 | ------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `packages/core`           | `@symbolon/core`           | Domain logic, the configuration, and the ports the runtimes implement (`Store`, `Logger`, later mail, clock, rate limits). | any              |
-| `packages/server`         | `@symbolon/server`         | The HTTP surface as one Fetch handler: OIDC endpoints, server-rendered pages, the admin API, web hygiene.                  | any              |
+| `packages/server`         | `@symbolon/server`         | The HTTP surface as one Fetch handler: OIDC endpoints, every page (sign-in, account, admin dashboard), web hygiene.        | any              |
 | `packages/store`          | `@symbolon/store`          | The migrations, the SQL store every adapter shares, and the store conformance suite (`@symbolon/store/testing`).           | any              |
 | `packages/store-sqlite`   | `@symbolon/store-sqlite`   | The SQLite adapter on `node:sqlite`.                                                                                       | Node.js          |
 | `packages/store-postgres` | `@symbolon/store-postgres` | The PostgreSQL adapter.                                                                                                    | Node.js          |
 | `packages/store-d1`       | `@symbolon/store-d1`       | The Cloudflare D1 adapter.                                                                                                 | any (D1 binding) |
 | `apps/node`               | `@symbolon/node`           | The Node.js entrypoint, the `node:http` bridge, and the Docker image.                                                      | Node.js          |
 | `apps/workers`            | `@symbolon/workers`        | The Workers entrypoint and the wrangler template.                                                                          | Workers          |
-| `apps/dashboard`          | `@symbolon/dashboard`      | The admin and account single-page app.                                                                                     | browser          |
 | `tests/e2e`               | `@symbolon/e2e`            | Playwright suites against a running instance.                                                                              | Node.js          |
 | `deploy/`                 | —                          | Compose examples for operators.                                                                                            | —                |
 
@@ -58,7 +57,9 @@ Invariant 9 forbids runtime-specific APIs outside the adapters. It is enforced b
 
 ## Builds
 
-Packages ship their TypeScript source (`"exports": { ".": "./src/index.ts" }`) and have no build step. The apps bundle: esbuild for `apps/node`, wrangler (esbuild) for `apps/workers`, Vite for `apps/dashboard`. Vitest and `tsc` read the source directly.
+Packages ship their TypeScript source (`"exports": { ".": "./src/index.ts" }`) and have no build step. The apps bundle: esbuild for `apps/node`, wrangler (esbuild) for `apps/workers`. Vitest and `tsc` read the source directly.
+
+The one generated source is the stylesheet. `pnpm --filter @symbolon/server styles` runs the `@codenhub/styles` CLI over the classes `server/src/pages` uses, appends `server/styles/symbolon.css`, and writes the result to `server/src/web/styles.generated.ts` as a string, which is committed. The handler serves it at a path named after its digest, so it is cached for a year and both runtimes serve the same bytes without static-asset support. A test runs the script with `--check` and fails when the committed file is stale. Rejected: building the CSS in each app's bundle step, which would give each runtime its own way to ship a file and leave the tests without it.
 
 Rejected: a `tsdown` build per package, as codenhub has. codenhub publishes its packages, so `dist/` is what consumers get; here nothing consumes a package's `dist/`, and a per-package build would only add a build-order dependency to every test run.
 
@@ -66,7 +67,13 @@ Rejected: a `tsdown` build per package, as codenhub has. codenhub publishes its 
 
 ## HTTP
 
-There is no HTTP framework. `server` exposes `(request: Request) => Promise<Response>`, which Workers serves as is, and `apps/node/src/serve.ts` bridges `node:http` to it. This is provisional: [the scope's open question](scope.md#6-open-questions) on a framework versus an internal router is still open, and is decided when `server` has enough routes to compare the two on real code. Either choice keeps the Fetch handler as the boundary, so it changes `server` only.
+There is no HTTP framework. `server` exposes `(request: Request, client?: { ip }) => Promise<Response>`, which the Worker calls with the address from `CF-Connecting-IP`, and `apps/node/src/serve.ts` bridges `node:http` to it.
+
+Routes are one table, `server/src/routes.ts`, matched by `web/router.ts`. Each route names its method, its path (with `:name` segments) and its access: `public`, `signed-in`, or a permission. `createHandler` does everything a route must not forget before the route runs: it finds the session, sends a signed-out visitor to `/login`, refuses a missing permission, reads and bounds a form body, and checks the CSRF token. A route only says what it needs, and `routes.test.ts` walks the table to prove every `/admin` route names a permission (invariant 6) and none skips CSRF. Rejected: Hono or a similar framework, as [the scope](scope.md#6-open-questions) asked to weigh. The OIDC endpoints are served by `@codenhub/oidc` and the pages need a few dozen routes, so a framework would add a dependency to every runtime for path matching that is forty lines here; and the checks above would be middleware that each route has to be registered behind, where the table makes skipping one visible in review and testable.
+
+### Client address
+
+Rate limits and the audit log need the client's address. On Node.js it is the socket's peer address unless `SYMBOLON_TRUSTED_PROXIES` says how many proxies stand in front, in which case it is the `X-Forwarded-For` entry that many hops from the right, the last one a trusted proxy appended; entries further left are whatever the client sent. On Workers it is `CF-Connecting-IP`, which Cloudflare sets. Rejected: trusting `X-Forwarded-For` by default, which lets any client choose the address it is limited and audited under.
 
 Request URLs are built on the configured issuer's origin, never on the host a request arrived on, which the client controls: the `Host` header on Node.js, and on Workers any hostname routed to the Worker. `createHandler` rebuilds every request's URL on the issuer's origin with `issuerUrl`, so both runtimes share the rule and a route never reads `request.url`. `serve` also refuses absolute-form request targets, and appends the target to the origin rather than resolving it, so a `//host/path` target stays a path. The Worker's `wrangler.jsonc` turns off `workers.dev` and preview URLs, so the issuer's custom domain is the only host it answers on.
 
@@ -89,8 +96,14 @@ A route reads a request body with `readBody` in `server`, never with `request.te
 - **Rotation runs on a schedule the instances share.** An admin starts it, which adds a `next` key that is published in the JWKS at once. Every instance re-reads the keys each minute, and the first read a day after the key was added makes it `active` and retires the old one, which stays published for another day: the longest ID token lifetime the provider accepts, so every token the old key signed has expired when it leaves. Each step is one store write that several instances may race for; one wins and the others find it done. Rejected: a promotion the admin triggers by hand, which a forgotten second click leaves half done; and a fixed rotation interval, which nobody has asked for yet.
 - **The setup token** is created while no owner and no unexpired token exist, stored as its digest, and lasts an hour. The Node.js server prints it at startup. Invariant 2 records why printing it is allowed.
 
-## Dashboard
+## Pages
 
-The admin dashboard is a separate single-page app, following the scope's lean: login and consent pages are server-rendered by `server`, with no JavaScript required, and the dashboard talks to the admin API. This is provisional, with the same open question as HTTP. How it is served (by `server` under a path, from Workers static assets) is decided with the admin API; until then it builds on its own.
+Every page is server-rendered by `server`, the admin dashboard included, and works without JavaScript. Pages are written with the `html` tagged template in `web/html.ts`, which escapes every interpolated value unless it is already markup, and styled with `@codenhub/styles` classes. Text comes from `@codenhub/i18n` dictionaries in `server/src/i18n`, in the language the browser's `Accept-Language` prefers among those Symbolon has.
 
-The dashboard uses `@codenhub/styles` and `@codenhub/icons`. `@codenhub/components` is not on npm yet, and `@codenhub/router` is not ready for use here. Icons are generated by the icons package's PostCSS plugin into the bundled stylesheet, for the CSP reason `apps/dashboard/AGENTS.md` records.
+This reverses the earlier lean, from the scope, toward a single-page dashboard over an admin API. That lean weighed showcasing codenhub's UI packages, but not what a second front end costs here: the admin API would need its own CSRF and recent-authentication handling, the built assets would need serving on Node.js (whose image holds no `node_modules`) and as Workers static assets wrapped in the security headers, and every text would be translated in two places. The showcase is also not there yet: `@codenhub/components`, `ui-kit` and `app-shell` are not on npm, and `@codenhub/router` is at 0.0.2. One rendering path means one CSRF, session and i18n system, the same behavior on both runtimes, and a strict CSP with no script. A page may add a small script for progressive enhancement, served as a file under the CSP, never inline. The `apps/dashboard` package is gone; a JSON admin API, if one is wanted later, is a set of routes in the same table.
+
+## Users and sessions
+
+- **Passwords** are hashed by the hasher the app passes to `createHandler`, behind core's `PasswordHasher` port. The Node.js app uses Argon2id from `node:crypto` (19 MiB, two passes, one lane), the first configuration OWASP recommends; the Worker uses PBKDF2-HMAC-SHA256 from Web Crypto, since Web Crypto has no Argon2id and a WebAssembly build would be the third-party dependency core packages do not take. It asks for 600,000 iterations and keeps 100,000, the most Workers accepts, when refused. Every hash is a PHC string naming its algorithm and parameters, so either runtime checks the other's PBKDF2 hashes, and a sign-in whose hash is weaker than what the runtime makes now replaces it (`users.rehashPassword`, which writes only if the hash is unchanged, so it never overwrites a password changed meanwhile). An Argon2id hash cannot be checked on Workers: a database moved there from Node.js needs its users to reset their passwords. Passwords are NFKC-normalized and must have 12 to 256 characters.
+- **Sessions** live in the database, so any number of Node.js instances share them. The cookie, `__Host-symbolon`, holds a random token and the table its SHA-256 digest. A session ends after 7 days without use or 30 days after sign-in, whichever comes first, and each sign-in starts a new one, so a session token planted before it is worth nothing after. Its last use is written at most every five minutes, so a page view does not cost a write.
+- **CSRF.** Every `POST` carries a token in a form field: an HMAC, under a key derived from `SYMBOLON_SECRET`, of a random value in the `__Host-symbolon-csrf` cookie and the session's id. A token made before a sign-in or sign-out stops working after it, and one taken from another browser does not match that browser's cookie. Requests whose `Sec-Fetch-Site` or `Origin` says they come from another site are refused before the token is checked. Rejected: the token stored in the session row, which leaves the sign-in form, sent before any session exists, unprotected.

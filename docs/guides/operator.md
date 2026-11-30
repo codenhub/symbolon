@@ -12,15 +12,16 @@ scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 
 Symbolon reads a few environment variables, the ones it needs before the database exists. Everything else will live in the database and be edited from the dashboard.
 
-| Variable                | Required | Meaning                                                                                                                                                                                                                    |
-| ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYMBOLON_ISSUER`       | yes      | The public URL of the instance, such as `https://id.example.com`. It is the OIDC issuer, so changing it later breaks every app's configuration. A trailing slash is dropped; a query, fragment or credentials are refused. |
-| `SYMBOLON_SECRET`       | yes      | The master secret, at least 32 characters. See [the master secret](#the-master-secret).                                                                                                                                    |
-| `SYMBOLON_DEV_MODE`     | no       | `true` allows an `http://` issuer, for local development only. Default `false`.                                                                                                                                            |
-| `SYMBOLON_DATABASE`     | no       | Node.js only. A SQLite file path, or a `postgres://` URL. Default `./data/symbolon.db`; the Docker image sets `/data/symbolon.db`.                                                                                         |
-| `SYMBOLON_PORT`         | no       | Node.js only. An integer from 1 to 65535. Default `3000`.                                                                                                                                                                  |
-| `SYMBOLON_HOST`         | no       | Node.js only. The interface to listen on, an IP address or a host name. Default `127.0.0.1`; the Docker image sets `0.0.0.0`.                                                                                              |
-| `SYMBOLON_AUTO_MIGRATE` | no       | Node.js only. `false` stops the server from migrating the database when it starts; see [upgrades](#upgrades). Default `true`.                                                                                              |
+| Variable                   | Required | Meaning                                                                                                                                                                                                                    |
+| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYMBOLON_ISSUER`          | yes      | The public URL of the instance, such as `https://id.example.com`. It is the OIDC issuer, so changing it later breaks every app's configuration. A trailing slash is dropped; a query, fragment or credentials are refused. |
+| `SYMBOLON_SECRET`          | yes      | The master secret, at least 32 characters. See [the master secret](#the-master-secret).                                                                                                                                    |
+| `SYMBOLON_DEV_MODE`        | no       | `true` allows an `http://` issuer, for local development only. Default `false`.                                                                                                                                            |
+| `SYMBOLON_DATABASE`        | no       | Node.js only. A SQLite file path, or a `postgres://` URL. Default `./data/symbolon.db`; the Docker image sets `/data/symbolon.db`.                                                                                         |
+| `SYMBOLON_PORT`            | no       | Node.js only. An integer from 1 to 65535. Default `3000`.                                                                                                                                                                  |
+| `SYMBOLON_HOST`            | no       | Node.js only. The interface to listen on, an IP address or a host name. Default `127.0.0.1`; the Docker image sets `0.0.0.0`.                                                                                              |
+| `SYMBOLON_AUTO_MIGRATE`    | no       | Node.js only. `false` stops the server from migrating the database when it starts; see [upgrades](#upgrades). Default `true`.                                                                                              |
+| `SYMBOLON_TRUSTED_PROXIES` | no       | Node.js only. How many reverse proxies stand in front of the server, from 0 to 10; see [the client address](#the-client-address). Default `0`.                                                                             |
 
 Symbolon refuses to start with an `http://` issuer unless dev mode is on, or with any variable it cannot read, and the error names the variable, never its value.
 
@@ -42,13 +43,23 @@ A fresh instance has no accounts. When the Node.js server starts without an owne
 Symbolon has no owner yet. Open https://id.example.com/setup within 60 minutes and enter this setup token: ...
 ```
 
-With Docker, read it with `docker logs symbolon`. The token works once, for an hour; restart the server after that to get a new one. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
+With Docker, read it with `docker logs symbolon`. Open `/setup`, enter the token, and choose the owner's name, email and password, at least 12 characters. The owner is signed in at once.
+
+The token works once, for an hour. Opening `/setup` once it has expired prints a new one, as does restarting the server. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
+
+On Workers there is no startup: run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout, then open `/setup`, and the token appears in the tail. A token is printed only when one is created, so if you opened `/setup` before starting the tail, wait an hour for it to expire or claim the instance with the first.
 
 The instance also generates its first signing key, encrypted with the master secret.
 
 ## Docker
 
 The image runs as a non-root user, keeps its data in the `/data` volume, and has a health check on `/healthz`. It speaks plain HTTP inside the container: put a TLS-terminating reverse proxy in front of it, and set `SYMBOLON_ISSUER` to the public `https://` URL. Symbolon builds every URL from the issuer, never from the `Host` header the proxy forwards.
+
+### The client address
+
+Symbolon records the client's address in the audit log. Behind a reverse proxy, every request seems to come from the proxy, so set `SYMBOLON_TRUSTED_PROXIES` to the number of proxies in front of the server: `1` for a single Caddy, nginx or Traefik, `2` for a CDN in front of that. Symbolon then reads the client's address from `X-Forwarded-For`, that many entries from the right. Set it no higher than the real count: a client can write anything into the left of `X-Forwarded-For`, and a count too high reads what it wrote. On Workers, the address comes from Cloudflare and needs no setting.
+
+### HTTPS
 
 Over HTTPS, every response carries `Strict-Transport-Security: max-age=63072000` without `includeSubDomains`, since the subdomains of the issuer's host are yours to decide. Add `includeSubDomains`, or a site-wide `Cross-Origin-Opener-Policy`, at the proxy if they suit your domain.
 
@@ -101,6 +112,10 @@ docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.1 node main.j
 It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
 
 Take a [backup](#backups) before upgrading: migrations only move forward.
+
+## Moving between Docker and Workers
+
+The Node.js server hashes passwords with Argon2id, which Workers cannot check; Workers hashes them with PBKDF2, which the Node.js server checks and replaces with Argon2id at the next sign-in. A database moved from Docker to Workers therefore keeps its accounts, but users whose password was set on Node.js cannot sign in with it until it is reset.
 
 ## Backups
 
