@@ -20,8 +20,6 @@ describe("loadConfig", () => {
   it.each([
     ["https://id.example.com/", "https://id.example.com"],
     ["https://ID.example.com:443", "https://id.example.com"],
-    ["https://example.com/sso/", "https://example.com/sso"],
-    ["https://example.com/sso", "https://example.com/sso"],
   ])("shouldWriteTheIssuer%sInOneForm", (written, issuer) => {
     expect(loadConfig({ SYMBOLON_ISSUER: written, SYMBOLON_SECRET: SECRET }).issuer).toBe(issuer);
   });
@@ -31,6 +29,9 @@ describe("loadConfig", () => {
     "https://id.example.com/?",
     "https://id.example.com/#x",
     "https://u:p@id.example.com",
+    "https://example.com/sso",
+    "https://example.com/sso/",
+    "https://example.com//",
   ])("shouldRefuseTheIssuer%s", (written) => {
     expect(() => loadConfig({ SYMBOLON_ISSUER: written, SYMBOLON_SECRET: SECRET })).toThrow(/SYMBOLON_ISSUER/);
   });

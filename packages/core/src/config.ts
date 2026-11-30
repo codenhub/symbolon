@@ -18,7 +18,7 @@ export const MIN_SECRET_LENGTH = 32;
 export interface Config {
   /**
    * The public URL of the instance, used byte for byte as the OIDC issuer. Always in one form: as the URL
-   * parser writes it, without a trailing slash, query, fragment or credentials, such as `https://id.example.com`.
+   * parser writes it, without a path, trailing slash, query, fragment or credentials, such as `https://id.example.com`.
    */
   readonly issuer: string;
   /** The master secret that encrypts sensitive data at rest. Never logged, never returned. */
@@ -59,6 +59,12 @@ const noQueryOrFragment = check<string>(
   (href) => !href.includes("?") && !href.includes("#"),
   "Must have no query or fragment",
 );
+// Pages and endpoints are served at the root of the host, so an issuer with a path would publish URLs nothing
+// answers. Serving under a path is not supported yet: codenhub/symbolon#35.
+const noPath = check<string>(
+  (href) => URL.canParse(href) && new URL(href).pathname === "/",
+  "Must have no path, such as https://id.example.com: Symbolon is served at the root of its host",
+);
 const withoutTrailingSlash = (href: string): string => href.replace(/\/+$/, "");
 
 const productionIssuer = transform(
@@ -70,11 +76,12 @@ const productionIssuer = transform(
         "Must be an absolute https:// URL (plain http:// needs SYMBOLON_DEV_MODE=true, for local development only)",
     },
     noQueryOrFragment,
+    noPath,
   ),
   withoutTrailingSlash,
 );
 const devIssuer = transform(
-  url({ protocols: ["http", "https"], host: hostname() }, noQueryOrFragment),
+  url({ protocols: ["http", "https"], host: hostname() }, noQueryOrFragment, noPath),
   withoutTrailingSlash,
 );
 
@@ -83,7 +90,7 @@ const devIssuer = transform(
  *
  * @param env - The variables, such as `process.env` on Node.js or the Worker's `env`.
  * @returns The configuration, with the issuer in its one form ({@link Config.issuer}).
- * @throws {ConfigError} When a variable is missing or invalid, including an `http` issuer outside dev mode and an issuer with a query or fragment. The
+ * @throws {ConfigError} When a variable is missing or invalid, including an `http` issuer outside dev mode and an issuer with a path, query or fragment. The
  *   message names the variables, never their values.
  */
 export function loadConfig(env: Readonly<Record<string, unknown>>): Config {
