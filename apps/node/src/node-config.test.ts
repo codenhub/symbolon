@@ -5,13 +5,18 @@ import { loadNodeConfig } from "./node-config";
 
 describe("loadNodeConfig", () => {
   it("shouldFillInTheDefaults", () => {
-    expect(loadNodeConfig({})).toEqual({ port: 3000, host: "127.0.0.1" });
+    expect(loadNodeConfig({})).toEqual({ port: 3000, host: "127.0.0.1", autoMigrate: true });
   });
 
   it("shouldReadEveryVariable", () => {
-    const config = loadNodeConfig({ SYMBOLON_PORT: "8080", SYMBOLON_HOST: "0.0.0.0", SYMBOLON_DATABASE: "/data/x.db" });
+    const config = loadNodeConfig({
+      SYMBOLON_PORT: "8080",
+      SYMBOLON_HOST: "0.0.0.0",
+      SYMBOLON_DATABASE: "/data/x.db",
+      SYMBOLON_AUTO_MIGRATE: "false",
+    });
 
-    expect(config).toEqual({ port: 8080, host: "0.0.0.0", database: "/data/x.db" });
+    expect(config).toEqual({ port: 8080, host: "0.0.0.0", database: "/data/x.db", autoMigrate: false });
   });
 
   it.each(["::", "localhost", "id.internal"])("shouldAcceptTheHost%s", (host) => {
@@ -20,6 +25,10 @@ describe("loadNodeConfig", () => {
 
   it.each(["0", "65536", "3000.5", "abc", ""])("shouldRefuseThePort%s", (port) => {
     expect(() => loadNodeConfig({ SYMBOLON_PORT: port })).toThrow(/SYMBOLON_PORT/);
+  });
+
+  it.each(["yes", "0", "TRUE"])("shouldRefuseTheAutoMigrateValue%s", (value) => {
+    expect(() => loadNodeConfig({ SYMBOLON_AUTO_MIGRATE: value })).toThrow(/SYMBOLON_AUTO_MIGRATE/);
   });
 
   it("shouldRefuseAHostThatIsNeitherAnAddressNorAName", () => {

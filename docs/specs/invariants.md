@@ -14,13 +14,15 @@ These hold in every release. Breaking one takes a strong, explained reason, reco
 
 A freshly deployed instance can't be claimed without the setup token, has no default credentials, uses closed or invite-only registration, and refuses to run on plain HTTP outside an explicit local-development mode.
 
-Enforced by: `loadConfig` refuses an `http://` issuer unless `SYMBOLON_DEV_MODE=true` (`packages/core/src/config.test.ts`). The setup token, credentials and registration mode: not yet.
+Enforced by: `loadConfig` refuses an `http://` issuer unless `SYMBOLON_DEV_MODE=true` (`packages/core/src/config.test.ts`). A setup token exists only while no owner does, and lasts an hour (`packages/server/src/setup-token.test.ts`). The setup page that requires it, credentials and registration mode: not yet.
 
 ## 2. No secret is ever stored in plaintext
 
 No secret is stored in plaintext, and none appears in logs, errors, audit entries, or API responses. This covers passwords, client secrets, tokens, codes, TOTP secrets, recovery codes, private keys, the setup token, and reset links. Tokens and secrets are stored hashed. Data that has to be recoverable, like TOTP secrets and signing keys, is encrypted with the master secret. Client secrets are shown exactly once.
 
-Enforced by: configuration errors name variables, never values (`packages/core/src/config.test.ts`); an unexpected error becomes a 500 response with no detail, and is logged with its path but not its query (`packages/server/src/create-handler.test.ts`, `apps/node/tests/integration/serve.test.ts`); the logger redacts fields with secret-bearing names and credentials in URLs (`packages/core/src/logger.test.ts`). Storage of secrets: not yet.
+Exception, permanent: the setup token is printed once, to the console of the instance that created it, as one line of text and never as a structured log entry. It is the only way the token reaches the operator of a fresh instance, who by definition has no account yet, and [the scope](../scope.md) requires it. Whoever reads that console already controls the instance. The token lasts an hour and stops working once an owner exists, so an old log holds nothing usable. Rejected: showing it on the setup page, which hands the instance to whoever visits it first.
+
+Enforced by: configuration errors name variables, never values (`packages/core/src/config.test.ts`); an unexpected error becomes a 500 response with no detail, and is logged with its path but not its query (`packages/server/src/create-handler.test.ts`, `apps/node/tests/integration/serve.test.ts`); the logger redacts fields with secret-bearing names and credentials in URLs (`packages/core/src/logger.test.ts`). Private signing keys are sealed with AES-256-GCM under a key derived from the master secret (`packages/core/src/crypto.test.ts`, `packages/server/src/signing-keys.test.ts`), and the setup token is stored as its SHA-256 digest (`packages/server/src/setup-token.test.ts`). Storage of the other secrets: not yet.
 
 ## 3. No user enumeration
 
