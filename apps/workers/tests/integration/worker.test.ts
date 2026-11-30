@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
 
+import { createSecretBox } from "@symbolon/core";
 import * as esbuild from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 /*
  * Runs the Worker in workerd, Cloudflare's runtime, against a real D1 database, through Miniflare. The
@@ -12,6 +13,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const ENTRY = fileURLToPath(new URL("../../src/index.ts", import.meta.url));
 const SECRET = "s".repeat(44);
+// A test value, never a real key.
+const RESEND_KEY = "re_test_value_for_symbolon";
 
 let script = "";
 let worker: Miniflare | undefined;
@@ -34,7 +37,7 @@ afterEach(async () => {
   worker = undefined;
 });
 
-function start(bindings: Record<string, string>): Miniflare {
+function start(bindings: Record<string, string>, outbound?: (request: Request) => Promise<Response>): Miniflare {
   worker = new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
@@ -42,6 +45,7 @@ function start(bindings: Record<string, string>): Miniflare {
       compatibilityDate: "2026-07-01",
       d1Databases: ["DB"],
       bindings,
+      ...(outbound === undefined ? {} : { outboundService: outbound }),
     }),
   );
   return worker;
@@ -76,6 +80,48 @@ describe("the Worker", () => {
     expect(((await jwks.json()) as { keys: unknown[] }).keys).toHaveLength(1);
     expect(token.status).toBe(401);
     expect(await token.json()).toMatchObject({ error: "invalid_client" });
+  });
+
+  // The reset email is sent after the response, through `waitUntil`: without it, workerd would cancel the send.
+  it("shouldMailAPasswordResetAfterTheResponse", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    const mf = start({ SYMBOLON_ISSUER: "https://id.example.com", SYMBOLON_SECRET: SECRET }, async (request) => {
+      sent.push({ url: request.url, body: await request.json() });
+      return Response.json({ id: "sent" });
+    });
+    await mf.dispatchFetch("https://id.example.com/healthz");
+    const db = await mf.getD1Database("DB");
+    const box = await createSecretBox(SECRET);
+    const mail = { provider: "resend", from: "id@example.com", secret: await box.seal(RESEND_KEY, "mail_secret") };
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, is_email_verified, name, status, created_at, updated_at) VALUES (?, ?, 1, ?, ?, 0, 0)",
+      )
+      .bind("user-1", "member@example.com", "Member", "active")
+      .run();
+    await db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").bind("mail", JSON.stringify(mail)).run();
+
+    const form = await mf.dispatchFetch("https://id.example.com/password/forgot");
+    const csrf = /name="csrf" value="([^"]+)"/.exec(await form.text())?.[1] ?? "";
+    const response = await mf.dispatchFetch("https://id.example.com/password/forgot", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Sec-Fetch-Site": "same-origin",
+        Cookie: form.headers
+          .getSetCookie()
+          .map((cookie) => cookie.split(";")[0])
+          .join("; "),
+      },
+      body: new URLSearchParams({ csrf, email: "member@example.com" }).toString(),
+    });
+
+    expect(response.status).toBe(200);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      url: "https://api.resend.com/emails",
+      body: { from: "id@example.com", to: ["member@example.com"], subject: "Reset your password" },
+    });
   });
 
   it("shouldRefuseToServeWithAnInvalidConfiguration", async () => {
