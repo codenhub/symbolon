@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: The security and design commitments every change to Symbolon keeps.
 ---
 
@@ -54,13 +54,13 @@ Enforced by: not yet.
 
 Writing the audit entry is part of the action, not a best-effort side effect.
 
-Enforced by: not yet.
+Enforced by: the store writes each entry in the same transaction as its change, and a refused change leaves no entry (Symbolon's store suite, on every adapter). Which actions record an entry: not yet, until the routes that perform them exist.
 
 ## 8. Atomicity where the protocol needs it
 
 Every store adapter passes `@codenhub/oidc`'s `storeConformanceCases` and Symbolon's own store conformance suite, on every supported database, in CI.
 
-Enforced by: Symbolon's suite (`@symbolon/store/testing`) runs against the memory store, SQLite, D1 in workerd, and PostgreSQL in CI. The OIDC half: not yet, until the adapters implement `OidcStore`.
+Enforced by: both suites run against SQLite, D1 in workerd, and PostgreSQL in CI (`packages/store-*/tests/integration/conformance.test.ts`). Symbolon's suite covers its own single-use and concurrent writes, such as one-time tokens, TOTP steps and rate-limit counters. Of `@codenhub/oidc`'s cases, those about `findClient` do not run against the store, because Symbolon builds clients from apps in the server; the server's tests cover that mapping, from the change that adds it.
 
 ## 9. One core, many runtimes
 

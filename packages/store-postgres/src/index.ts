@@ -1,5 +1,12 @@
 import type { Store } from "@symbolon/core";
-import { MIGRATIONS_TABLE, pendingMigrations } from "@symbolon/store";
+import {
+  createSqlStore,
+  MIGRATIONS_TABLE,
+  numberPlaceholders,
+  pendingMigrations,
+  type SqlRow,
+  type SqlStatement,
+} from "@symbolon/store";
 import postgres from "postgres";
 
 /** Options for {@link createPostgresStore}. */
@@ -14,8 +21,8 @@ export interface PostgresStoreOptions {
   readonly schema?: string;
 }
 
-// An arbitrary constant: the key of the advisory lock that lets one process migrate at a time.
-const MIGRATION_LOCK_KEY = 0x5359_4d42;
+// An arbitrary constant: the key of the advisory lock that serializes migrations and write batches.
+const WRITE_LOCK_KEY = 0x5359_4d42;
 
 /**
  * Opens a store on a PostgreSQL database.
@@ -30,45 +37,56 @@ export function createPostgresStore(options: PostgresStoreOptions): Store {
     ...(options.schema === undefined ? {} : { connection: { search_path: options.schema } }),
   });
 
-  return {
-    async migrate() {
-      await sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY})`;
-        await tx.unsafe(
-          `CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)`,
-        );
-        const applied = await tx.unsafe<{ id: string }[]>(`SELECT id FROM ${MIGRATIONS_TABLE}`);
-        for (const migration of pendingMigrations(applied.map((row) => row.id))) {
-          for (const statement of migration.postgres) {
+  type Runner = Pick<typeof sql, "unsafe">;
+  const run = async (runner: Runner, statement: SqlStatement): Promise<readonly SqlRow[]> =>
+    runner.unsafe<SqlRow[]>(numberPlaceholders(statement.sql), [...statement.params]);
+
+  return createSqlStore(
+    {
+      async all(statement) {
+        return run(sql, statement);
+      },
+      async batch(statements) {
+        // The advisory lock makes write batches run one at a time across every connection and process, so the
+        // conditions a batch checks still hold when its writes land, as they do on SQLite and D1.
+        return sql.begin(async (tx) => {
+          await tx`SELECT pg_advisory_xact_lock(${WRITE_LOCK_KEY})`;
+          const results: (readonly SqlRow[])[] = [];
+          for (const statement of statements) {
             // oxlint-disable-next-line no-await-in-loop -- statements apply in order, inside one transaction.
-            await tx.unsafe(statement);
+            results.push(await run(tx, statement));
           }
-          // oxlint-disable-next-line no-await-in-loop -- recorded in the same transaction as its statements.
-          await tx.unsafe(`INSERT INTO ${MIGRATIONS_TABLE} (id, applied_at) VALUES ($1, $2)`, [
-            migration.id,
-            Math.floor(Date.now() / 1000),
-          ]);
-        }
-      });
-    },
-    async ping() {
-      await sql`SELECT 1`;
-    },
-    settings: {
-      async get(key) {
-        const rows = await sql<{ value: string }[]>`SELECT value FROM settings WHERE key = ${key}`;
-        const row = rows[0];
-        return row === undefined ? undefined : JSON.parse(row.value);
-      },
-      async set(key, value) {
-        await sql`
-          INSERT INTO settings (key, value) VALUES (${key}, ${JSON.stringify(value)})
-          ON CONFLICT (key) DO UPDATE SET value = excluded.value
-        `;
+          return results;
+        });
       },
     },
-    async close() {
-      await sql.end();
+    {
+      async migrate() {
+        await sql.begin(async (tx) => {
+          await tx`SELECT pg_advisory_xact_lock(${WRITE_LOCK_KEY})`;
+          await tx.unsafe(
+            `CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)`,
+          );
+          const applied = await tx.unsafe<{ id: string }[]>(`SELECT id FROM ${MIGRATIONS_TABLE}`);
+          for (const migration of pendingMigrations(applied.map((row) => row.id))) {
+            for (const statement of migration.postgres) {
+              // oxlint-disable-next-line no-await-in-loop -- statements apply in order, inside one transaction.
+              await tx.unsafe(statement);
+            }
+            // oxlint-disable-next-line no-await-in-loop -- recorded in the same transaction as its statements.
+            await tx.unsafe(`INSERT INTO ${MIGRATIONS_TABLE} (id, applied_at) VALUES ($1, $2)`, [
+              migration.id,
+              Math.floor(Date.now() / 1000),
+            ]);
+          }
+        });
+      },
+      async ping() {
+        await sql`SELECT 1`;
+      },
+      async close() {
+        await sql.end();
+      },
     },
-  };
+  );
 }

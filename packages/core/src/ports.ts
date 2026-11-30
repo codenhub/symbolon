@@ -1,6 +1,24 @@
 // Ports: what the core needs from the runtime, implemented by the adapters. They live here, with their
 // consumer, so that the core depends on no adapter and every adapter depends on the core.
 
+import type { OidcStore } from "@codenhub/oidc/provider";
+
+import type {
+  App,
+  AppSecret,
+  AuditEntry,
+  Consent,
+  OneTimeToken,
+  OneTimeTokenPurpose,
+  Role,
+  Session,
+  SigningKey,
+  TotpFactor,
+  User,
+  UserCredentials,
+  UserStatus,
+} from "./model";
+
 /** Instance settings, kept as JSON values under string keys. */
 export interface SettingsStore {
   /**
@@ -15,8 +33,330 @@ export interface SettingsStore {
    *
    * @param key - The setting's name.
    * @param value - Any value `JSON.stringify` can write.
+   * @param audit - Recorded in the same transaction, when the change is an administrator's.
    */
-  set(key: string, value: unknown): Promise<void>;
+  set(key: string, value: unknown, audit?: AuditEntry): Promise<void>;
+}
+
+/** A page of a listing. */
+export interface Page<T> {
+  /** The items on this page. */
+  readonly items: readonly T[];
+  /** How many items match, across every page. */
+  readonly total: number;
+}
+
+/** Which users to list. */
+export interface UserQuery {
+  /** Matches a part of the email or the name, ignoring case. */
+  readonly search?: string | undefined;
+  /** Only members of this role. */
+  readonly roleId?: string | undefined;
+  /** At most this many. */
+  readonly limit: number;
+  /** Skips this many, for the next page. */
+  readonly offset: number;
+}
+
+/** The changes {@link UserStore.update} can make. A missing field keeps its value. */
+export interface UserPatch {
+  /** Already normalized to lowercase. */
+  readonly email?: string | undefined;
+  readonly isEmailVerified?: boolean | undefined;
+  readonly name?: string | undefined;
+  readonly status?: UserStatus | undefined;
+  /** `null` clears the preference. */
+  readonly locale?: string | null | undefined;
+}
+
+/** Users and their role memberships. */
+export interface UserStore {
+  /**
+   * Creates a user.
+   *
+   * @throws {StoreError} `email_taken` when another user has the email.
+   */
+  create(user: User, passwordHash: string | undefined, roleIds: readonly string[], audit: AuditEntry): Promise<void>;
+  /** The user with this id, with their password hash. */
+  findById(id: string): Promise<UserCredentials | undefined>;
+  /** The user with this normalized email, with their password hash. */
+  findByEmail(email: string): Promise<UserCredentials | undefined>;
+  /** Users in creation order. */
+  list(query: UserQuery): Promise<Page<User>>;
+  /**
+   * Changes a user's profile or status. Disabling a user also ends their sessions and revokes their tokens.
+   *
+   * @throws {StoreError} `not_found`, `email_taken`, or `last_owner` when it would disable the last active owner.
+   */
+  update(id: string, patch: UserPatch, at: number, audit: AuditEntry): Promise<void>;
+  /**
+   * Replaces a user's password hash, ends every other session of theirs, and revokes the tokens apps got in those
+   * sessions, so that whoever knew the old password loses what they took with it.
+   *
+   * @param keepSessionId - The session to keep, the one that changed the password; `undefined` ends them all.
+   * @throws {StoreError} `not_found`.
+   */
+  setPassword(
+    id: string,
+    passwordHash: string,
+    keepSessionId: string | undefined,
+    audit: AuditEntry | undefined,
+  ): Promise<void>;
+  /**
+   * Replaces a user's role memberships.
+   *
+   * @throws {StoreError} `not_found`, or `last_owner` when no active owner would remain.
+   */
+  setRoles(id: string, roleIds: readonly string[], audit: AuditEntry): Promise<void>;
+  /** The roles a user is a member of. */
+  rolesOf(id: string): Promise<readonly Role[]>;
+  /** Whether any active user holds the built-in owner role. */
+  hasOwner(): Promise<boolean>;
+  /**
+   * Deletes a user and everything that is theirs: sessions, consents, factors, one-time tokens, memberships, and
+   * every OIDC record of theirs, whose grants are revoked. Audit entries keep the user's id.
+   *
+   * @throws {StoreError} `not_found`, or `last_owner` when they are the last active owner.
+   */
+  delete(id: string, audit: AuditEntry): Promise<void>;
+}
+
+/** Roles. The built-in `owner` and `admin` roles exist from the first migration. */
+export interface RoleStore {
+  /** Every role, built-in ones first, then by name. */
+  list(): Promise<readonly Role[]>;
+  /** The role with this id. */
+  find(id: string): Promise<Role | undefined>;
+  /** How many users each role has, by role id. Roles without members are missing. */
+  memberCounts(): Promise<ReadonlyMap<string, number>>;
+  /**
+   * Creates a role.
+   *
+   * @throws {StoreError} `name_taken`.
+   */
+  create(role: Role, audit: AuditEntry): Promise<void>;
+  /**
+   * Changes a custom role. Built-in roles are never changed.
+   *
+   * @throws {StoreError} `not_found`, including for a built-in role, or `name_taken`.
+   */
+  update(
+    id: string,
+    patch: { readonly name: string; readonly description: string; readonly permissions: readonly string[] },
+    at: number,
+    audit: AuditEntry,
+  ): Promise<void>;
+  /**
+   * Deletes a custom role and its memberships.
+   *
+   * @throws {StoreError} `not_found`, including for a built-in role.
+   */
+  delete(id: string, audit: AuditEntry): Promise<void>;
+}
+
+/** Server-side sessions. */
+export interface SessionStore {
+  /** Creates a session under the digest of its cookie value. A `full` session also records the user's last login. */
+  create(session: Session, tokenHash: string, audit: AuditEntry | undefined): Promise<void>;
+  /** The session whose cookie value has this digest, whatever its expiry. */
+  findByTokenHash(tokenHash: string): Promise<Session | undefined>;
+  /** Every session of a user, newest first. */
+  listForUser(userId: string): Promise<readonly Session[]>;
+  /** Records that a session was used. */
+  touch(id: string, at: number): Promise<void>;
+  /**
+   * Completes or refreshes the authentication of a session, under a new cookie value. A `full` session also
+   * records the user's last login.
+   *
+   * @throws {StoreError} `not_found`.
+   */
+  authenticate(
+    id: string,
+    change: {
+      readonly tokenHash: string;
+      readonly level: Session["level"];
+      readonly authTime: number;
+      readonly amr: readonly string[];
+    },
+    audit: AuditEntry | undefined,
+  ): Promise<void>;
+  /** Ends a session. Nothing happens when it does not exist. */
+  delete(id: string, audit: AuditEntry | undefined): Promise<void>;
+  /** Ends every session of a user except one. */
+  deleteForUser(userId: string, exceptId: string | undefined, audit: AuditEntry | undefined): Promise<void>;
+}
+
+/** The changes {@link AppStore.update} can make. Secrets change through their own methods. */
+export type AppPatch = Partial<Omit<App, "clientId" | "type" | "authMethod" | "secrets" | "createdAt" | "updatedAt">>;
+
+/** Registered apps, the OIDC clients. */
+export interface AppStore {
+  /** Every app, by name. */
+  list(): Promise<readonly App[]>;
+  /** The app with this client id, matched byte for byte, enabled or not. */
+  find(clientId: string): Promise<App | undefined>;
+  /**
+   * Registers an app.
+   *
+   * @throws {StoreError} `client_id_taken`.
+   */
+  create(app: App, audit: AuditEntry): Promise<void>;
+  /**
+   * Changes an app. Disabling it also revokes every token it holds.
+   *
+   * @throws {StoreError} `not_found`.
+   */
+  update(clientId: string, patch: AppPatch, at: number, audit: AuditEntry): Promise<void>;
+  /**
+   * Adds a client secret.
+   *
+   * @throws {StoreError} `not_found`.
+   */
+  addSecret(clientId: string, secret: AppSecret, audit: AuditEntry): Promise<void>;
+  /** Removes a client secret. Nothing happens when it does not exist. */
+  removeSecret(clientId: string, secretId: string, audit: AuditEntry): Promise<void>;
+  /**
+   * Deletes an app, its consents, and its OIDC records, whose grants are revoked.
+   *
+   * @throws {StoreError} `not_found`.
+   */
+  delete(clientId: string, audit: AuditEntry): Promise<void>;
+}
+
+/** What users agreed apps may access. */
+export interface ConsentStore {
+  /** A user's consent to an app. */
+  find(userId: string, clientId: string): Promise<Consent | undefined>;
+  /** Every consent a user gave, by app. */
+  listForUser(userId: string): Promise<readonly Consent[]>;
+  /** Saves what a user granted an app: every scope, replacing the earlier list. */
+  save(userId: string, clientId: string, scopes: readonly string[], at: number, audit: AuditEntry): Promise<void>;
+  /** Withdraws a consent, and revokes every token the app holds for the user. */
+  revoke(userId: string, clientId: string, audit: AuditEntry): Promise<void>;
+}
+
+/** The keys that sign ID tokens. */
+export interface SigningKeyStore {
+  /** Every key, newest first. */
+  list(): Promise<readonly SigningKey[]>;
+  /**
+   * Adds a key. At most one key is `active` and one is `next` at any time.
+   *
+   * @throws {StoreError} `key_state_taken` when a key already has that state.
+   */
+  create(key: SigningKey, audit: AuditEntry): Promise<void>;
+  /**
+   * Makes the `next` key `active` and retires the `active` one, in one step.
+   *
+   * @throws {StoreError} `not_found` when there is no `next` key.
+   */
+  promoteNext(at: number, audit: AuditEntry): Promise<void>;
+  /** Deletes retired keys whose state changed before `before`, which then leave the JWKS. */
+  deleteRetired(before: number, audit: AuditEntry | undefined): Promise<void>;
+}
+
+/** Single-use tokens, by the digest of their value. */
+export interface OneTimeTokenStore {
+  /** Saves a token. Any earlier token of the same purpose for the same user is deleted, so only the latest works. */
+  create(token: OneTimeToken, audit: AuditEntry | undefined): Promise<void>;
+  /** Deletes and returns the token with this digest and purpose, when it has not expired. Atomic. */
+  consume(hash: string, purpose: OneTimeTokenPurpose, now: number): Promise<OneTimeToken | undefined>;
+  /** Whether an unexpired token of this purpose exists. */
+  hasLive(purpose: OneTimeTokenPurpose, now: number): Promise<boolean>;
+  /** Every unexpired token of this purpose, newest first. Used to list pending invitations. */
+  listLive(purpose: OneTimeTokenPurpose, now: number): Promise<readonly OneTimeToken[]>;
+  /** Deletes the tokens of this purpose, or of every purpose, held for a user. */
+  deleteForUser(userId: string, purpose: OneTimeTokenPurpose | undefined): Promise<void>;
+}
+
+/** Second factors. */
+export interface MfaStore {
+  /** A user's authenticator. */
+  findTotp(userId: string): Promise<TotpFactor | undefined>;
+  /**
+   * Starts enrolling an authenticator, replacing an unconfirmed one.
+   *
+   * @throws {StoreError} `already_enrolled` when the user has a confirmed authenticator.
+   */
+  startTotp(factor: TotpFactor): Promise<void>;
+  /**
+   * Confirms an authenticator, recording the step of the code that confirmed it, and replaces the recovery codes.
+   *
+   * @throws {StoreError} `not_found` when no unconfirmed authenticator exists.
+   */
+  confirmTotp(userId: string, step: number, recoveryCodeHashes: readonly string[], audit: AuditEntry): Promise<void>;
+  /** Records that a code of this step was accepted. `false`, and nothing recorded, when the step is not newer than the last one. Atomic. */
+  useTotpStep(userId: string, step: number): Promise<boolean>;
+  /** Removes a user's authenticator and recovery codes. */
+  removeTotp(userId: string, audit: AuditEntry): Promise<void>;
+  /** Replaces a user's recovery codes. */
+  replaceRecoveryCodes(userId: string, hashes: readonly string[], audit: AuditEntry): Promise<void>;
+  /** Deletes a recovery code. `false` when the user has no such code. Atomic. */
+  useRecoveryCode(userId: string, hash: string, audit: AuditEntry): Promise<boolean>;
+  /** How many unused recovery codes a user has. */
+  countRecoveryCodes(userId: string): Promise<number>;
+}
+
+/** Which audit entries to list. */
+export interface AuditQuery {
+  /** Entries whose actor or target is this id. */
+  readonly subjectId?: string | undefined;
+  /** Entries with this action. */
+  readonly action?: string | undefined;
+  /** At most this many, newest first. */
+  readonly limit: number;
+  /** Skips this many, for the next page. */
+  readonly offset: number;
+}
+
+/** The audit log. Most entries are written by the store method that does what they record. */
+export interface AuditStore {
+  /** Records an event that changes nothing else, such as a failed sign-in. */
+  record(entry: AuditEntry): Promise<void>;
+  /** Entries, newest first. */
+  list(query: AuditQuery): Promise<Page<AuditEntry>>;
+}
+
+/** Fixed-window counters for brute-force protection. */
+export interface RateLimitStore {
+  /**
+   * Counts one attempt against a key. Atomic.
+   *
+   * @param key - What is counted, such as a digest of an IP address or an account.
+   * @param window - The window's length in seconds; a window that ended starts a new one at 1.
+   * @returns The attempts in the current window, this one included, and when the window ends.
+   */
+  hit(key: string, window: number, now: number): Promise<{ readonly count: number; readonly resetAt: number }>;
+  /** The attempts in the current window, without counting one. */
+  peek(key: string, now: number): Promise<number>;
+  /** Forgets a key, such as after a successful sign-in. */
+  reset(key: string): Promise<void>;
+}
+
+/** Short-lived state of a browser flow, such as a pending authorization request, under the digest of its cookie value. */
+export interface FlowStore {
+  /** Saves or replaces a flow. */
+  save(hash: string, data: string, expiresAt: number): Promise<void>;
+  /** A flow's data, when it has not expired. */
+  find(hash: string, now: number): Promise<string | undefined>;
+  /** Deletes a flow. */
+  delete(hash: string): Promise<void>;
+}
+
+/** The OIDC provider's records, without clients, which come from {@link AppStore}. */
+export interface OidcRecordStore extends Omit<OidcStore, "findClient"> {
+  /** The apps that hold a code or token issued in a session, for back-channel logout. */
+  clientsForSession(sessionId: string): Promise<readonly string[]>;
+  /** The apps that hold a code or token issued to a user, for back-channel logout. */
+  clientsForSubject(subject: string): Promise<readonly string[]>;
+}
+
+/** Deletes what has expired. */
+export interface PurgeOptions {
+  /** The current time. */
+  readonly now: number;
+  /** How long to keep a revoked grant's marker after the revocation, in seconds. */
+  readonly revokedGrantRetention: number;
 }
 
 /** Everything Symbolon keeps. Each database has an adapter that implements it. */
@@ -27,6 +367,32 @@ export interface Store {
   ping(): Promise<void>;
   /** Instance settings. */
   readonly settings: SettingsStore;
+  /** Users. */
+  readonly users: UserStore;
+  /** Roles. */
+  readonly roles: RoleStore;
+  /** Sessions. */
+  readonly sessions: SessionStore;
+  /** Apps. */
+  readonly apps: AppStore;
+  /** Consents. */
+  readonly consents: ConsentStore;
+  /** Signing keys. */
+  readonly signingKeys: SigningKeyStore;
+  /** One-time tokens. */
+  readonly oneTimeTokens: OneTimeTokenStore;
+  /** Second factors. */
+  readonly mfa: MfaStore;
+  /** The audit log. */
+  readonly audit: AuditStore;
+  /** Rate-limit counters. */
+  readonly rateLimits: RateLimitStore;
+  /** Browser flows. */
+  readonly flows: FlowStore;
+  /** The OIDC provider's records. */
+  readonly oidc: OidcRecordStore;
+  /** Deletes expired sessions, tokens, flows, OIDC records and counters. */
+  purge(options: PurgeOptions): Promise<void>;
   /** Releases the connection. The store is unusable afterwards. */
   close(): Promise<void>;
 }

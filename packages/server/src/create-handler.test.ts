@@ -1,5 +1,5 @@
 import { type Config, createLogger, type Store } from "@symbolon/core";
-import { createMemoryStore } from "@symbolon/store/testing";
+import { createSqliteStore } from "@symbolon/store-sqlite";
 import { describe, expect, it } from "vitest";
 
 import { createHandler } from "./create-handler";
@@ -8,7 +8,12 @@ const CONFIG: Config = { issuer: "https://id.example.com", secret: "s".repeat(44
 
 const SILENT = createLogger(() => {});
 
-function handlerWith(store: Store = createMemoryStore(), logger = SILENT) {
+// A real store, in memory, unmigrated: the health check needs only the connection.
+function memoryStore(): Store {
+  return createSqliteStore({ path: ":memory:" });
+}
+
+function handlerWith(store: Store = memoryStore(), logger = SILENT) {
   return createHandler({ config: CONFIG, store, logger });
 }
 
@@ -28,7 +33,7 @@ describe("createHandler", () => {
   });
 
   it("shouldFailTheHealthCheckWhenTheStoreIsDown", async () => {
-    const store = createMemoryStore();
+    const store = memoryStore();
     await store.close();
 
     const response = await handlerWith(store)(new Request("https://id.example.com/healthz"));
@@ -38,7 +43,7 @@ describe("createHandler", () => {
   });
 
   it("shouldStillAnswer500WhenTheLoggerThrows", async () => {
-    const store = createMemoryStore();
+    const store = memoryStore();
     await store.close();
     const throwing = {
       error() {
@@ -53,7 +58,7 @@ describe("createHandler", () => {
   });
 
   it("shouldLogAnUnexpectedErrorWithThePathButNotTheQuery", async () => {
-    const store = createMemoryStore();
+    const store = memoryStore();
     await store.close();
     const lines: string[] = [];
 
@@ -85,7 +90,7 @@ describe("createHandler", () => {
   it("shouldOmitHstsOnPlainHttp", async () => {
     const handler = createHandler({
       config: { ...CONFIG, issuer: "http://localhost:3000", isDevMode: true },
-      store: createMemoryStore(),
+      store: memoryStore(),
       logger: SILENT,
     });
 
