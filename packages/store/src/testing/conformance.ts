@@ -407,6 +407,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         description: "",
         permissions: ["users:read"],
         isBuiltin: false,
+        requiresMfa: false,
         createdAt: NOW,
         updatedAt: NOW,
       };
@@ -434,6 +435,19 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         audit("role.updated"),
       );
       same((await store.roles.find(role.id))?.permissions, ["audit:read"], "updated permissions");
+      await store.roles.setRequiresMfa(role.id, true, NOW + 2, audit("role.mfa_required"));
+      await store.roles.setRequiresMfa("owner", true, NOW + 2, audit("role.mfa_required"));
+      same(
+        [(await store.roles.find(role.id))?.requiresMfa, (await store.roles.find("owner"))?.requiresMfa],
+        [true, true],
+        "a custom and a built-in role require a second factor",
+      );
+      same((await store.roles.find("admin"))?.requiresMfa, false, "no role requires one by default");
+      await rejectsWith(
+        store.roles.setRequiresMfa("missing", true, NOW, audit("role.mfa_required")),
+        "not_found",
+        "a missing role",
+      );
       const member = await addUser(store, [role.id]);
       same((await store.roles.memberCounts()).get(role.id), 1, "member count");
       await store.roles.delete(role.id, audit("role.deleted"));

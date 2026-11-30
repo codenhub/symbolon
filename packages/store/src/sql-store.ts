@@ -241,9 +241,9 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async create(role, audit) {
         await batch([
           assertThat("name_taken", sql`NOT EXISTS (SELECT 1 FROM roles WHERE name = ${role.name})`),
-          sql`INSERT INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at)
+          sql`INSERT INTO roles (id, name, description, permissions, is_builtin, require_mfa, created_at, updated_at)
               VALUES (${role.id}, ${role.name}, ${role.description}, ${JSON.stringify(role.permissions)}, 0,
-                      ${role.createdAt}, ${role.updatedAt})`,
+                      ${bool(role.requiresMfa)}, ${role.createdAt}, ${role.updatedAt})`,
           auditInsert(audit),
         ]);
       },
@@ -254,6 +254,13 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
           sql`UPDATE roles SET name = ${patch.name}, description = ${patch.description},
                 permissions = ${JSON.stringify(patch.permissions)}, updated_at = ${at}
               WHERE id = ${id} AND is_builtin = 0`,
+          auditInsert(audit),
+        ]);
+      },
+      async setRequiresMfa(id, requiresMfa, at, audit) {
+        await batch([
+          assertThat("not_found", sql`EXISTS (SELECT 1 FROM roles WHERE id = ${id})`),
+          sql`UPDATE roles SET require_mfa = ${bool(requiresMfa)}, updated_at = ${at} WHERE id = ${id}`,
           auditInsert(audit),
         ]);
       },
@@ -903,6 +910,7 @@ function toRole(row: SqlRow): Role {
     description: String(row["description"]),
     permissions: json<string[]>(row["permissions"]),
     isBuiltin: num(row["is_builtin"]) === 1,
+    requiresMfa: num(row["require_mfa"]) === 1,
     createdAt: num(row["created_at"]),
     updatedAt: num(row["updated_at"]),
   };
