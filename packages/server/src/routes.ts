@@ -1,5 +1,8 @@
+import { protocolRoutes } from "./oidc/routes";
+import { authorizeRoutes } from "./pages/authorize";
 import { homeRoutes } from "./pages/home";
 import { loginRoutes } from "./pages/login";
+import { logoutRoutes } from "./pages/logout";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
 import { STYLES } from "./web/styles.generated";
@@ -39,4 +42,12 @@ const systemRoutes: readonly AppRoute[] = [
  * Every route Symbolon serves. Each declares who may reach it, and the handler checks that before the route's
  * own code runs (invariant 6); `routes.test.ts` walks this table.
  */
-export const ROUTES: readonly AppRoute[] = [...systemRoutes, ...setupRoutes, ...loginRoutes, ...homeRoutes];
+export const ROUTES: readonly AppRoute[] = [
+  ...systemRoutes,
+  ...protocolRoutes,
+  ...setupRoutes,
+  ...loginRoutes,
+  ...logoutRoutes,
+  ...authorizeRoutes,
+  ...homeRoutes,
+];

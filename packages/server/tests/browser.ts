@@ -1,10 +1,12 @@
-import type { PasswordHasher, Store } from "@symbolon/core";
+import { randomId, type PasswordHasher, type Store, type User } from "@symbolon/core";
 import { createSqliteStore } from "@symbolon/store-sqlite";
 
 import { createHandler, type Handler } from "../src/create-handler";
 
 export const ISSUER = "https://id.example.com";
 export const START = 1_800_000_000;
+/** The password of every test user: a test value, never a real one. */
+export const PASSWORD = "correct horse battery";
 
 /**
  * A hasher that tells hashes apart without the cost of a real one, and counts the checks, so a test can see
@@ -32,6 +34,9 @@ export interface Instance {
   readonly clock: { now: number };
   readonly hasher: ReturnType<typeof countingHasher>;
   readonly announced: string[];
+  /** The requests the instance sent, such as back-channel logouts, which `respond` answers. */
+  readonly sent: Request[];
+  respond: (request: Request) => Promise<Response>;
 }
 
 export async function instance(): Promise<Instance> {
@@ -40,6 +45,8 @@ export async function instance(): Promise<Instance> {
   const clock = { now: START };
   const hasher = countingHasher();
   const announced: string[] = [];
+  const sent: Request[] = [];
+  const outbound = { respond: async (_request: Request) => new Response(null, { status: 200 }) };
   const handler = createHandler({
     config: { issuer: ISSUER, secret: "s".repeat(44), isDevMode: false },
     store,
@@ -47,8 +54,26 @@ export async function instance(): Promise<Instance> {
     announce: (message) => announced.push(message),
     hasher,
     now: () => clock.now,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      sent.push(request);
+      return outbound.respond(request);
+    },
   });
-  return { store, handler, clock, hasher, announced };
+  return {
+    store,
+    handler,
+    clock,
+    hasher,
+    announced,
+    sent,
+    get respond() {
+      return outbound.respond;
+    },
+    set respond(value) {
+      outbound.respond = value;
+    },
+  };
 }
 
 /** A browser: keeps the cookies an instance sets, and sends them back as a browser would. */
@@ -110,4 +135,34 @@ export function csrfOf(page: string): string {
     throw new Error("The page has no CSRF token.");
   }
   return match[1];
+}
+
+/** Adds an active user, `member@example.com` unless overridden, with {@link PASSWORD}. */
+export async function addUser(
+  { store, hasher }: Instance,
+  overrides: Partial<User> = {},
+  hash?: string,
+): Promise<User> {
+  const user: User = {
+    id: randomId(),
+    email: "member@example.com",
+    isEmailVerified: true,
+    name: "Member",
+    status: "active",
+    createdAt: START,
+    updatedAt: START,
+    ...overrides,
+  };
+  await store.users.create(user, hash ?? (await hasher.hash(PASSWORD)), [], {
+    id: randomId(),
+    at: START,
+    action: "user.created",
+    actor: { type: "system" },
+  });
+  return user;
+}
+
+/** Signs in through the login page, as a person would. */
+export async function signIn(browser: Browser, email: string, password = PASSWORD, next = "/"): Promise<Response> {
+  return browser.submit(`/login?next=${encodeURIComponent(next)}`, { email, password, next }, "/login");
 }

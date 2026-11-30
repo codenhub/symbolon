@@ -1,0 +1,294 @@
+import type { AuthorizationDenial, AuthorizationGrant } from "@codenhub/oidc/provider";
+import { object, searchParams, string } from "@codenhub/validation";
+import { randomId, type App } from "@symbolon/core";
+
+import { createFlow, deleteFlow, findFlow, FLOW_SECONDS, saveFlow, type AuthorizeFlow } from "../oidc/flows";
+import { mayUseApp } from "../oidc/provider";
+import type { AppRoute, Context } from "../web/context";
+import { html } from "../web/html";
+import { redirect, repeatAsGet } from "../web/responses";
+import { csrfField } from "./forms";
+import { errorPage, page } from "./layout";
+
+// The scopes the consent page describes in its own words; any other is named as it is.
+const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
+
+const consentForm = searchParams(
+  object({
+    flow: string({ max: 128 }),
+    decision: string({ max: 16 }),
+  }),
+);
+
+/** A flow found for this browser, with its id. */
+interface Found {
+  readonly id: string;
+  readonly flow: AuthorizeFlow;
+  readonly expiresAt: number;
+}
+
+async function findAuthorizeFlow(context: Context, id: string | null): Promise<Found | undefined> {
+  const found = await findFlow(context, id);
+  if (id === null || found === undefined || found.flow.kind !== "authorize") {
+    return undefined;
+  }
+  return { id, flow: found.flow, expiresAt: found.expiresAt };
+}
+
+function isSilent(flow: AuthorizeFlow): boolean {
+  return flow.interaction.prompt.includes("none");
+}
+
+function expired(context: Context): Response {
+  return errorPage(context, 400, context.t("authorize.expired"));
+}
+
+/**
+ * Ends a flow with the app's answer: a code for a grant, or the error for a denial.
+ *
+ * @param context - The request.
+ * @param found - The flow.
+ * @param outcome - What to send the app.
+ * @returns The provider's response, a redirect to the app or the page that posts to it.
+ */
+async function finish(
+  context: Context,
+  found: Found,
+  outcome: AuthorizationGrant | AuthorizationDenial,
+): Promise<Response> {
+  await deleteFlow(context, found.id);
+  const provider = await context.services.provider();
+  const result = await provider.completeAuthorization(found.flow.interaction.id, outcome);
+  // Without a result, the interaction expired, or its app was disabled, deleted or changed since: nothing to
+  // redirect to.
+  return result.ok ? result.value : expired(context);
+}
+
+/**
+ * Takes a flow as far as it can go: to the login page, the consent page, or the app.
+ *
+ * @param context - The request.
+ * @param found - The flow.
+ * @returns The response.
+ */
+async function proceed(context: Context, found: Found): Promise<Response> {
+  const { flow } = found;
+  const { interaction } = flow;
+  const { signedIn } = context;
+  const silent = isSilent(flow);
+
+  // OpenID Connect Core §3.1.2.1: `prompt=login` and `max_age` ask for a sign-in during this request, or a recent one.
+  const needsLogin =
+    signedIn === undefined ||
+    (interaction.prompt.includes("login") && flow.signedInSession !== signedIn.session.id) ||
+    (interaction.maxAge !== undefined && signedIn.session.authTime < interaction.createdAt - interaction.maxAge);
+  if (needsLogin) {
+    return silent ? finish(context, found, { error: "login_required" }) : redirect(`/login?flow=${found.id}`);
+  }
+  const { session, user } = signedIn;
+  if (interaction.idTokenHint !== undefined && interaction.idTokenHint.subject !== user.id) {
+    // The app asked for another user than the one signed in here.
+    return finish(context, found, { error: "login_required" });
+  }
+
+  const { store } = context.services;
+  const app = await store.apps.find(interaction.clientId);
+  if (app === undefined || !app.isEnabled) {
+    return finish(context, found, { error: "access_denied" });
+  }
+  if (!mayUseApp(app, user.id, await store.users.rolesOf(user.id))) {
+    return silent ? finish(context, found, { error: "access_denied" }) : noAccessPage(context, found, app);
+  }
+
+  // Apps the admin marked first-party need no consent; `prompt=consent` asks anyway, as the app wants.
+  const consent = app.isFirstParty ? undefined : await store.consents.find(user.id, app.clientId);
+  const isCovered =
+    app.isFirstParty || (consent !== undefined && interaction.scopes.every((scope) => consent.scopes.includes(scope)));
+  const needsConsent = !isCovered || (interaction.prompt.includes("consent") && flow.hasConsented !== true);
+  if (needsConsent) {
+    return silent ? finish(context, found, { error: "consent_required" }) : redirect(`/consent?flow=${found.id}`);
+  }
+
+  return finish(context, found, {
+    subject: user.id,
+    authTime: session.authTime,
+    scopes: interaction.scopes,
+    ...(session.amr.length > 0 ? { amr: session.amr } : {}),
+    sessionId: session.id,
+  });
+}
+
+// Going back tells the app the user was refused, as denying consent does.
+function noAccessPage(context: Context, found: Found, app: App): Response {
+  const { t } = context;
+  return page(context, {
+    title: t("authorize.noAccessTitle"),
+    status: 403,
+    formTargets: [found.flow.interaction.redirectUri],
+    body: html`
+      <p class="text-body">${t("authorize.noAccess", { app: app.name })}</p>
+      <form class="cluster" method="post" action="/consent">
+        ${csrfField(context)}
+        <input type="hidden" name="flow" value="${found.id}" />
+        <button class="btn secondary" type="submit" name="decision" value="deny">
+          ${t("authorize.back", { app: app.name })}
+        </button>
+      </form>
+    `,
+  });
+}
+
+function consentPage(context: Context, found: Found, app: App, email: string): Response {
+  const { t } = context;
+  const { interaction } = found.flow;
+  const scopes = interaction.scopes.map((scope) => {
+    const known = KNOWN_SCOPES.find((name) => name === scope);
+    return known === undefined ? t("scope.other", { scope }) : t(`scope.${known}`);
+  });
+  const redirectUri = new URL(interaction.redirectUri);
+  const host = redirectUri.host === "" ? redirectUri.protocol : redirectUri.host;
+  return page(context, {
+    title: t("authorize.title", { app: app.name }),
+    formTargets: [interaction.redirectUri],
+    body: html`
+      <div class="card stack">
+        <p class="text-body">${t("authorize.wants", { app: app.name })}</p>
+        <ul class="stack">
+          ${scopes.map(
+            (text) => html`
+              <li class="text-body">${text}</li>
+            `,
+          )}
+        </ul>
+        <p class="text-body hint">${t("authorize.signedInAs", { email })}</p>
+        <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
+      </div>
+      <form class="cluster" method="post" action="/consent">
+        ${csrfField(context)}
+        <input type="hidden" name="flow" value="${found.id}" />
+        <button class="btn primary" type="submit" name="decision" value="allow">${t("authorize.allow")}</button>
+        <button class="btn secondary" type="submit" name="decision" value="deny">${t("authorize.deny")}</button>
+      </form>
+    `,
+  });
+}
+
+/** Starts a flow from an authorization request. */
+async function begin(context: Context): Promise<Response> {
+  const provider = await context.services.provider();
+  const result = await provider.beginAuthorization(context.request);
+  if (!result.ok) {
+    // An error the app can be told goes to its redirect URI; one about the app or the URI itself cannot.
+    return result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"));
+  }
+  const interaction = result.value;
+  const flow: AuthorizeFlow = { kind: "authorize", interaction };
+  const expiresAt = interaction.createdAt + FLOW_SECONDS;
+  const id = await createFlow(context, flow, expiresAt);
+  return proceed(context, { id, flow, expiresAt });
+}
+
+/**
+ * The flow behind the login page, when there is one: the page then says which app the sign-in is for.
+ *
+ * @param context - The request.
+ * @param id - The `flow` parameter.
+ * @returns The flow and its app, or `undefined`.
+ */
+export async function loginFlow(
+  context: Context,
+  id: string | null,
+): Promise<{ readonly id: string; readonly flow: AuthorizeFlow; readonly appName: string } | undefined> {
+  const found = await findAuthorizeFlow(context, id);
+  if (found === undefined) {
+    return undefined;
+  }
+  const app = await context.services.store.apps.find(found.flow.interaction.clientId);
+  return { id: found.id, flow: found.flow, appName: app?.name ?? found.flow.interaction.clientId };
+}
+
+/**
+ * Records that a sign-in happened during a flow, which satisfies its `prompt=login`.
+ *
+ * @param context - The request.
+ * @param id - The flow.
+ * @param sessionId - The session the sign-in started or renewed.
+ */
+export async function signedInDuringFlow(context: Context, id: string, sessionId: string): Promise<void> {
+  const found = await findAuthorizeFlow(context, id);
+  if (found !== undefined) {
+    await saveFlow(context, id, { ...found.flow, signedInSession: sessionId }, found.expiresAt);
+  }
+}
+
+/** The authorization endpoint and the pages of its flow: login hands back to `/authorize/continue`. */
+export const authorizeRoutes: readonly AppRoute[] = [
+  { method: "GET", path: "/authorize", access: "public", handle: begin },
+  // An app's request carries no CSRF token, and changes nothing: it starts a flow, as the `GET` it becomes does.
+  {
+    method: "POST",
+    path: "/authorize",
+    access: "public",
+    csrf: false,
+    handle: async (context) => repeatAsGet("/authorize", context.form),
+  },
+  {
+    method: "GET",
+    path: "/authorize/continue",
+    access: "public",
+    async handle(context) {
+      const found = await findAuthorizeFlow(context, context.url.searchParams.get("flow"));
+      return found === undefined ? expired(context) : proceed(context, found);
+    },
+  },
+  {
+    method: "GET",
+    path: "/consent",
+    access: "signed-in",
+    async handle(context) {
+      const found = await findAuthorizeFlow(context, context.url.searchParams.get("flow"));
+      const user = context.signedIn?.user;
+      if (found === undefined || user === undefined) {
+        return expired(context);
+      }
+      const app = await context.services.store.apps.find(found.flow.interaction.clientId);
+      if (app === undefined) {
+        return finish(context, found, { error: "access_denied" });
+      }
+      return consentPage(context, found, app, user.email);
+    },
+  },
+  {
+    method: "POST",
+    path: "/consent",
+    access: "signed-in",
+    async handle(context) {
+      const parsed = consentForm(context.form);
+      const found = parsed.ok ? await findAuthorizeFlow(context, parsed.value.flow) : undefined;
+      const user = context.signedIn?.user;
+      if (!parsed.ok || found === undefined || user === undefined) {
+        return expired(context);
+      }
+      if (parsed.value.decision !== "allow") {
+        return finish(context, found, { error: "access_denied" });
+      }
+      const { store } = context.services;
+      const { clientId, scopes } = found.flow.interaction;
+      const earlier = await store.consents.find(user.id, clientId);
+      const granted = [...new Set([...(earlier?.scopes ?? []), ...scopes])];
+      await store.consents.save(user.id, clientId, granted, context.now, {
+        id: randomId(),
+        at: context.now,
+        action: "consent.granted",
+        actor: { type: "user", id: user.id },
+        targetType: "app",
+        targetId: clientId,
+        ip: context.ip,
+        details: { scopes: [...scopes] },
+      });
+      const flow: AuthorizeFlow = { ...found.flow, hasConsented: true };
+      await saveFlow(context, found.id, flow, found.expiresAt);
+      return proceed(context, { ...found, flow });
+    },
+  },
+];

@@ -1,7 +1,9 @@
+import type { Provider } from "@codenhub/oidc/provider";
 import type { Config, Logger, PasswordHasher, Permission, Signer, Store } from "@symbolon/core";
 
 import type { Locale, Translate } from "../i18n";
 import type { SignedIn } from "../sessions";
+import type { SigningKeys } from "../signing-keys";
 import type { Route } from "./router";
 
 /** What every handler shares, made once per handler. */
@@ -23,6 +25,12 @@ export interface Services {
   readonly now: () => number;
   /** The stylesheet's path, which changes with its content so browsers can cache it for good. */
   readonly stylesheet: string;
+  /** The instance's signing keys. */
+  readonly keys: SigningKeys;
+  /** The OpenID Provider for the current signing keys. */
+  readonly provider: () => Promise<Provider>;
+  /** Sends the requests Symbolon makes itself: back-channel logouts, to the URIs admins registered. */
+  readonly fetch: typeof fetch;
 }
 
 /** One request, as a handler sees it. */
@@ -46,6 +54,11 @@ export interface Context {
   readonly permissions: ReadonlySet<Permission>;
   /** The token every form on the page carries. */
   readonly csrfToken: string;
+  /**
+   * The CSRF cookie's value, which identifies the browser across sign-ins: flows are bound to it. Secret: keep
+   * only its digest.
+   */
+  readonly browser: string;
   /** The `POST` body's fields, read and size-checked; empty on `GET`. */
   readonly form: URLSearchParams;
   /** `Set-Cookie` values the response gets, whatever handler or step added them. */

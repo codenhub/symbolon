@@ -1,10 +1,11 @@
+import { contentSecurityPolicy } from "../security-headers";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { htmlResponse } from "../web/responses";
 import { csrfField } from "./forms";
 
 /** The name pages show for the instance, until branding makes it a setting. */
-const INSTANCE_NAME = "Symbolon";
+export const INSTANCE_NAME = "Symbolon";
 
 /** A page's parts. */
 export interface PageOptions {
@@ -13,6 +14,8 @@ export interface PageOptions {
   /** What goes under the heading. */
   readonly body: Html;
   readonly status?: number | undefined;
+  /** URLs the page's forms may end up at besides this instance; see {@link contentSecurityPolicy}. */
+  readonly formTargets?: readonly string[] | undefined;
 }
 
 /**
@@ -28,7 +31,7 @@ export function page(context: Context, options: PageOptions): Response {
     signedIn === undefined
       ? ""
       : html`
-          <form method="post" action="/logout">
+          <form method="post" action="/signout">
             ${csrfField(context)}
             <button class="btn secondary ghost sm" type="submit">${t("common.signOut")}</button>
           </form>
@@ -60,7 +63,11 @@ export function page(context: Context, options: PageOptions): Response {
       </body>
     </html>
   `;
-  return htmlResponse(document, options.status);
+  const response = htmlResponse(document, options.status);
+  if (options.formTargets !== undefined && options.formTargets.length > 0) {
+    response.headers.set("Content-Security-Policy", contentSecurityPolicy(options.formTargets));
+  }
+  return response;
 }
 
 /**
