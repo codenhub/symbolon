@@ -21,7 +21,8 @@ async function init(env: Env): Promise<Handler> {
   const config = loadConfig(env);
   const store = createD1Store(env.DB);
   await store.migrate();
-  return createHandler({ config, store, logger });
+  // Workers Logs is the operator's console: the setup token goes there, as a plain line (invariant 2).
+  return createHandler({ config, store, logger, announce: (message) => console.log(message) });
 }
 
 export default {
@@ -37,6 +38,7 @@ export default {
       logger.error("startup_failed", { error });
       return new Response(null, { status: 500 });
     }
-    return handler(request);
+    // Cloudflare sets it from the connection; a client cannot.
+    return handler(request, { ip: request.headers.get("CF-Connecting-IP") ?? undefined });
   },
 };

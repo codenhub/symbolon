@@ -22,6 +22,11 @@ export interface NodeConfig {
   readonly database?: string | undefined;
   /** Whether the server applies pending migrations when it starts. When `false`, `node main.js migrate` does. */
   readonly autoMigrate: boolean;
+  /**
+   * How many reverse proxies in front of the server append to `X-Forwarded-For`. 0, the default, ignores the
+   * header and takes the socket's address: a client can write any `X-Forwarded-For` it likes.
+   */
+  readonly trustedProxies: number;
 }
 
 const ENV_NAMES = {
@@ -29,6 +34,7 @@ const ENV_NAMES = {
   host: "SYMBOLON_HOST",
   database: "SYMBOLON_DATABASE",
   autoMigrate: "SYMBOLON_AUTO_MIGRATE",
+  trustedProxies: "SYMBOLON_TRUSTED_PROXIES",
 } as const;
 
 // Loopback unless told otherwise: a dev instance is not reachable from the network by accident. The Docker
@@ -38,6 +44,7 @@ const schema = object({
   host: optional(union([ip(), hostname()]), "127.0.0.1"),
   database: optional(string({ max: 4096 })),
   autoMigrate: optional(oneOf(["true", "false"]), "true"),
+  trustedProxies: optional(coerceNumber({ int: true, min: 0, max: 10 }), 0),
 });
 
 /**
@@ -54,6 +61,7 @@ export function loadNodeConfig(env: Readonly<Record<string, string | undefined>>
     host: env[ENV_NAMES.host],
     database: env[ENV_NAMES.database],
     autoMigrate: env[ENV_NAMES.autoMigrate],
+    trustedProxies: env[ENV_NAMES.trustedProxies],
   });
   if (!result.ok) {
     throw new ConfigError(

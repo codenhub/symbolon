@@ -1,0 +1,36 @@
+/* Symbolon's own rules, appended after the @codenhub/styles rules its pages use. Colors and radii come from the
+   package's tokens, so light and dark themes follow the browser's preference. */
+
+a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: var(--color-primary-hover);
+}
+
+.brand {
+  color: var(--color-text-strong);
+  text-decoration: none;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: -4rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+.site-header {
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+}

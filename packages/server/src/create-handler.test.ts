@@ -14,7 +14,7 @@ function memoryStore(): Store {
 }
 
 function handlerWith(store: Store = memoryStore(), logger = SILENT) {
-  return createHandler({ config: CONFIG, store, logger });
+  return createHandler({ config: CONFIG, store, logger, announce: () => {} });
 }
 
 describe("createHandler", () => {
@@ -92,6 +92,7 @@ describe("createHandler", () => {
       config: { ...CONFIG, issuer: "http://localhost:3000", isDevMode: true },
       store: memoryStore(),
       logger: SILENT,
+      announce: () => {},
     });
 
     const response = await handler(new Request("http://localhost:3000/healthz"));

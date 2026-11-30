@@ -1,9 +1,10 @@
 import type { Server } from "node:http";
 import { request as httpRequest } from "node:http";
 
+import type { Handler } from "@symbolon/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { serve } from "../../src/serve";
+import { clientIp, serve } from "../../src/serve";
 
 let server: Server | undefined;
 
@@ -12,13 +13,47 @@ afterEach(async () => {
   server = undefined;
 });
 
-async function start(handler: (request: Request) => Promise<Response>): Promise<number> {
-  const started = await serve(handler, { origin: "https://id.example.com", port: 0, host: "127.0.0.1" });
+async function start(handler: Handler, trustedProxies = 0): Promise<number> {
+  const started = await serve(handler, {
+    origin: "https://id.example.com",
+    port: 0,
+    host: "127.0.0.1",
+    trustedProxies,
+  });
   server = started.server;
   return started.port;
 }
 
+describe("clientIp", () => {
+  it("shouldIgnoreForwardedForWithoutTrustedProxies", () => {
+    expect(clientIp("192.0.2.1", "203.0.113.9", 0)).toBe("192.0.2.1");
+  });
+
+  it("shouldTakeTheAddressTheOutermostTrustedProxySaw", () => {
+    // The client wrote 198.51.100.66 itself; the first proxy appended 203.0.113.9, the second is the peer.
+    expect(clientIp("192.0.2.1", "198.51.100.66, 203.0.113.9", 1)).toBe("203.0.113.9");
+    expect(clientIp("192.0.2.1", "198.51.100.66, 203.0.113.9, 10.0.0.2", 2)).toBe("203.0.113.9");
+  });
+
+  it("shouldKnowNoAddressWhenTheChainIsShortOrNotAnAddress", () => {
+    expect(clientIp("192.0.2.1", undefined, 1)).toBeUndefined();
+    expect(clientIp("192.0.2.1", "not-an-ip", 1)).toBeUndefined();
+  });
+});
+
 describe("serve", () => {
+  it("shouldPassTheClientAddressFromTheTrustedProxy", async () => {
+    let seen: string | undefined;
+    const port = await start(async (_request, client) => {
+      seen = client?.ip;
+      return new Response("ok");
+    }, 1);
+
+    await fetch(`http://127.0.0.1:${port}/`, { headers: { "X-Forwarded-For": "203.0.113.9" } });
+
+    expect(seen).toBe("203.0.113.9");
+  });
+
   it("shouldBuildTheRequestUrlOnTheConfiguredOriginNotTheHostHeader", async () => {
     let seen = "";
     const port = await start(async (request) => {

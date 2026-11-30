@@ -63,6 +63,7 @@
         "apps/node/src/main.ts",
         "apps/workers/src/index.ts",
         "apps/node/scripts/**",
+        "packages/server/scripts/**",
         ".githooks/**",
         "**/*.test.ts",
         "tests/**"

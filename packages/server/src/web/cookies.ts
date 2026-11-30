@@ -1,0 +1,47 @@
+import { pattern, string } from "@codenhub/validation";
+
+/** The session cookie. `__Host-` makes the browser refuse it unless it is `Secure`, host-only and on `/`. */
+export const SESSION_COOKIE = "__Host-symbolon";
+/** The cookie the CSRF token is bound to, set on the first page a browser gets. */
+export const CSRF_COOKIE = "__Host-symbolon-csrf";
+
+// Browsers send at most a few kilobytes of cookies; a longer header is not one of ours to read.
+const MAX_COOKIE_HEADER = 8192;
+// Every cookie Symbolon sets holds a base64url token.
+const cookieValue = string({ min: 16, max: 128 }, pattern(/^[A-Za-z0-9_-]+$/));
+
+/**
+ * Reads one of Symbolon's cookies.
+ *
+ * @param request - The request.
+ * @param name - The cookie's name.
+ * @returns The value, or `undefined` when the cookie is missing or is not a token Symbolon could have set.
+ */
+export function readCookie(request: Request, name: string): string | undefined {
+  const header = request.headers.get("Cookie");
+  if (header === null || header.length > MAX_COOKIE_HEADER) {
+    return undefined;
+  }
+  for (const pair of header.split(";")) {
+    const separator = pair.indexOf("=");
+    if (separator !== -1 && pair.slice(0, separator).trim() === name) {
+      // The first one wins, as browsers send the most specific cookie first; a __Host- cookie has no rival.
+      const result = cookieValue(pair.slice(separator + 1).trim());
+      return result.ok ? result.value : undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A `Set-Cookie` value for one of Symbolon's cookies: host-only, on every path, `Secure`, `HttpOnly` and
+ * `SameSite=Lax` (docs/guidelines/security.md, "Sessions and state changes").
+ *
+ * @param name - The cookie's name.
+ * @param value - Its value, a base64url token; empty to delete the cookie.
+ * @param maxAge - How long the browser keeps it, in seconds; 0 deletes it.
+ * @returns The header value.
+ */
+export function cookieHeader(name: string, value: string, maxAge: number): string {
+  return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
+}
