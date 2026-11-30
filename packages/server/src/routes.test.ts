@@ -13,6 +13,16 @@ describe("ROUTES", () => {
     expect(unguarded).toEqual([]);
   });
 
+  // An admin action on other users takes a recent sign-in (security guidelines), so every dashboard route does.
+  it("shouldRequireARecentSignInOnEveryAdminRoute", () => {
+    const stale = ROUTES.filter((route) => route.path.startsWith("/admin") && route.recent !== true).map(
+      (route) => `${route.method} ${route.path}`,
+    );
+
+    expect(ROUTES.some((route) => route.path.startsWith("/admin"))).toBe(true);
+    expect(stale).toEqual([]);
+  });
+
   // Invariant 5: only an endpoint another site posts to by design may skip the CSRF check. Both only repeat
   // the request as a GET, which starts a flow, or signs out only with an ID token of the session.
   it("shouldCheckTheCsrfTokenOnEveryPost", () => {

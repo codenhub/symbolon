@@ -4,6 +4,11 @@ import { randomId, randomToken, sha256, type AuditEntry, type Session, type Stor
 export const SESSION_IDLE_SECONDS = 7 * 86_400;
 /** A session ends this long after it started, however much it is used. */
 export const SESSION_ABSOLUTE_SECONDS = 30 * 86_400;
+/**
+ * How long a sign-in counts as recent, for the routes that need one: every dashboard route. After it, the user
+ * confirms their password, so a session left open on a shared computer cannot change other accounts.
+ */
+export const RECENT_AUTH_SECONDS = 3600;
 /** A session's last use is written at most this often, so most requests write nothing. */
 export const SESSION_TOUCH_SECONDS = 300;
 

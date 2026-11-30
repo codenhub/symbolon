@@ -13,13 +13,14 @@ export const BACKCHANNEL_TIMEOUT_MS = 5000;
  * @param services - The handler's services.
  * @param clientIds - The apps to tell.
  * @param subject - The user.
- * @param sessionId - The session that ended, the `sid` the apps hold.
+ * @param sessionId - The session that ended, the `sid` the apps hold; `undefined` when every session of the
+ *   user ended.
  */
 export async function notifyLogout(
   services: Services,
   clientIds: readonly string[],
   subject: string,
-  sessionId: string,
+  sessionId: string | undefined,
 ): Promise<void> {
   if (clientIds.length === 0) {
     return;
@@ -28,7 +29,11 @@ export async function notifyLogout(
   await Promise.all(
     clientIds.map(async (clientId) => {
       try {
-        const request = await provider.backchannelLogout({ clientId, subject, sessionId });
+        const request = await provider.backchannelLogout({
+          clientId,
+          subject,
+          ...(sessionId === undefined ? {} : { sessionId }),
+        });
         if (request === null) {
           return;
         }
@@ -66,4 +71,19 @@ export async function endSession(context: Context, signedIn: SignedIn, action: s
     ip: context.ip,
   });
   await notifyLogout(context.services, clientIds, user.id, session.id);
+}
+
+/**
+ * Makes a change that ends every session of a user, such as disabling them, and then tells each app the user
+ * signed in to, with a logout token for the user rather than for one session.
+ *
+ * @param context - The request.
+ * @param userId - The user.
+ * @param change - The store call that ends the sessions, in one transaction with its audit entry.
+ */
+export async function endingEverySession(context: Context, userId: string, change: () => Promise<void>): Promise<void> {
+  // Read first: deleting the user deletes the records that name the apps.
+  const clientIds = await context.services.store.oidc.clientsForSubject(userId);
+  await change();
+  await notifyLogout(context.services, clientIds, userId, undefined);
 }

@@ -1,0 +1,714 @@
+import { email, object, optional, pipe, searchParams, string } from "@codenhub/validation";
+import { randomId, randomToken, sha256, type Role, type User, type UserStatus } from "@symbolon/core";
+
+import { endingEverySession } from "../oidc/logout";
+import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors } from "../pages/forms";
+import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
+import type { AppRoute, Context } from "../web/context";
+import { html, type Html } from "../web/html";
+import { redirect } from "../web/responses";
+import { mayGrant } from "./guard";
+import {
+  actorRoles,
+  admin,
+  adminPage,
+  auditBy,
+  forbidden,
+  formatTime,
+  notFound,
+  PAGE_SIZE,
+  pageNumber,
+  pager,
+  storeError,
+  table,
+} from "./layout";
+
+/** How long a password link an admin creates works: long enough to reach someone who is away for a weekend. */
+export const PASSWORD_LINK_SECONDS = 7 * 86_400;
+
+const MAX_SEARCH_LENGTH = 100;
+
+const userForm = searchParams(
+  object({
+    email: pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email()),
+    name: string({ trim: true, max: MAX_NAME_LENGTH }),
+    verified: optional(string({ max: 1 })),
+  }),
+);
+
+/** A user the dashboard acts on, with their roles. */
+interface Target {
+  readonly user: User;
+  readonly roles: readonly Role[];
+}
+
+async function findTarget(context: Context): Promise<Target | undefined> {
+  const { store } = context.services;
+  const found = await store.users.findById(context.params["id"] ?? "");
+  return found === undefined ? undefined : { user: found.user, roles: await store.users.rolesOf(found.user.id) };
+}
+
+/** Whether the signed-in user may change a user: they hold users:write and everything the user's roles grant. */
+async function mayChange(context: Context, target: Target): Promise<boolean> {
+  return context.permissions.has("users:write") && mayGrant(await actorRoles(context), target.roles);
+}
+
+function statusBadge(context: Context, status: UserStatus): Html {
+  const intent = status === "active" ? "success" : status === "disabled" ? "destructive" : "warning";
+  return html`
+    <span class="badge ${intent}">${context.t(`users.status.${status}`)}</span>
+  `;
+}
+
+// The roles a form posted, among those that exist.
+function postedRoles(context: Context, roles: readonly Role[]): readonly Role[] {
+  const ids = new Set(context.form.getAll("role"));
+  return roles.filter((role) => ids.has(role.id));
+}
+
+function roleChoices(context: Context, roles: readonly Role[], chosen: readonly Role[], mine: readonly Role[]): Html {
+  return checkboxes({
+    name: "role",
+    legend: context.t("users.roles"),
+    hint: context.t("users.rolesHint"),
+    choices: roles.map((role) => ({
+      value: role.id,
+      label: role.name,
+      hint: role.description === "" ? undefined : role.description,
+      isChosen: chosen.some((other) => other.id === role.id),
+      // A role that grants more than the admin holds is shown, not offered.
+      isDisabled: !mayGrant(mine, [role]),
+    })),
+  });
+}
+
+/**
+ * Creates a link that lets a user set a password, replacing any earlier one, and shows it once.
+ *
+ * @param context - The request.
+ * @param user - The user.
+ * @param title - The page's title.
+ * @returns The page with the link, the only time it is shown.
+ */
+async function passwordLinkPage(context: Context, user: User, title: string): Promise<Response> {
+  const { t } = context;
+  const token = randomToken();
+  await context.services.store.oneTimeTokens.create(
+    {
+      hash: await sha256(token),
+      purpose: "password_reset",
+      userId: user.id,
+      createdAt: context.now,
+      expiresAt: context.now + PASSWORD_LINK_SECONDS,
+    },
+    auditBy(context, "user.password_link_created", { type: "user", id: user.id }),
+  );
+  const link = `${context.services.config.issuer}/password?token=${token}`;
+  return adminPage(context, {
+    title,
+    section: "users",
+    body: html`
+      <div class="card stack">
+        <p class="text-body">${t("users.linkIntro", { email: user.email, days: PASSWORD_LINK_SECONDS / 86_400 })}</p>
+        <div class="field">
+          <label class="label" for="field-link">${t("users.link")}</label>
+          <input class="ipt" id="field-link" type="text" value="${link}" readonly autocomplete="off" />
+          <p class="hint">${t("users.linkOnce")}</p>
+        </div>
+      </div>
+      <div class="cluster">
+        <a class="btn secondary" href="/admin/users/${user.id}">${t("users.back")}</a>
+      </div>
+    `,
+  });
+}
+
+function newUserPage(
+  context: Context,
+  roles: readonly Role[],
+  mine: readonly Role[],
+  state: {
+    values?: { email?: string; name?: string };
+    chosen?: readonly Role[];
+    errors?: FieldErrors;
+    status?: number;
+  },
+): Response {
+  const { t } = context;
+  const errors = state.errors ?? {};
+  return adminPage(context, {
+    title: t("users.newTitle"),
+    section: "users",
+    status: state.status,
+    alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
+    body: html`
+      <form class="card stack" method="post" action="/admin/users/new" novalidate>
+        ${csrfField(context)}
+        ${field({
+          name: "email",
+          label: t("common.email"),
+          type: "email",
+          autocomplete: "off",
+          value: state.values?.email,
+          error: errors["email"],
+          maxLength: MAX_EMAIL_LENGTH,
+          hasFocus: true,
+        })}
+        ${field({
+          name: "name",
+          label: t("common.name"),
+          type: "text",
+          autocomplete: "off",
+          value: state.values?.name,
+          error: errors["name"],
+          maxLength: MAX_NAME_LENGTH,
+          isRequired: false,
+        })}
+        ${roleChoices(context, roles, state.chosen ?? [], mine)}
+        <p class="text-body hint">${t("users.newHint")}</p>
+        <div class="cluster">
+          <button class="btn primary" type="submit">${t("users.create")}</button>
+          <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
+        </div>
+      </form>
+    `,
+  });
+}
+
+async function userPage(
+  context: Context,
+  target: Target,
+  state: { errors?: FieldErrors; alert?: string; status?: number; values?: { email?: string; name?: string } } = {},
+): Promise<Response> {
+  const { t } = context;
+  const { store } = context.services;
+  const { user } = target;
+  const self = admin(context).user;
+  const mine = await actorRoles(context);
+  const canChange = context.permissions.has("users:write") && mayGrant(mine, target.roles);
+  const isSelf = user.id === self.id;
+  const errors = state.errors ?? {};
+  const [roles, sessions] = await Promise.all([store.roles.list(), store.sessions.listForUser(user.id)]);
+  const now = context.now;
+  const liveSessions = sessions.filter((session) => session.expiresAt > now && session.level === "full");
+
+  const facts = html`
+    <dl class="stack tight text-body">
+      <div class="cluster">
+        <dt class="text-label">${t("users.statusLabel")}</dt>
+        <dd>${statusBadge(context, user.status)}</dd>
+      </div>
+      <div class="cluster">
+        <dt class="text-label">${t("users.created")}</dt>
+        <dd>${formatTime(context, user.createdAt)}</dd>
+      </div>
+      <div class="cluster">
+        <dt class="text-label">${t("users.lastSignIn")}</dt>
+        <dd>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</dd>
+      </div>
+      <div class="cluster">
+        <dt class="text-label">${t("users.id")}</dt>
+        <dd><code class="code">${user.id}</code></dd>
+      </div>
+    </dl>
+  `;
+
+  const profile = canChange
+    ? html`
+        <form class="card stack" method="post" action="/admin/users/${user.id}" novalidate>
+          <h2 class="text-title-sm">${t("users.profile")}</h2>
+          ${csrfField(context)}
+          ${field({
+            name: "email",
+            label: t("common.email"),
+            type: "email",
+            autocomplete: "off",
+            value: state.values?.email ?? user.email,
+            error: errors["email"],
+            maxLength: MAX_EMAIL_LENGTH,
+          })}
+          ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
+          ${field({
+            name: "name",
+            label: t("common.name"),
+            type: "text",
+            autocomplete: "off",
+            value: state.values?.name ?? user.name,
+            error: errors["name"],
+            maxLength: MAX_NAME_LENGTH,
+            isRequired: false,
+          })}
+          <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+        </form>
+      `
+    : html`
+        <div class="card stack">
+          <h2 class="text-title-sm">${t("users.profile")}</h2>
+          <p class="text-body">${user.email}${user.isEmailVerified ? ` · ${t("users.verified")}` : ""}</p>
+          ${
+            user.name !== "" &&
+            html`
+              <p class="text-body">${user.name}</p>
+            `
+          }
+        </div>
+      `;
+
+  const roleSection = canChange
+    ? html`
+        <form class="card stack" method="post" action="/admin/users/${user.id}/roles">
+          ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
+          <div class="cluster"><button class="btn primary" type="submit">${t("users.saveRoles")}</button></div>
+        </form>
+      `
+    : html`
+        <div class="card stack">
+          <h2 class="text-title-sm">${t("users.roles")}</h2>
+          <p class="text-body">
+            ${target.roles.length === 0 ? t("users.noRoles") : target.roles.map((role) => role.name).join(", ")}
+          </p>
+        </div>
+      `;
+
+  const actions =
+    canChange &&
+    html`
+      <div class="card stack">
+        <h2 class="text-title-sm">${t("users.access")}</h2>
+        <div class="cluster">
+          ${
+            !isSelf &&
+            html`
+              <form method="post" action="/admin/users/${user.id}/status">
+                ${csrfField(context)}
+                ${
+                  user.status === "active"
+                    ? html`
+                        <input type="hidden" name="status" value="disabled" />
+                        <button class="btn destructive secondary" type="submit">${t("users.disable")}</button>
+                      `
+                    : html`
+                        <input type="hidden" name="status" value="active" />
+                        <button class="btn secondary" type="submit">${t("users.enable")}</button>
+                      `
+                }
+              </form>
+            `
+          }
+          <form method="post" action="/admin/users/${user.id}/sessions/end">
+            ${csrfField(context)}
+            <button class="btn secondary" type="submit">${t("users.endSessions")}</button>
+          </form>
+          <form method="post" action="/admin/users/${user.id}/password-link">
+            ${csrfField(context)}
+            <button class="btn secondary" type="submit">${t("users.createLink")}</button>
+          </form>
+          ${
+            !isSelf &&
+            html`
+              <a class="btn destructive ghost" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
+            `
+          }
+        </div>
+        <p class="text-body hint">${t("users.accessHint")}</p>
+      </div>
+    `;
+
+  const sessionRows = liveSessions.map(
+    (session) => html`
+      <tr>
+        <td>${formatTime(context, session.createdAt)}</td>
+        <td>${formatTime(context, session.lastSeenAt)}</td>
+        <td>${session.ip ?? "—"}</td>
+        <td>${session.userAgent ?? "—"}</td>
+      </tr>
+    `,
+  );
+
+  return adminPage(context, {
+    title: user.name === "" ? user.email : user.name,
+    section: "users",
+    status: state.status,
+    alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
+    body: html`
+      ${facts} ${profile} ${roleSection} ${actions}
+      <section class="stack">
+        <h2 class="text-title-sm">${t("users.sessions")}</h2>
+        ${table(
+          t("users.sessions"),
+          [t("users.sessionStarted"), t("users.sessionSeen"), t("users.sessionIp"), t("users.sessionBrowser")],
+          sessionRows,
+          t("users.noSessions"),
+        )}
+      </section>
+      ${
+        context.permissions.has("audit:read") &&
+        html`
+          <p class="text-body"><a href="/admin/audit?subject=${user.id}">${t("users.auditLink")}</a></p>
+        `
+      }
+    `,
+  });
+}
+
+/** The routes of a target user, which answer 404 for a missing user and 403 for one with more access. */
+function withTarget(handle: (context: Context, target: Target) => Promise<Response>) {
+  return async (context: Context): Promise<Response> => {
+    const target = await findTarget(context);
+    if (target === undefined) {
+      return notFound(context);
+    }
+    return (await mayChange(context, target)) ? handle(context, target) : forbidden(context);
+  };
+}
+
+/** `/admin/users`: list, create, and manage users. */
+export const userRoutes: readonly AppRoute[] = [
+  {
+    method: "GET",
+    path: "/admin/users",
+    access: { permission: "users:read" },
+    recent: true,
+    async handle(context) {
+      const { t } = context;
+      const search = (context.url.searchParams.get("q") ?? "").trim().slice(0, MAX_SEARCH_LENGTH);
+      const pageIndex = pageNumber(context);
+      const { store } = context.services;
+      const roles = await store.roles.list();
+      const roleId = roles.find((role) => role.id === context.url.searchParams.get("role"))?.id;
+      const found = await store.users.list({ search, roleId, limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE });
+      const rows = found.items.map(
+        (user) => html`
+          <tr>
+            <td>
+              <a href="/admin/users/${user.id}">${user.email}</a>
+              ${
+                user.name !== "" &&
+                html`
+                  <span class="hint">${user.name}</span>
+                `
+              }
+            </td>
+            <td>${statusBadge(context, user.status)}</td>
+            <td>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</td>
+          </tr>
+        `,
+      );
+      return adminPage(context, {
+        title: t("users.title"),
+        section: "users",
+        body: html`
+          <div class="cluster between">
+            <form class="cluster" method="get" action="/admin/users" role="search">
+              <label class="visually-hidden" for="field-q">${t("users.search")}</label>
+              <input
+                class="ipt"
+                id="field-q"
+                name="q"
+                type="search"
+                value="${search}"
+                maxlength="${MAX_SEARCH_LENGTH}"
+                placeholder="${t("users.search")}"
+              />
+              <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
+              <select class="select" id="field-role" name="role">
+                <option value="">${t("users.anyRole")}</option>
+                ${roles.map(
+                  (role) => html`
+                    <option
+                      value="${role.id}"
+                      ${
+                        role.id === roleId &&
+                        html`
+                          selected
+                        `
+                      }
+                    >
+                      ${role.name}
+                    </option>
+                  `,
+                )}
+              </select>
+              <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
+            </form>
+            ${
+              context.permissions.has("users:write") &&
+              html`
+                <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
+              `
+            }
+          </div>
+          ${table(
+            t("users.title"),
+            [t("common.email"), t("users.statusLabel"), t("users.lastSignIn")],
+            rows,
+            search === "" && roleId === undefined ? t("users.none") : t("users.noMatch"),
+          )}
+          ${pager(context, found.total)}
+        `,
+      });
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/users/new",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      return newUserPage(context, await context.services.store.roles.list(), await actorRoles(context), {});
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/users/new",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      const { t } = context;
+      const { store } = context.services;
+      const [roles, mine] = await Promise.all([store.roles.list(), actorRoles(context)]);
+      const chosen = postedRoles(context, roles);
+      const parsed = userForm(context.form);
+      const values = {
+        email: context.form.get("email")?.slice(0, MAX_EMAIL_LENGTH),
+        name: context.form.get("name")?.slice(0, MAX_NAME_LENGTH),
+      };
+      if (!parsed.ok) {
+        return newUserPage(context, roles, mine, {
+          values,
+          chosen,
+          errors: fieldErrors(context, parsed.error),
+          status: 400,
+        });
+      }
+      if (!mayGrant(mine, chosen)) {
+        return forbidden(context);
+      }
+      const user: User = {
+        id: randomId(),
+        email: parsed.value.email,
+        isEmailVerified: false,
+        name: parsed.value.name,
+        status: "active",
+        createdAt: context.now,
+        updatedAt: context.now,
+      };
+      try {
+        await store.users.create(
+          user,
+          undefined,
+          chosen.map((role) => role.id),
+          auditBy(context, "user.created", { type: "user", id: user.id }, { roles: chosen.map((role) => role.id) }),
+        );
+      } catch (error) {
+        if (storeError(error) !== "email_taken") {
+          throw error;
+        }
+        return newUserPage(context, roles, mine, {
+          values,
+          chosen,
+          errors: { email: t("users.emailTaken") },
+          status: 409,
+        });
+      }
+      return passwordLinkPage(context, user, t("users.createdTitle"));
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/users/:id",
+    access: { permission: "users:read" },
+    recent: true,
+    async handle(context) {
+      const target = await findTarget(context);
+      return target === undefined ? notFound(context) : userPage(context, target);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const parsed = userForm(context.form);
+      const values = {
+        email: context.form.get("email")?.slice(0, MAX_EMAIL_LENGTH),
+        name: context.form.get("name")?.slice(0, MAX_NAME_LENGTH),
+      };
+      if (!parsed.ok) {
+        return userPage(context, target, { values, errors: fieldErrors(context, parsed.error), status: 400 });
+      }
+      const { user } = target;
+      const changed = {
+        email: parsed.value.email,
+        name: parsed.value.name,
+        isEmailVerified: parsed.value.verified === "1",
+      };
+      try {
+        await context.services.store.users.update(
+          user.id,
+          changed,
+          context.now,
+          // The email itself is personal data, so the entry names only what changed.
+          auditBy(
+            context,
+            "user.updated",
+            { type: "user", id: user.id },
+            {
+              fields: Object.entries(changed)
+                .filter(([key, value]) => user[key as keyof typeof changed] !== value)
+                .map(([key]) => key),
+            },
+          ),
+        );
+      } catch (error) {
+        if (storeError(error) !== "email_taken") {
+          throw error;
+        }
+        return userPage(context, target, { values, errors: { email: context.t("users.emailTaken") }, status: 409 });
+      }
+      return redirect(`/admin/users/${user.id}?done=saved`);
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/roles",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { store } = context.services;
+      const [roles, mine] = await Promise.all([store.roles.list(), actorRoles(context)]);
+      const chosen = postedRoles(context, roles);
+      const isChosen = (role: Role): boolean => chosen.some((other) => other.id === role.id);
+      const isHeld = (role: Role): boolean => target.roles.some((other) => other.id === role.id);
+      // Each role added or removed must be one the admin could grant.
+      const changed = roles.filter((role) => isChosen(role) !== isHeld(role));
+      if (!mayGrant(mine, changed)) {
+        return forbidden(context);
+      }
+      try {
+        await store.users.setRoles(
+          target.user.id,
+          chosen.map((role) => role.id),
+          auditBy(
+            context,
+            "user.roles_changed",
+            { type: "user", id: target.user.id },
+            {
+              roles: chosen.map((role) => role.id),
+            },
+          ),
+        );
+      } catch (error) {
+        if (storeError(error) !== "last_owner") {
+          throw error;
+        }
+        return userPage(context, target, { alert: context.t("users.lastOwner"), status: 409 });
+      }
+      return redirect(`/admin/users/${target.user.id}?done=saved`);
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/status",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const status = context.form.get("status");
+      const { user } = target;
+      if ((status !== "active" && status !== "disabled") || user.id === admin(context).user.id) {
+        return forbidden(context);
+      }
+      const change = (): Promise<void> =>
+        context.services.store.users.update(
+          user.id,
+          { status },
+          context.now,
+          auditBy(context, status === "active" ? "user.enabled" : "user.disabled", { type: "user", id: user.id }),
+        );
+      try {
+        // Disabling ends the user's sessions and revokes their tokens, so the apps are told.
+        await (status === "disabled" ? endingEverySession(context, user.id, change) : change());
+      } catch (error) {
+        if (storeError(error) !== "last_owner") {
+          throw error;
+        }
+        return userPage(context, target, { alert: context.t("users.lastOwner"), status: 409 });
+      }
+      return redirect(`/admin/users/${user.id}?done=${status === "active" ? "enabled" : "disabled"}`);
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/sessions/end",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { user } = target;
+      await endingEverySession(context, user.id, () =>
+        context.services.store.sessions.deleteForUser(
+          user.id,
+          undefined,
+          auditBy(context, "user.sessions_ended", { type: "user", id: user.id }),
+        ),
+      );
+      return redirect(`/admin/users/${user.id}?done=sessionsEnded`);
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/password-link",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => passwordLinkPage(context, target.user, context.t("users.linkTitle"))),
+  },
+  {
+    method: "GET",
+    path: "/admin/users/:id/delete",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { t } = context;
+      const { user } = target;
+      if (user.id === admin(context).user.id) {
+        return forbidden(context);
+      }
+      return adminPage(context, {
+        title: t("users.deleteTitle", { email: user.email }),
+        section: "users",
+        body: html`
+          <p class="text-body">${t("users.deleteIntro")}</p>
+          <form class="cluster" method="post" action="/admin/users/${user.id}/delete">
+            ${csrfField(context)}
+            <button class="btn destructive" type="submit">${t("users.delete")}</button>
+            <a class="btn secondary ghost" href="/admin/users/${user.id}">${t("common.cancel")}</a>
+          </form>
+        `,
+      });
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/delete",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { user } = target;
+      if (user.id === admin(context).user.id) {
+        return forbidden(context);
+      }
+      const { store } = context.services;
+      try {
+        await endingEverySession(context, user.id, () =>
+          store.users.delete(user.id, auditBy(context, "user.deleted", { type: "user", id: user.id })),
+        );
+      } catch (error) {
+        if (storeError(error) !== "last_owner") {
+          throw error;
+        }
+        return userPage(context, target, { alert: context.t("users.lastOwner"), status: 409 });
+      }
+      return redirect("/admin/users?done=deleted");
+    }),
+  },
+];

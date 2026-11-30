@@ -18,10 +18,14 @@ const temporary = mkdtempSync(join(tmpdir(), "symbolon-styles-"));
 let stylekit;
 try {
   const file = join(temporary, "stylekit.css");
-  execFileSync(process.execPath, [cli, "build", "--content", "src/pages/**/*.ts", "--output", file], {
-    cwd: root,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+  execFileSync(
+    process.execPath,
+    [cli, "build", "--content", "src/pages/**/*.ts", "--content", "src/admin/**/*.ts", "--output", file],
+    {
+      cwd: root,
+      stdio: ["ignore", "ignore", "inherit"],
+    },
+  );
   stylekit = readFileSync(file, "utf8");
 } finally {
   rmSync(temporary, { recursive: true, force: true });

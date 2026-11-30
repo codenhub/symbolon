@@ -1,0 +1,272 @@
+import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core";
+
+import { formAlert } from "../pages/forms";
+import { errorPage, page } from "../pages/layout";
+import type { SignedIn } from "../sessions";
+import type { Context } from "../web/context";
+import { html, type Html } from "../web/html";
+import { SECTIONS, type Section } from "./sections";
+
+/** How many rows a listing shows at a time. */
+export const PAGE_SIZE = 50;
+
+/** The messages a page shows after a change redirected to it, by the `done` parameter. */
+const NOTICES = [
+  "created",
+  "saved",
+  "deleted",
+  "enabled",
+  "disabled",
+  "sessionsEnded",
+  "secretRevoked",
+  "consentRevoked",
+  "rotationStarted",
+] as const;
+
+/** A message {@link adminPage} shows above the content. */
+export type Notice = (typeof NOTICES)[number];
+
+/** A dashboard page's parts. */
+export interface AdminPageOptions {
+  readonly title: string;
+  /** The section the page belongs to, marked in the navigation. */
+  readonly section: Section["key"];
+  readonly body: Html;
+  readonly status?: number | undefined;
+  /** An error about the whole form, above it. */
+  readonly alert?: string | undefined;
+}
+
+/**
+ * The signed-in user of a dashboard route, whose access the handler already checked.
+ *
+ * @param context - The request.
+ * @returns The session and user.
+ */
+export function admin(context: Context): SignedIn {
+  if (context.signedIn === undefined) {
+    throw new Error("A dashboard route was reached without a session.");
+  }
+  return context.signedIn;
+}
+
+/**
+ * An audit entry for an action the signed-in user took.
+ *
+ * @param context - The request.
+ * @param action - What happened, such as `user.created`.
+ * @param target - What it acted on.
+ * @param details - Non-secret detail.
+ * @returns The entry.
+ */
+export function auditBy(
+  context: Context,
+  action: string,
+  target: { readonly type: string; readonly id: string },
+  details?: AuditEntry["details"],
+): AuditEntry {
+  return {
+    id: randomId(),
+    at: context.now,
+    action,
+    actor: { type: "user", id: admin(context).user.id },
+    targetType: target.type,
+    targetId: target.id,
+    ip: context.ip,
+    ...(details === undefined ? {} : { details }),
+  };
+}
+
+/**
+ * Renders a dashboard page: the navigation of the sections the user may see, the notice a change left, and the
+ * content, as wide as the page.
+ *
+ * @param context - The request.
+ * @param options - The page.
+ * @returns The response.
+ */
+export function adminPage(context: Context, options: AdminPageOptions): Response {
+  const { t } = context;
+  const done = context.url.searchParams.get("done");
+  const notice = NOTICES.find((key) => key === done);
+  const nav = html`
+    <nav class="cluster" aria-label="${t("admin.nav")}">
+      ${SECTIONS.filter((section) => context.permissions.has(section.permission)).map(
+        (section) => html`
+          <a
+            class="btn sm ${section.key === options.section ? "primary soft" : "secondary ghost"}"
+            href="${section.path}"
+            ${
+              section.key === options.section &&
+              html`
+                aria-current="page"
+              `
+            }
+          >
+            ${t(`admin.section.${section.key}`)}
+          </a>
+        `,
+      )}
+    </nav>
+  `;
+  return page(context, {
+    title: options.title,
+    status: options.status,
+    nav,
+    isWide: true,
+    body: html`
+      ${
+        notice !== undefined &&
+        html`
+          <div role="status"><p class="alert success">${t(`notice.${notice}`)}</p></div>
+        `
+      }
+      ${formAlert(options.alert)} ${options.body}
+    `,
+  });
+}
+
+/**
+ * A time, in the page's language and in UTC, so every admin reads the same time.
+ *
+ * @param context - The request, for its language.
+ * @param seconds - Seconds since the Unix epoch.
+ * @returns The text.
+ */
+export function formatTime(context: Context, seconds: number): string {
+  return `${new Intl.DateTimeFormat(context.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(seconds * 1000)} UTC`;
+}
+
+/**
+ * The page a listing shows, from its `page` parameter.
+ *
+ * @param context - The request.
+ * @returns The page number, from 1.
+ */
+export function pageNumber(context: Context): number {
+  const value = Number(context.url.searchParams.get("page") ?? "1");
+  return Number.isSafeInteger(value) && value >= 1 && value <= 100_000 ? value : 1;
+}
+
+/**
+ * Links to the previous and the next page of a listing, keeping its other parameters.
+ *
+ * @param context - The request.
+ * @param total - How many rows match, across every page.
+ * @returns The markup, or nothing when everything fits on one page.
+ */
+export function pager(context: Context, total: number): Html {
+  const { t } = context;
+  const current = pageNumber(context);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (pages === 1 && current === 1) {
+    return html``;
+  }
+  const link = (number: number): string => {
+    const params = new URLSearchParams(context.url.searchParams);
+    params.delete("done");
+    params.set("page", String(number));
+    return `${context.url.pathname}?${params}`;
+  };
+  return html`
+    <nav class="cluster between" aria-label="${t("admin.pages")}">
+      ${
+        current > 1
+          ? html`
+              <a class="btn secondary sm" href="${link(current - 1)}">${t("admin.previous")}</a>
+            `
+          : html`
+              <span></span>
+            `
+      }
+      <span class="text-body hint">${t("admin.pageOf", { page: current, pages })}</span>
+      ${
+        current < pages
+          ? html`
+              <a class="btn secondary sm" href="${link(current + 1)}">${t("admin.next")}</a>
+            `
+          : html`
+              <span></span>
+            `
+      }
+    </nav>
+  `;
+}
+
+/**
+ * A table of rows, scrolling sideways on a narrow screen.
+ *
+ * @param caption - What the table lists, for screen readers.
+ * @param headers - The column headings.
+ * @param rows - The rows' cells.
+ * @param empty - What to say when there is no row.
+ * @returns The markup.
+ */
+export function table(caption: string, headers: readonly string[], rows: readonly Html[], empty: string): Html {
+  if (rows.length === 0) {
+    return html`
+      <p class="text-body hint">${empty}</p>
+    `;
+  }
+  return html`
+    <div class="table-wrap" tabindex="0" role="region" aria-label="${caption}">
+      <table class="data-table ruled">
+        <caption class="visually-hidden">${caption}</caption>
+        <thead>
+          <tr>
+            ${headers.map(
+              (header) => html`
+                <th scope="col">${header}</th>
+              `,
+            )}
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+/**
+ * The roles of the signed-in user, which bound what they may grant.
+ *
+ * @param context - The request.
+ * @returns The roles.
+ */
+export async function actorRoles(context: Context): Promise<readonly Role[]> {
+  return context.services.store.users.rolesOf(admin(context).user.id);
+}
+
+/**
+ * The page for a record that does not exist.
+ *
+ * @param context - The request.
+ * @returns A 404 page.
+ */
+export function notFound(context: Context): Response {
+  return errorPage(context, 404, context.t("error.notFound"));
+}
+
+/**
+ * The page for an action the signed-in user may not take on this record, such as on someone with more access.
+ *
+ * @param context - The request.
+ * @returns A 403 page.
+ */
+export function forbidden(context: Context): Response {
+  return errorPage(context, 403, context.t("error.forbidden"));
+}
+
+/**
+ * The code of a store error a form can explain, such as a name already taken.
+ *
+ * @param error - What the store threw.
+ * @returns The code.
+ * @throws The error itself, when it is not a {@link StoreError}.
+ */
+export function storeError(error: unknown): StoreError["code"] {
+  if (error instanceof StoreError) {
+    return error.code;
+  }
+  throw error;
+}

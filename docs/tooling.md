@@ -100,7 +100,7 @@ cp apps/workers/.dev.vars.example apps/workers/.dev.vars   # then fill in SYMBOL
 pnpm --filter @symbolon/workers run dev
 ```
 
-Pages are served by both of those. After changing a class in `packages/server/src/pages` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
+Pages are served by both of those. After changing a class in `packages/server/src/pages`, `packages/server/src/admin` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
 
 ### PostgreSQL tests
 

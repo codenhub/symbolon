@@ -1,0 +1,430 @@
+import { decodeBase64Url } from "@codenhub/jwt";
+import { hashClientSecret } from "@codenhub/oidc/provider";
+import { randomId, type Role, type User } from "@symbolon/core";
+import { describe, expect, it } from "vitest";
+
+import { addUser, Browser, csrfOf, instance, type Instance, PASSWORD, signIn, START } from "../../tests/browser";
+import { RECENT_AUTH_SECONDS } from "../sessions";
+import { isAcceptableRedirectUri, isHttpsUrl } from "./urls";
+
+const BACKCHANNEL_URI = "https://notes.example/backchannel";
+
+const audit = (action: string) => ({ id: randomId(), at: START, action, actor: { type: "system" as const } });
+
+/** Adds a user with roles and signs them in. */
+async function signedIn(
+  app: Instance,
+  email: string,
+  roleIds: readonly string[],
+): Promise<{ user: User; browser: Browser }> {
+  const user = await addUser(app, { email });
+  await app.store.users.setRoles(user.id, roleIds, audit("user.roles_changed"));
+  const browser = new Browser(app.handler);
+  await signIn(browser, email);
+  return { user, browser };
+}
+
+async function addRole(app: Instance, name: string, permissions: readonly string[]): Promise<Role> {
+  const role: Role = {
+    id: randomId(),
+    name,
+    description: "",
+    permissions,
+    isBuiltin: false,
+    createdAt: START,
+    updatedAt: START,
+  };
+  await app.store.roles.create(role, audit("role.created"));
+  return role;
+}
+
+/** The value of a read-only input a page shows once, such as a secret. */
+function shownValue(page: string, id: string): string {
+  const value = new RegExp(`id="${id}"[^>]*value="([^"]+)"`).exec(page)?.[1];
+  if (value === undefined) {
+    throw new Error(`The page shows no ${id}.`);
+  }
+  return value;
+}
+
+describe("dashboard access", () => {
+  it("shouldRefuseAUserWithoutThePermissionAndHideTheLink", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "member@example.com", []);
+
+    const response = await browser.get("/admin/users");
+
+    expect(response.status).toBe(403);
+    expect(await (await browser.get("/")).text()).not.toContain('href="/admin/');
+  });
+
+  it("shouldLinkToTheFirstSectionTheUserMaySee", async () => {
+    const app = await instance();
+    const auditor = await addRole(app, "Auditor", ["audit:read"]);
+    const { browser } = await signedIn(app, "auditor@example.com", [auditor.id]);
+
+    const home = await (await browser.get("/")).text();
+
+    expect(home).toContain('href="/admin/audit"');
+    expect((await browser.get("/admin/audit")).status).toBe(200);
+    expect((await browser.get("/admin/apps")).status).toBe(403);
+  });
+
+  // Every dashboard route needs a sign-in from the last hour, so a session left open elsewhere cannot use it.
+  it("shouldAskForThePasswordAgainAfterAnHour", async () => {
+    const app = await instance();
+    const { user, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const [session] = await app.store.sessions.listForUser(user.id);
+    app.clock.now += RECENT_AUTH_SECONDS + 1;
+
+    const page = await browser.get("/admin/users?q=ada");
+    const form = await browser.post(`/admin/users/${user.id}/sessions/end`, { csrf: "irrelevant" });
+
+    expect(page.status).toBe(303);
+    expect(page.headers.get("Location")).toBe(`/login?reauth=1&next=${encodeURIComponent("/admin/users?q=ada")}`);
+    // A form returns to the page it was on.
+    expect(form.headers.get("Location")).toBe(`/login?reauth=1&next=${encodeURIComponent(`/admin/users/${user.id}`)}`);
+    const login = await browser.get(page.headers.get("Location") ?? "");
+    const text = await login.text();
+    expect(text).toContain("Enter your password again");
+    expect(text).toContain('value="owner@example.com"');
+    const again = await browser.post("/login", {
+      csrf: csrfOf(text),
+      email: "owner@example.com",
+      password: PASSWORD,
+      next: "/admin/users?q=ada",
+      reauth: "1",
+    });
+    expect(again.headers.get("Location")).toBe("/admin/users?q=ada");
+    expect((await browser.get("/admin/users?q=ada")).status).toBe(200);
+    // The same session, with a fresh sign-in time.
+    expect((await app.store.sessions.listForUser(user.id)).map((each) => each.id)).toEqual([session?.id]);
+  });
+});
+
+describe("users", () => {
+  it("shouldCreateAUserWithAPasswordLinkThatWorksOnce", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const viewer = await addRole(app, "Viewer", []);
+
+    const created = await browser.submit(
+      "/admin/users/new",
+      { email: " Ada@Example.com ", name: "Ada", role: viewer.id },
+      "/admin/users/new",
+    );
+
+    expect(created.status).toBe(200);
+    const page = await created.text();
+    const link = shownValue(page, "field-link");
+    expect(link).toMatch(/^https:\/\/id\.example\.com\/password\?token=/);
+    const ada = await app.store.users.findByEmail("ada@example.com");
+    expect(ada?.passwordHash).toBeUndefined();
+    expect((await app.store.users.rolesOf(ada?.user.id ?? "")).map((role) => role.id)).toEqual([viewer.id]);
+
+    const person = new Browser(app.handler);
+    const path = link.slice("https://id.example.com".length);
+    const set = await person.submit(
+      path,
+      { token: new URL(link).searchParams.get("token") ?? "", password: PASSWORD, confirm: PASSWORD },
+      "/password",
+    );
+    expect(set.status).toBe(200);
+    expect(await set.text()).toContain("Your password is set.");
+    expect((await signIn(person, "ada@example.com")).headers.get("Location")).toBe("/");
+    const reused = await person.submit(
+      path,
+      { token: new URL(link).searchParams.get("token") ?? "", password: PASSWORD, confirm: PASSWORD },
+      "/password",
+    );
+    expect(reused.status).toBe(400);
+    const entries = await app.store.audit.list({ subjectId: ada?.user.id, limit: 10, offset: 0 });
+    expect(entries.items.map((entry) => entry.action).toSorted()).toEqual([
+      "user.created",
+      "user.password_link_created",
+      "user.password_set",
+      "user.signed_in",
+    ]);
+    // The audit log names what happened, never the link.
+    expect(JSON.stringify(entries.items)).not.toContain(new URL(link).searchParams.get("token"));
+  });
+
+  // No one hands out, or acts on someone holding, more than they hold themselves.
+  it("shouldKeepAUserManagerFromGrantingOrTouchingMoreThanTheyHold", async () => {
+    const app = await instance();
+    const manager = await addRole(app, "Manager", ["users:read", "users:write"]);
+    const { browser } = await signedIn(app, "manager@example.com", [manager.id]);
+    const admin = await addUser(app, { email: "admin@example.com" });
+    await app.store.users.setRoles(admin.id, ["admin"], audit("user.roles_changed"));
+    const member = await addUser(app, { email: "plain@example.com" });
+
+    const grant = await browser.submit(
+      `/admin/users/${member.id}`,
+      { role: "admin" },
+      `/admin/users/${member.id}/roles`,
+    );
+    const disable = await browser.submit(
+      `/admin/users/${member.id}`,
+      { status: "disabled" },
+      `/admin/users/${admin.id}/status`,
+    );
+    const create = await browser.submit("/admin/users/new", { email: "new@example.com", name: "", role: "admin" });
+
+    expect(grant.status).toBe(403);
+    expect(disable.status).toBe(403);
+    expect(create.status).toBe(403);
+    expect((await app.store.users.rolesOf(member.id)).map((role) => role.id)).toEqual([]);
+    expect((await app.store.users.findById(admin.id))?.user.status).toBe("active");
+    expect(await app.store.users.findByEmail("new@example.com")).toBeUndefined();
+    const page = await (await browser.get(`/admin/users/${admin.id}`)).text();
+    expect(page).not.toContain(`action="/admin/users/${admin.id}/status"`);
+  });
+
+  it("shouldDisableAUserEndTheirSessionsAndTellTheirApps", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app);
+    await new Browser(app.handler).submit("/login", { email: "member@example.com", password: PASSWORD, next: "/" });
+    await app.store.apps.create(
+      {
+        clientId: "notes",
+        name: "Notes",
+        type: "public",
+        authMethod: "none",
+        redirectUris: ["https://notes.example/callback"],
+        postLogoutRedirectUris: [],
+        scopes: ["openid"],
+        backchannelLogoutUri: BACKCHANNEL_URI,
+        ttl: {},
+        isEnabled: true,
+        isFirstParty: true,
+        requirePkce: true,
+        access: "all",
+        allowedRoleIds: [],
+        allowedUserIds: [],
+        secrets: [],
+        createdAt: START,
+        updatedAt: START,
+      },
+      audit("app.created"),
+    );
+    await app.store.oidc.saveRefreshToken("rt", {
+      grantId: "g1",
+      clientId: "notes",
+      subject: member.id,
+      scopes: ["openid"],
+      sessionId: "s1",
+      authTime: START,
+      issuedAt: START * 1000,
+      expiresAt: (START + 3600) * 1000,
+      used: false,
+    } as never);
+
+    const response = await browser.submit(
+      `/admin/users/${member.id}`,
+      { status: "disabled" },
+      `/admin/users/${member.id}/status`,
+    );
+
+    expect(response.headers.get("Location")).toBe(`/admin/users/${member.id}?done=disabled`);
+    expect((await app.store.users.findById(member.id))?.user.status).toBe("disabled");
+    expect(await app.store.sessions.listForUser(member.id)).toEqual([]);
+    expect(app.sent.map((sent) => sent.url)).toEqual([BACKCHANNEL_URI]);
+    const logoutToken = new URLSearchParams(await app.sent[0]?.text()).get("logout_token") ?? "";
+    const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(logoutToken.split(".")[1] ?? ""))) as object;
+    // Every session of the user ended, so the token names the user and no one session.
+    expect(payload).toMatchObject({ sub: member.id, aud: "notes" });
+    expect(payload).not.toHaveProperty("sid");
+  });
+
+  it("shouldRefuseToDisableOrDeleteOneself", async () => {
+    const app = await instance();
+    const { user, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const disable = await browser.submit(
+      `/admin/users/${user.id}`,
+      { status: "disabled" },
+      `/admin/users/${user.id}/status`,
+    );
+    const remove = await browser.submit(`/admin/users/${user.id}`, {}, `/admin/users/${user.id}/delete`);
+
+    expect(disable.status).toBe(403);
+    expect(remove.status).toBe(403);
+    expect((await app.store.users.findById(user.id))?.user.status).toBe("active");
+  });
+});
+
+describe("roles", () => {
+  it("shouldLetARoleEditorGrantOnlyWhatTheyHold", async () => {
+    const app = await instance();
+    const editor = await addRole(app, "Editor", ["roles:read", "roles:write"]);
+    const { browser } = await signedIn(app, "editor@example.com", [editor.id]);
+
+    const wider = await browser.submit("/admin/roles/new", {
+      name: "Support",
+      description: "",
+      permission: "users:write",
+    });
+    const within = await browser.submit("/admin/roles/new", {
+      name: "Readers",
+      description: "",
+      permission: "roles:read",
+    });
+    const builtin = await browser.submit("/admin/roles", { name: "Mine", description: "" }, "/admin/roles/admin");
+
+    expect(wider.status).toBe(403);
+    expect(within.status).toBe(303);
+    expect(builtin.status).toBe(403);
+    const roles = await app.store.roles.list();
+    expect(roles.find((role) => role.name === "Readers")?.permissions).toEqual(["roles:read"]);
+    expect(roles.some((role) => role.name === "Support")).toBe(false);
+  });
+
+  it("shouldRefuseANameAlreadyTaken", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await addRole(app, "Support", []);
+
+    const response = await browser.submit("/admin/roles/new", { name: "Support", description: "" });
+
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("Another role has this name.");
+  });
+});
+
+describe("apps", () => {
+  const fields = {
+    name: "Notes",
+    authMethod: "client_secret_basic",
+    redirectUris: "https://notes.example/callback\nhttp://localhost:3000/callback",
+    postLogoutRedirectUris: "",
+    scope: "email",
+    backchannelLogoutUri: "",
+    "ttl.accessToken": "",
+    "ttl.idToken": "",
+    "ttl.refreshToken": "",
+    requirePkce: "1",
+    access: "all",
+    allowedUsers: "",
+  };
+
+  it("shouldRegisterAConfidentialAppAndShowItsSecretOnce", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const response = await browser.submit("/admin/apps/new", fields);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const page = await response.text();
+    const clientId = shownValue(page, "field-client-id");
+    const secret = shownValue(page, "field-secret");
+    const stored = await app.store.apps.find(clientId);
+    expect(stored).toMatchObject({
+      name: "Notes",
+      type: "confidential",
+      redirectUris: ["https://notes.example/callback", "http://localhost:3000/callback"],
+      scopes: ["openid", "email"],
+      requirePkce: true,
+    });
+    expect(stored?.secrets.map((each) => each.hash)).toEqual([await hashClientSecret(secret)]);
+    const detail = await (await browser.get(`/admin/apps/${clientId}`)).text();
+    expect(detail).not.toContain(secret);
+    const entries = await app.store.audit.list({ subjectId: clientId, limit: 10, offset: 0 });
+    expect(JSON.stringify(entries.items)).not.toContain(secret);
+  });
+
+  it("shouldRefuseRedirectUrisTheProviderOrPlainHttpWouldBreak", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    for (const redirectUris of ["http://notes.example/callback", "https://notes.example/cb#x", "javascript:alert(1)"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one form after another, as a person would send them.
+      const response = await browser.submit("/admin/apps/new", { ...fields, redirectUris });
+
+      expect(response.status).toBe(400);
+    }
+    expect(await app.store.apps.list()).toEqual([]);
+  });
+
+  it("shouldRestrictAccessToTheUsersListedByEmail", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app);
+
+    const unknown = await browser.submit("/admin/apps/new", {
+      ...fields,
+      authMethod: "none",
+      access: "restricted",
+      allowedUsers: "nobody@example.com",
+    });
+    const known = await browser.submit("/admin/apps/new", {
+      ...fields,
+      authMethod: "none",
+      access: "restricted",
+      allowedUsers: "Member@Example.com",
+    });
+
+    expect(unknown.status).toBe(400);
+    expect(await unknown.text()).toContain("No account has these addresses: nobody@example.com.");
+    expect(known.status).toBe(303);
+    const [registered] = await app.store.apps.list();
+    expect(registered).toMatchObject({ type: "public", requirePkce: true, allowedUserIds: [member.id], secrets: [] });
+  });
+});
+
+describe("keys", () => {
+  it("shouldStartOneRotationAtATime", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await browser.get("/jwks");
+
+    const first = await browser.submit("/admin/keys", {}, "/admin/keys/rotate");
+    const second = await browser.submit("/admin/keys", {}, "/admin/keys/rotate");
+
+    expect(first.headers.get("Location")).toBe("/admin/keys?done=rotationStarted");
+    expect(second.status).toBe(409);
+    expect((await app.store.signingKeys.list()).map((key) => key.state).toSorted()).toEqual(["active", "next"]);
+  });
+});
+
+describe("audit", () => {
+  it("shouldFilterByAction", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await signIn(new Browser(app.handler), "owner@example.com", `${PASSWORD}!`);
+
+    const page = await (await browser.get("/admin/audit?action=user.sign_in_failed")).text();
+
+    expect(page).toContain("wrong_password");
+    expect(page).not.toContain('<code class="code">user.signed_in</code>');
+  });
+});
+
+describe("isAcceptableRedirectUri", () => {
+  it("shouldAcceptHttpsLoopbackHttpAndCustomSchemes", () => {
+    expect(isAcceptableRedirectUri("https://app.example/cb?x=1")).toBe(true);
+    expect(isAcceptableRedirectUri("http://127.0.0.1:8080/cb")).toBe(true);
+    expect(isAcceptableRedirectUri("http://[::1]/cb")).toBe(true);
+    expect(isAcceptableRedirectUri("com.example.app:/callback")).toBe(true);
+  });
+
+  it("shouldRefuseWhatTheProviderRefusesAndPlainHttpElsewhere", () => {
+    const refused = [
+      "http://app.example/cb",
+      "https://app.example/cb#",
+      "https:///app.example/cb",
+      "https:app.example/cb",
+      "https://user:pass@app.example/cb",
+      "https://app.example\\cb",
+      "https://app.example/c b",
+      "data:text/html,x",
+      "JavaScript:alert(1)",
+      "/relative",
+    ];
+
+    expect(refused.filter((value) => isAcceptableRedirectUri(value))).toEqual([]);
+    expect(isHttpsUrl("https://app.example/logout")).toBe(true);
+    expect(isHttpsUrl("http://localhost/logout")).toBe(false);
+  });
+});
