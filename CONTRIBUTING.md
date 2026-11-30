@@ -13,13 +13,12 @@ nvm install
 pnpm install
 ```
 
-nvm for Windows does not read `.nvmrc`, and `nvm install` without a version fails there. In PowerShell, run `nvm install (Get-Content .nvmrc)` and `nvm use (Get-Content .nvmrc)` in place of `nvm install`.
-
-Setup also points git at `.githooks/` through `core.hooksPath`, so the hooks described below start working after it and not before. [Tooling](docs/tooling.md#setup) says where each version is pinned, what happens outside it, and how to point git at the hooks by hand. [Local development](docs/tooling.md#local-development) shows how to start the server for development.
+Setup also points git at `.githooks/` through `core.hooksPath`, so the hooks described below start working after it and not before. [Tooling](docs/tooling.md#setup) says where each version is pinned, what happens outside it, how to run setup with nvm for Windows, and how to point git at the hooks by hand. [Local development](docs/tooling.md#local-development) shows how to start the server for development.
 
 ## Changes
 
 - Keep each change within its requested scope and preserve unrelated work.
+- Every edit in a change answers the request or a finding the maintainer approved. A rename, a removal, a new option, or a rewording that neither needs stays out, however much better it looks; propose it on its own. "Change nothing" is a valid outcome for a finding, and often the right one when no realistic case shows a user hitting it.
 - [The invariants](docs/specs/invariants.md) hold in every change. A change that touches one adds or updates its test.
 - Applicable guidelines, specifications, and APPROVED or IMPLEMENTED documentation govern the change. Existing code may lag those contracts; conflicts and exceptions are resolved under the [documentation guidelines](docs/guidelines/documentation.md).
 - Update affected documentation in the same change as behavior, public API, exports, configuration, conventions, or decisions. Each contract has one owning document; references point to that owner rather than repeat its requirements.
@@ -181,6 +180,12 @@ Pushing a branch and opening a pull request are outward-facing actions. An agent
 
 Keep a pull request to one subject. A branch that fixes a bug and also restructures a doc is two pull requests, for the same reason a commit that does both is two commits.
 
+A subject is what a reviewer can approve in one decision. A change to a repository-wide rule, such as a guideline, a specification, or the root `AGENTS.md`, is its own pull request, even when one task produced it along with the work it governs. It merges before the work that follows it, so the rule is reviewed as a rule and not as a side effect of a fix.
+
+Fix a defect where it happens, not where its effects are felt, and cover every case the same cause produces there. A fix at the cause holds; a patch where the effect shows has to be repeated in each place that feels it, and breaks again when the cause moves.
+
+A pull request description says what the change does for an operator, an app developer, or someone working in the repository, in plain words, and why, so a reviewer who saw none of the work behind it can judge it. When it asks the maintainer to decide something, it gives the options, what each costs, with "change nothing" among them when it is viable, and a recommendation.
+
 A pull request that resolves an issue says `Fixes #123` in its description, so merging it closes the issue. Merging is not releasing: a fix reaches operators with the next release. The pull request template's checklist includes the security questions every change answers.
 
 A pull request that builds on another unmerged one targets that one's branch and names it in its description. Merge them in order, the base first. GitHub then deletes the merged branch, with the setting [CI](docs/ci.md#branch-protection) recommends, and retargets the next pull request to `main`; merged out of order or before that retarget, it lands in the other branch instead of `main`.
@@ -219,6 +224,6 @@ Three hooks run locally, all from `.githooks/`:
 
 `pre-commit` reads files from the working tree rather than from the index. For a file that is only partly staged that matters: the hook never rewrites it, because re-staging would sweep in the parts deliberately left out of the commit, and it checks the file as it sits on disk. A commit whose staged content is already clean can therefore still fail. The reverse also holds: when the file was formatted on disk after its changes were staged, the hook passes while the staged content is still unformatted, and `pnpm verify` in CI then fails it. After formatting a partly staged file, stage the formatted parts again and review the staged content with `git diff --cached`. The alternative, skipping such files, would let unformatted code through in every case rather than this one.
 
-`commit-msg` checks the subject line and nothing else. A body is optional, and no hook can tell whether a message describes the commit honestly, so the mechanical half is automated and the rest stays with review. Merges, reverts, and `fixup!`, `squash!`, and `amend!` markers pass unchecked: git composes those subjects, and rejecting a message nobody wrote would only train people to reach for `--no-verify` out of habit, which costs the checks that do matter. The 72-character limit is where practice already sat rather than a number from a style guide: replayed over 200 earlier commits of codenhub/codenhub, the monorepo whose workflow this follows, it rejected six, three merely long and three joining two changes with "and", which is the split the convention asks for anyway.
+`commit-msg` checks the subject line and nothing else. A body is optional, and no hook can tell whether a message describes the commit honestly, so the mechanical half is automated and the rest stays with review. Merges, reverts, and `fixup!`, `squash!`, and `amend!` markers pass unchecked: git composes those subjects, and rejecting a message nobody wrote would only train people to reach for `--no-verify` out of habit, which costs the checks that do matter. The 72-character limit is where practice already sat rather than a number from a style guide: a subject that does not fit is either merely long or joins two changes with "and", which is the split the convention asks for anyway.
 
 `pre-push` reads the destination ref rather than the branch you are standing on, so its refusal to push to `main` holds for a push from `main`, for an explicit refspec that targets it from elsewhere, and for a `--delete`. It also refuses a branch whose name is not `<type>/<slug>`. That check sits in a hook rather than in wording alone because the name is often not a choice anyone made: an agent harness creates `claude/...` or `codex/...` before the agent has read a file, and a rule about naming a branch does not read as applying to a branch that already has a name. Deleting a remote branch passes whatever it is called, since removing a misnamed branch is the cleanup, and tags are not checked.
