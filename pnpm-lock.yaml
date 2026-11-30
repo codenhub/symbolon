@@ -193,11 +193,11 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@codenhub/jwt':
-      specifier: ^0.0.1
-      version: 0.0.1
+      specifier: ^0.1.0
+      version: 0.1.0
     '@codenhub/oidc':
-      specifier: ^0.0.1
-      version: 0.0.1
+      specifier: ^0.1.0
+      version: 0.1.0
     '@codenhub/styles':
       specifier: ^0.9.0
       version: 0.9.0
@@ -356,10 +356,10 @@ importers:
     dependencies:
       '@codenhub/jwt':
         specifier: 'catalog:'
-        version: 0.0.1
+        version: 0.1.0
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.0.1(@codenhub/jwt@0.0.1)
+        version: 0.1.0(@codenhub/jwt@0.1.0)
       '@symbolon/core':
         specifier: workspace:*
         version: link:../core
@@ -531,15 +531,15 @@ packages:
       vite:
         optional: true
 
-  '@codenhub/jwt@0.0.1':
-    resolution: {integrity: sha512-xQE8W7YMvH3tg+rrxH3F1il5vU0i9xkGjINYnXCSL/0uFyoKMvdE7rbDE1/zrO7bpx4/s3HHlJZXjcgSigt/5Q==}
-    engines: {node: '>=24'}
+  '@codenhub/jwt@0.1.0':
+    resolution: {integrity: sha512-TEcppUCNON3ujrh3s02hotUuVQ11xjVUm3o0WZ03kWvEfJJsHjtXqKN1GgQd111I5O8fGrOKp16DpPBidN9BJA==}
+    engines: {node: '>=26'}
 
-  '@codenhub/oidc@0.0.1':
-    resolution: {integrity: sha512-vzSnz7O5FqWgC1FOaQb55yU8u/SL15ya/2nqFuDDN50T5h40HfSam537IY82j046hYaPTFjOB/Ywe3XO489l5w==}
-    engines: {node: '>=24'}
+  '@codenhub/oidc@0.1.0':
+    resolution: {integrity: sha512-8LLim6LdeBcZSSJauQ9pr/82512zFsQGrcD5qCzioiPRVYHkkFu/OkAAmqeqOE84OE9BEJjptm6cF3P1IsJaPA==}
+    engines: {node: '>=26'}
     peerDependencies:
-      '@codenhub/jwt': ^0.0.1
+      '@codenhub/jwt': ^0.1.0
 
   '@codenhub/styles@0.9.0':
     resolution: {integrity: sha512-cxQ7GIRB/XuyMckvy+0P5ycqg70BkF3sMNt/I5PFru7NUH/vxny2rytbpK4395aRDTzphnthd2NC23/6JGaOfw==}
@@ -1906,11 +1906,11 @@ snapshots:
       postcss: 8.5.33
       vite: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)
 
-  '@codenhub/jwt@0.0.1': {}
+  '@codenhub/jwt@0.1.0': {}
 
-  '@codenhub/oidc@0.0.1(@codenhub/jwt@0.0.1)':
+  '@codenhub/oidc@0.1.0(@codenhub/jwt@0.1.0)':
     dependencies:
-      '@codenhub/jwt': 0.0.1
+      '@codenhub/jwt': 0.1.0
 
   '@codenhub/styles@0.9.0': {}
 
