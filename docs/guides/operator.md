@@ -103,7 +103,7 @@ The Worker migrates D1 on the first request each instance serves. It answers onl
 
 ## Mail
 
-Symbolon works without mail: an admin gives a new user the link to choose a password from the dashboard. Setting mail up lets users reset a forgotten password, confirm their address, and change it.
+Symbolon works without mail: an admin gives a new user the link to choose a password from the dashboard. Setting mail up lets users reset a forgotten password, confirm their address, and change it, and lets administrators and users send invitations.
 
 Sign in as the owner, open **Settings**, and fill in **Mail**:
 
@@ -114,7 +114,17 @@ Sign in as the owner, open **Settings**, and fill in **Mail**:
 
 The password or key is encrypted with the master secret and never shown again; leave the field empty to keep it. Save, then **Send a test email**: it goes to your own address, and a failure shows what went wrong, such as the server refusing the user name or the provider's status code.
 
-Password reset links last an hour and email confirmation links a day. A request for one shows the same page whether or not the address has an account, and the email goes out just after; a send that fails is logged as `password_reset_failed`, `email_confirmation_failed`, `email_change_failed` or `email_changed_notice_failed`, with the reason and no address.
+Password reset links last an hour and email confirmation links a day. A request for one shows the same page whether or not the address has an account, and the email goes out just after; a send that fails is logged as `password_reset_failed`, `email_confirmation_failed`, `email_change_failed`, `email_changed_notice_failed`, `sign_up_failed` or `invitation_failed`, with the reason and no address.
+
+## Registration
+
+A new instance is closed: only administrators add users. To let others in, sign in as the owner, open **Settings**, and choose **Who can create an account**:
+
+- **Only administrators add and invite users**, the default.
+- **Signed-in users can invite others.** The account page gets an **Invite someone** button. Invited accounts start with no roles.
+- **Anyone can sign up.** The sign-in page gets a **Create an account** link. Each address is confirmed by email before its account exists, so this needs [mail](#mail).
+
+With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
 ## Outbound requests
 
