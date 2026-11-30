@@ -1,6 +1,8 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
-import { MAX_PASSWORD_LENGTH, randomId } from "@symbolon/core";
+import { MAX_PASSWORD_LENGTH, randomId, type User } from "@symbolon/core";
 
+import { isMfaLocked, isMfaRequired } from "../mfa";
+import { createFlow } from "../oidc/flows";
 import { endSession } from "../oidc/logout";
 import { renewSession, startSession } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
@@ -24,6 +26,62 @@ const loginForm = searchParams(
 
 /** The authorization flow a sign-in continues, as the login page shows it. */
 type LoginFlow = Awaited<ReturnType<typeof loginFlow>>;
+
+/** How long the second step of a sign-in may take after the password, in seconds. */
+export const SIGN_IN_SECONDS = 600;
+
+/**
+ * Signs a user in once every factor is proved: renews the session when it is already theirs, so the apps holding
+ * its id keep it, or ends another user's session and starts one, under a fresh cookie value either way.
+ *
+ * @param context - The request.
+ * @param user - Who proved who they are.
+ * @param amr - How, as RFC 8176 values.
+ * @param authorizeFlow - The authorization flow the sign-in is for, if any.
+ */
+export async function signInAs(
+  context: Context,
+  user: User,
+  amr: readonly string[],
+  authorizeFlow: string | undefined,
+): Promise<void> {
+  const { store } = context.services;
+  // Every sign-in gets a fresh cookie value, so a value planted before it is worth nothing after. The same
+  // user keeps their session, and the `sid` apps hold; another user's session ends, and its apps are told.
+  const { signedIn } = context;
+  let started;
+  if (signedIn !== undefined && signedIn.user.id === user.id) {
+    started = await renewSession(store, signedIn.session, amr, context.now, context.ip);
+  } else {
+    if (signedIn !== undefined) {
+      await endSession(context, signedIn, "user.signed_out");
+    }
+    started = await startSession(
+      store,
+      user,
+      amr,
+      context.now,
+      { ip: context.ip, userAgent: context.request.headers.get("User-Agent") },
+      { action: "user.signed_in" },
+    );
+  }
+  const { session, token } = started;
+  context.cookies.push(cookieHeader(SESSION_COOKIE, token, session.expiresAt - context.now));
+  if (authorizeFlow !== undefined) {
+    await signedInDuringFlow(context, authorizeFlow, session.id);
+  }
+}
+
+/**
+ * Where a sign-in goes once done: back to the authorization flow it is for, or to `next`.
+ *
+ * @param next - A local path.
+ * @param authorizeFlow - The authorization flow, if any.
+ * @returns The path.
+ */
+export function afterSignIn(next: string, authorizeFlow: string | undefined): string {
+  return authorizeFlow === undefined ? next : `/authorize/continue?flow=${authorizeFlow}`;
+}
 
 function loginPage(
   context: Context,
@@ -170,32 +228,24 @@ export const loginRoutes: readonly AppRoute[] = [
       if (check.needsRehash) {
         await store.users.rehashPassword(user.id, await hasher.hash(password), stored);
       }
-      // Every sign-in gets a fresh cookie value, so a value planted before it is worth nothing after. The same
-      // user keeps their session, and the `sid` apps hold; another user's session ends, and its apps are told.
-      const { signedIn } = context;
-      let started;
-      if (signedIn !== undefined && signedIn.user.id === user.id) {
-        started = await renewSession(store, signedIn.session, ["pwd"], context.now, context.ip);
-      } else {
-        if (signedIn !== undefined) {
-          await endSession(context, signedIn, "user.signed_out");
-        }
-        started = await startSession(
-          store,
-          user,
-          ["pwd"],
-          context.now,
-          { ip: context.ip, userAgent: context.request.headers.get("User-Agent") },
-          { action: "user.signed_in" },
+      // A second factor, when the user has one or must set one up, comes before any session: until then the
+      // request is as signed in, or out, as it was.
+      const factor = await store.mfa.findTotp(user.id);
+      const stage =
+        factor?.isConfirmed === true ? "verify" : (await isMfaRequired(store, user.id)) ? "enroll" : undefined;
+      if (stage === "verify" && (await isMfaLocked(context, user.id))) {
+        return loginPage(context, { email, next, flow, isReauth, alert: t("mfa.locked"), status: 429 });
+      }
+      if (stage !== undefined) {
+        const signIn = await createFlow(
+          context,
+          { kind: "sign_in", userId: user.id, stage, next, authorizeFlow: flow?.id },
+          context.now + SIGN_IN_SECONDS,
         );
+        return redirect(`/login/${stage === "verify" ? "code" : "setup"}?sign_in=${signIn}`);
       }
-      const { session, token } = started;
-      context.cookies.push(cookieHeader(SESSION_COOKIE, token, session.expiresAt - context.now));
-      if (flow !== undefined) {
-        await signedInDuringFlow(context, flow.id, session.id);
-        return redirect(`/authorize/continue?flow=${flow.id}`);
-      }
-      return redirect(next);
+      await signInAs(context, user, ["pwd"], flow?.id);
+      return redirect(afterSignIn(next, flow?.id));
     },
   },
 ];

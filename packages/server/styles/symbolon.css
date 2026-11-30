@@ -34,3 +34,11 @@ a:hover {
   padding: 0.75rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
 }
+
+/* A QR code keeps its white quiet zone in a dark theme too, so a camera reads it; it shrinks on narrow screens. */
+.qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-control);
+}

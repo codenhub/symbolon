@@ -1,4 +1,4 @@
-import { randomId, type PasswordHasher, type Store, type User } from "@symbolon/core";
+import { randomId, totpCode, totpStep, type PasswordHasher, type Store, type User } from "@symbolon/core";
 import { createSqliteStore } from "@symbolon/store-sqlite";
 
 import { createHandler, type Handler } from "../src/create-handler";
@@ -165,4 +165,42 @@ export async function addUser(
 /** Signs in through the login page, as a person would. */
 export async function signIn(browser: Browser, email: string, password = PASSWORD, next = "/"): Promise<Response> {
   return browser.submit(`/login?next=${encodeURIComponent(next)}`, { email, password, next }, "/login");
+}
+
+/** The recovery codes a page shows. */
+export function recoveryCodesOf(page: string): string[] {
+  return [...page.matchAll(/<code class="code">([a-z2-7]{5}-[a-z2-7]{5})<[/]code>/g)].map((match) => match[1] ?? "");
+}
+
+/** The code an authenticator with this secret shows at the instance's time. */
+export async function codeAt(app: Instance, secret: string): Promise<string> {
+  return totpCode(secret, totpStep(app.clock.now));
+}
+
+/**
+ * Sets up an authenticator through the account page of a signed-in browser, as a person would, and moves the
+ * clock past the code it used, so the next code differs.
+ *
+ * @returns The authenticator's secret and the recovery codes shown.
+ */
+export async function enroll(app: Instance, browser: Browser): Promise<{ secret: string; codes: string[] }> {
+  const page = await (await browser.get("/account/mfa/setup")).text();
+  const secret = /id="totp-key">([^<]+)</.exec(page)?.[1]?.replaceAll(" ", "");
+  if (secret === undefined) {
+    throw new Error("The setup page shows no key.");
+  }
+  const response = await browser.post("/account/mfa/setup", { csrf: csrfOf(page), code: await codeAt(app, secret) });
+  if (response.status !== 200) {
+    throw new Error(`Setting up the authenticator answered ${response.status}.`);
+  }
+  app.clock.now += 30;
+  return { secret, codes: recoveryCodesOf(await response.text()) };
+}
+
+/** Enters a code on the page a password step sent the browser to. */
+export async function enterCode(browser: Browser, location: string, code: string): Promise<Response> {
+  const signIn = new URL(location, ISSUER).searchParams.get("sign_in") ?? "";
+  const page = await browser.get(location);
+  const action = new URL(location, ISSUER).pathname;
+  return browser.post(action, { csrf: csrfOf(await page.text()), sign_in: signIn, code });
 }

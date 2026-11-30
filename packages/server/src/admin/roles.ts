@@ -3,7 +3,7 @@ import { isPermission, permissionsOf, PERMISSIONS, randomId, type Permission, ty
 
 import { checkboxes, csrfField, field, fieldErrors, textarea, type FieldErrors } from "../pages/forms";
 import type { AppRoute, Context } from "../web/context";
-import { html } from "../web/html";
+import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { isWithin, mayGrant } from "./guard";
 import { actorRoles, adminPage, auditBy, forbidden, notFound, storeError, table } from "./layout";
@@ -42,6 +42,29 @@ function postedValues(context: Context): RoleValues {
 function permissionList(context: Context, role: Role): string {
   const granted = role.isBuiltin ? PERMISSIONS : role.permissions.filter(isPermission);
   return granted.length === 0 ? context.t("roles.noPermissions") : granted.join(", ");
+}
+
+// Whether the role's members must sign in with a second factor, and the switch for an admin who may change it.
+function mfaCard(context: Context, role: Role, canChange: boolean): Html {
+  const { t } = context;
+  return html`
+    <section class="card stack">
+      <h2 class="text-title-sm">${t("roles.mfa")}</h2>
+      <p class="text-body">${role.requiresMfa ? t("roles.mfaRequired") : t("roles.mfaNotRequired")}</p>
+      ${
+        canChange &&
+        html`
+          <form method="post" action="/admin/roles/${role.id}/mfa">
+            ${csrfField(context)}
+            <input type="hidden" name="require" value="${role.requiresMfa ? "0" : "1"}" />
+            <button class="btn secondary" type="submit">
+              ${role.requiresMfa ? t("roles.stopRequiringMfa") : t("roles.requireMfa")}
+            </button>
+          </form>
+        `
+      }
+    </section>
+  `;
 }
 
 function roleFormPage(
@@ -112,11 +135,12 @@ function roleFormPage(
           }
         </div>
       </form>
+      ${role !== undefined && mfaCard(context, role, true)}
     `,
   });
 }
 
-function roleView(context: Context, role: Role, members: number): Response {
+function roleView(context: Context, role: Role, members: number, canChangeMfa: boolean): Response {
   const { t } = context;
   return adminPage(context, {
     title: role.name,
@@ -140,7 +164,7 @@ function roleView(context: Context, role: Role, members: number): Response {
           `
         }
       </div>
-      ${membersLink(context, role, members)}
+      ${mfaCard(context, role, canChangeMfa)} ${membersLink(context, role, members)}
     `,
   });
 }
@@ -256,6 +280,7 @@ export const roleRoutes: readonly AppRoute[] = [
         description: parsed.value.description,
         permissions,
         isBuiltin: false,
+        requiresMfa: false,
         createdAt: context.now,
         updatedAt: context.now,
       };
@@ -285,10 +310,38 @@ export const roleRoutes: readonly AppRoute[] = [
         return notFound(context);
       }
       const mine = await actorRoles(context);
-      if (context.permissions.has("roles:write") && !role.isBuiltin && mayGrant(mine, [role])) {
+      const mayChange = context.permissions.has("roles:write") && mayGrant(mine, [role]);
+      if (mayChange && !role.isBuiltin) {
         return roleFormPage(context, { role, values: role, held: permissionsOf(mine) });
       }
-      return roleView(context, role, (await store.roles.memberCounts()).get(role.id) ?? 0);
+      return roleView(context, role, (await store.roles.memberCounts()).get(role.id) ?? 0, mayChange);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/roles/:id/mfa",
+    access: { permission: "roles:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const role = await store.roles.find(context.params["id"] ?? "");
+      if (role === undefined) {
+        return notFound(context);
+      }
+      // Built-in roles too, but only for an admin who holds everything the role grants.
+      if (!mayGrant(await actorRoles(context), [role])) {
+        return forbidden(context);
+      }
+      const requiresMfa = context.form.get("require") === "1";
+      if (requiresMfa !== role.requiresMfa) {
+        await store.roles.setRequiresMfa(
+          role.id,
+          requiresMfa,
+          context.now,
+          auditBy(context, requiresMfa ? "role.mfa_required" : "role.mfa_not_required", { type: "role", id: role.id }),
+        );
+      }
+      return redirect(`/admin/roles/${role.id}?done=saved`);
     },
   },
   {

@@ -135,17 +135,15 @@ export function createHandler(options: HandlerOptions): Handler {
 
   const makeServices = async (): Promise<Services> => {
     const stylesheet = `/assets/styles-${(await sha256(STYLES)).slice(0, 16)}.css`;
-    const keys = createSigningKeys({
-      store: options.store,
-      box: await createSecretBox(options.config.secret),
-      now,
-    });
+    const box = await createSecretBox(options.config.secret);
+    const keys = createSigningKeys({ store: options.store, box, now });
     return {
       config: options.config,
       store: options.store,
       logger: options.logger,
       hasher,
       csrf: await createSigner(options.config.secret, "csrf"),
+      box,
       announce: options.announce,
       // Made before the first sign-in, by the same hasher, so even the first missing account costs what a real
       // one does.

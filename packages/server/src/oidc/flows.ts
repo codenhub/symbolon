@@ -22,8 +22,24 @@ export interface LogoutFlow {
   readonly clientId?: string | undefined;
 }
 
+/**
+ * A sign-in between the password and the second factor: the user proved the password, and either enters a code
+ * or, when a second factor is required of them and they have none, sets one up. No session exists for it yet.
+ */
+export interface SignInFlow {
+  readonly kind: "sign_in";
+  /** Whose password was proved. */
+  readonly userId: string;
+  /** `verify` asks for a code; `enroll` sets up an authenticator first. */
+  readonly stage: "verify" | "enroll";
+  /** Where to go afterwards, a local path. */
+  readonly next: string;
+  /** The authorization flow the sign-in is for, if any. */
+  readonly authorizeFlow?: string | undefined;
+}
+
 /** A browser flow's state, kept in the store under the digest of its id. */
-export type Flow = AuthorizeFlow | LogoutFlow;
+export type Flow = AuthorizeFlow | LogoutFlow | SignInFlow;
 
 interface StoredFlow {
   /** The digest of the CSRF cookie of the browser that started the flow. */
