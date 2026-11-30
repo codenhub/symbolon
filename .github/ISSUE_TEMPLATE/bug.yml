@@ -4,7 +4,10 @@ labels: ["type:bug", "status:needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: A security vulnerability is not a bug report. Report it privately, as SECURITY.md describes.
+      value: |
+        A security vulnerability is not a bug report. Report it privately, as SECURITY.md describes.
+
+        Everyone who can read this repository can read this issue. Remove secrets, tokens, codes, and personal data from everything you write or paste below.
   - type: input
     id: version
     attributes:
@@ -28,7 +31,6 @@ body:
     id: actual
     attributes:
       label: What happened
-      description: Remove secrets, tokens, codes and personal data from logs before pasting them.
     validations:
       required: true
   - type: textarea
@@ -46,4 +48,4 @@ body:
     id: workaround
     attributes:
       label: Workaround in place
-      description: What you did to keep going, and where, so it can be removed once this is fixed. Remove secrets, tokens, codes and personal data first.
+      description: What you did to keep going, and where, so it can be removed once this is fixed.
