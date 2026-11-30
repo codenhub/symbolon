@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -22,8 +22,8 @@ There will never be a paid tier, a hosted SaaS, or an "enterprise edition". Ever
 
 ### Building blocks
 
-- **`@codenhub/jwt`** (0.0.1): JWS/JWK on Web Crypto.
-- **`@codenhub/oidc`** (0.0.1): OIDC client and provider. Symbolon is its first real consumer, so **expect to change `oidc`'s API**. When Symbolon needs something `oidc` lacks or gets wrong, fix it upstream in `codenhub` rather than working around it in Symbolon.
+- **`@codenhub/jwt`** (0.1.0): JWS/JWK on Web Crypto.
+- **`@codenhub/oidc`** (0.1.0): OIDC client and provider. Symbolon is its first real consumer, so **expect to change `oidc`'s API**. When Symbolon needs something `oidc` lacks or gets wrong, fix it upstream in `codenhub` rather than working around it in Symbolon.
 - **Other `@codenhub/*` packages** where they fit: `validation`, `error`, `i18n`, and the UI packages (`components`, `router`, `styles`, `ui-kit`, `toaster`, `theme`). Symbolon should be a good showcase for them.
 
 ---
@@ -123,8 +123,8 @@ From the dashboard, admins can:
 
 - Discovery, JWKS, authorization, token, and userinfo, all through `@codenhub/oidc/provider` with Symbolon's store adapters.
 - **Signing key rotation:** a new key is published in JWKS before it starts signing, and old keys stay published until the tokens they signed have expired. Admins trigger rotation from the dashboard; scheduled rotation is a candidate.
-- **Logout:** usable SSO needs at least RP-initiated logout, and back-channel logout is strongly preferred. `oidc` 0.0.1 has no logout support, so **this is probably the first thing to add upstream in `codenhub`**. Treat it as part of Symbolon 0.1.
-- **The OpenID conformance suite** (Basic OP and Config OP plans) runs against a deployed Symbolon instance. This doubles as `@codenhub/oidc`'s 0.1 gate.
+- **Logout:** RP-initiated logout and back-channel logout, both through `@codenhub/oidc/provider`. The provider keeps no sessions, so Symbolon tracks which clients each session signed in to and sends their back-channel logout requests.
+- **The OpenID conformance suite** (Basic OP and Config OP plans) runs against a deployed Symbolon instance.
 
 ### User-facing pages
 
