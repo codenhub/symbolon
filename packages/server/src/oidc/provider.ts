@@ -76,6 +76,8 @@ export function toClientRecord(app: App): ClientRecord | undefined {
     auth,
     postLogoutRedirectUris: app.postLogoutRedirectUris,
     ttl,
+    // A public app has nothing but PKCE to prove a code is its own; the provider refuses `false` for it.
+    requirePkce: app.authMethod === "none" || app.requirePkce,
     ...(app.backchannelLogoutUri === undefined ? {} : { backchannelLogout: { uri: app.backchannelLogoutUri } }),
   };
 }

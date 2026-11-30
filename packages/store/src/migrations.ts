@@ -225,6 +225,12 @@ export const MIGRATIONS: readonly Migration[] = [
     sqlite: [...domainSchema(), ...builtinRoles("CAST(strftime('%s', 'now') AS INTEGER)")],
     postgres: [...domainSchema(), ...builtinRoles("CAST(EXTRACT(EPOCH FROM now()) AS BIGINT)")],
   },
+  {
+    // Apps registered before it keep requiring PKCE, as they did.
+    id: "0003_app_require_pkce",
+    sqlite: ["ALTER TABLE apps ADD COLUMN require_pkce INTEGER NOT NULL DEFAULT 1"],
+    postgres: ["ALTER TABLE apps ADD COLUMN require_pkce INTEGER NOT NULL DEFAULT 1"],
+  },
 ];
 
 /**

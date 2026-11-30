@@ -237,6 +237,8 @@ export interface ConsentStore {
   find(userId: string, clientId: string): Promise<Consent | undefined>;
   /** Every consent a user gave, by app. */
   listForUser(userId: string): Promise<readonly Consent[]>;
+  /** The consents an app holds, most recently changed first. */
+  listForApp(clientId: string, query: { readonly limit: number; readonly offset: number }): Promise<Page<Consent>>;
   /** Saves what a user granted an app: every scope, replacing the earlier list. */
   save(userId: string, clientId: string, scopes: readonly string[], at: number, audit: AuditEntry): Promise<void>;
   /** Withdraws a consent, and revokes every token the app holds for the user. */
