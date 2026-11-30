@@ -33,7 +33,7 @@ Generate it once, keep it with your backups, and never commit it:
 openssl rand -base64 32
 ```
 
-It encrypts the data that must be recoverable, such as signing keys and TOTP secrets. Losing it makes that data unreadable: a restored database without its secret has to be set up again. Rotating it is not supported yet.
+It encrypts the data that must be recoverable, such as signing keys, TOTP secrets and the mail password or API key. Losing it makes that data unreadable: a restored database without its secret has to be set up again. Rotating it is not supported yet.
 
 ## First run
 
@@ -101,9 +101,24 @@ pnpm --filter @symbolon/workers run deploy
 
 The Worker migrates D1 on the first request each instance serves. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
 
+## Mail
+
+Symbolon works without mail: an admin gives a new user the link to choose a password from the dashboard. Setting mail up lets users reset a forgotten password, confirm their address, and change it.
+
+Sign in as the owner, open **Settings**, and fill in **Mail**:
+
+- **From:** the address emails come from. Your provider must let you send from it.
+- **SMTP**, on Docker only: the host and port, and the security. **TLS** connects encrypted, usually on port 465; **STARTTLS** encrypts a plain connection, usually on port 587, and refuses a server that cannot. Give a user name and password if the server asks for them. Plain text is accepted only with `SYMBOLON_DEV_MODE=true`.
+- **Resend**, on Docker or Workers: an API key allowed to send, from a domain verified in Resend.
+- **Postmark**, on Docker or Workers: a server API token, from a sender signature or domain verified in Postmark. Emails go out on the `outbound` message stream.
+
+The password or key is encrypted with the master secret and never shown again; leave the field empty to keep it. Save, then **Send a test email**: it goes to your own address, and a failure shows what went wrong, such as the server refusing the user name or the provider's status code.
+
+Password reset links last an hour and email confirmation links a day. A request for one shows the same page whether or not the address has an account, and the email goes out just after; a send that fails is logged as `password_reset_failed`, `email_confirmation_failed`, `email_change_failed` or `email_changed_notice_failed`, with the reason and no address.
+
 ## Outbound requests
 
-Symbolon makes one kind of request of its own: when a user signs out, it tells each app the user signed in to during that session, at the back-channel logout URI an admin registered for the app. Each request waits at most five seconds. Allow the instance to reach those URIs; a request that fails is logged as `backchannel_logout_failed` and the user is still signed out.
+Symbolon makes two kinds of request of its own. It sends email through the server or provider set up under [Mail](#mail), each attempt waiting at most ten seconds. And when a user signs out, it tells each app the user signed in to during that session, at the back-channel logout URI an admin registered for the app. Each request waits at most five seconds. Allow the instance to reach those URIs; a request that fails is logged as `backchannel_logout_failed` and the user is still signed out.
 
 ## Upgrades
 
