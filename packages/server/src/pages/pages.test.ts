@@ -1,11 +1,8 @@
-import { randomId, type User } from "@symbolon/core";
+import { randomId } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
-import { Browser, csrfOf, instance, START, type Instance } from "../../tests/browser";
+import { addUser, Browser, csrfOf, instance, PASSWORD, signIn, START } from "../../tests/browser";
 import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from "../sessions";
-
-// Test passwords, never real ones.
-const PASSWORD = "correct horse battery";
 
 function setupToken(announced: readonly string[]): string {
   const token = /setup token: (\S+)$/.exec(announced.at(-1) ?? "")?.[1];
@@ -13,30 +10,6 @@ function setupToken(announced: readonly string[]): string {
     throw new Error("No setup token was announced.");
   }
   return token;
-}
-
-async function addUser({ store, hasher }: Instance, overrides: Partial<User> = {}, hash?: string): Promise<User> {
-  const user: User = {
-    id: randomId(),
-    email: "member@example.com",
-    isEmailVerified: true,
-    name: "Member",
-    status: "active",
-    createdAt: START,
-    updatedAt: START,
-    ...overrides,
-  };
-  await store.users.create(user, hash ?? (await hasher.hash(PASSWORD)), [], {
-    id: randomId(),
-    at: START,
-    action: "user.created",
-    actor: { type: "system" },
-  });
-  return user;
-}
-
-async function signIn(browser: Browser, email: string, password = PASSWORD, next = "/"): Promise<Response> {
-  return browser.submit(`/login?next=${encodeURIComponent(next)}`, { email, password, next }, "/login");
 }
 
 describe("setup", () => {
@@ -270,7 +243,7 @@ describe("sessions", () => {
     await signIn(browser, "member@example.com");
     const cookie = browser.cookies.get("__Host-symbolon") ?? "";
 
-    const response = await browser.submit("/", {}, "/logout");
+    const response = await browser.submit("/", {}, "/signout");
 
     expect(response.headers.get("Location")).toBe("/login");
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
@@ -329,7 +302,7 @@ describe("csrf", () => {
     const before = csrfOf(await (await browser.get("/login")).text());
     await signIn(browser, "member@example.com");
 
-    const response = await browser.post("/logout", { csrf: before });
+    const response = await browser.post("/signout", { csrf: before });
 
     expect(response.status).toBe(403);
   });

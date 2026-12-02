@@ -44,25 +44,25 @@ Enforced by: the environment is validated by `loadConfig` (`packages/core/src/co
 - CSRF protection on every state change
 - `Cache-Control: no-store` on authenticated pages
 
-Enforced by: `withSecurityHeaders` puts the CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options` and, over HTTPS, HSTS on every response, not only HTML ones (`packages/server/src/create-handler.test.ts`, in workerd by `apps/workers/tests/integration/worker.test.ts`, and in three browsers by `tests/e2e/specs/health.spec.ts`). Every `POST` route checks a CSRF token bound to the browser and the session, and refuses requests the browser marks as cross-site (`packages/server/src/routes.test.ts`, `packages/server/src/pages/pages.test.ts`); every page is `no-store` (`packages/server/src/pages/pages.test.ts`).
+Enforced by: `withSecurityHeaders` puts the CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options` and, over HTTPS, HSTS on every response, not only HTML ones (`packages/server/src/create-handler.test.ts`, in workerd by `apps/workers/tests/integration/worker.test.ts`, and in three browsers by `tests/e2e/specs/health.spec.ts`). Every `POST` route checks a CSRF token bound to the browser and the session, and refuses requests the browser marks as cross-site, except `/authorize` and `/logout`, which only repeat another site's `POST` as a `GET` (`packages/server/src/routes.test.ts`, `packages/server/src/pages/pages.test.ts`, `packages/server/src/oidc/oidc.test.ts`); a sign-in flow is bound to the browser that started it, and widens `form-action` only to the app's own origin (`packages/server/src/oidc/oidc.test.ts`); every page is `no-store` (`packages/server/src/pages/pages.test.ts`).
 
 ## 6. Every authorization check is server-side
 
 The dashboard hides what a user can't do, but the server enforces it. Every admin route declares the permission it needs, and a test proves that every route has one.
 
-Enforced by: `createHandler` checks each route's declared access before the route runs, and `packages/server/src/routes.test.ts` fails when a route under `/admin` declares no permission. There are no admin routes yet; the change that adds them adds the test that a missing permission is refused.
+Enforced by: `createHandler` checks each route's declared access before the route runs, and `packages/server/src/routes.test.ts` fails when a route under `/admin` declares no permission, or when a route other than the provider's own endpoints reads no cookie. An app's access rules are checked at each sign-in and refresh (`packages/server/src/oidc/oidc.test.ts`). There are no admin routes yet; the change that adds them adds the test that a missing permission is refused.
 
 ## 7. Audit everything security-relevant
 
 Writing the audit entry is part of the action, not a best-effort side effect.
 
-Enforced by: the store writes each entry in the same transaction as its change, and a refused change leaves no entry (Symbolon's store suite, on every adapter). Which actions record an entry: not yet, until the routes that perform them exist.
+Enforced by: the store writes each entry in the same transaction as its change, and a refused change leaves no entry (Symbolon's store suite, on every adapter). Consents record an entry with the consent, and a replayed code or refresh token records one after the provider revokes its grant, the one entry the store cannot write with its change (`packages/server/src/oidc/oidc.test.ts`). The other actions: not yet, until the routes that perform them exist.
 
 ## 8. Atomicity where the protocol needs it
 
 Every store adapter passes `@codenhub/oidc`'s `storeConformanceCases` and Symbolon's own store conformance suite, on every supported database, in CI.
 
-Enforced by: both suites run against SQLite, D1 in workerd, and PostgreSQL in CI (`packages/store-*/tests/integration/conformance.test.ts`). Symbolon's suite covers its own single-use and concurrent writes, such as one-time tokens, TOTP steps and rate-limit counters. Of `@codenhub/oidc`'s cases, those about `findClient` do not run against the store, because Symbolon builds clients from apps in the server; the server's tests cover that mapping, from the change that adds it.
+Enforced by: both suites run against SQLite, D1 in workerd, and PostgreSQL in CI (`packages/store-*/tests/integration/conformance.test.ts`). Symbolon's suite covers its own single-use and concurrent writes, such as one-time tokens, TOTP steps and rate-limit counters. Of `@codenhub/oidc`'s cases, those about `findClient` do not run against the store, because Symbolon builds clients from apps in the server; `packages/server/src/oidc/oidc.test.ts` covers that mapping.
 
 ## 9. One core, many runtimes
 

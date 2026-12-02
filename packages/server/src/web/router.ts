@@ -3,20 +3,24 @@ import type { Permission } from "@symbolon/core";
 /**
  * Who may reach a route, checked before its handler runs (docs/guidelines/security.md, "Authorization and
  * audit"): anyone, any signed-in user, or a signed-in user whose roles grant a permission.
+ *
+ * `client` is for the OAuth endpoints a client calls from its server or another origin, which `@codenhub/oidc`
+ * answers: the request carries its own credentials, such as a client secret or a bearer token, so the handler
+ * reads no cookie, sets none, and gets the request with its body unread.
  */
-export type Access = "public" | "signed-in" | { readonly permission: Permission };
+export type Access = "public" | "signed-in" | "client" | { readonly permission: Permission };
 
 /** One entry of the route table. */
 export interface Route<TContext> {
-  /** `GET` routes also answer `HEAD`. */
-  readonly method: "GET" | "POST";
+  /** `GET` routes also answer `HEAD`. `OPTIONS` is for the CORS preflights of `client` routes. */
+  readonly method: "GET" | "POST" | "OPTIONS";
   /** The path, with `:name` for a parameter that matches one segment, such as `/admin/users/:id`. */
   readonly path: string;
   /** Who may reach it. */
   readonly access: Access;
   /**
-   * `false` only for a protocol endpoint another site posts to by design, such as RP-initiated logout, which
-   * protects itself another way. Every other `POST` checks the CSRF token and the request's origin.
+   * `false` only for a protocol endpoint another site sends the browser to by design, such as RP-initiated
+   * logout, which protects itself another way. Every other `POST` checks the CSRF token and the request's origin.
    */
   readonly csrf?: false;
   /** Answers the request. */

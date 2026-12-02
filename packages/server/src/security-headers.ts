@@ -1,8 +1,25 @@
-// Invariant 5 (docs/specs/invariants.md): every response carries these. The CSP is the strictest that still
-// renders a page: pages load their own scripts and styles only, and anything inline needs a nonce.
+/**
+ * The Content Security Policy of a page. It is the strictest that still renders one: pages load their own scripts
+ * and styles only, and anything inline needs a nonce.
+ *
+ * @param formTargets - URLs a form on the page may end up at besides this instance. Browsers apply `form-action`
+ *   to every redirect that follows a form's submission, so a form whose answer redirects to an app, such as the
+ *   consent page's, names the app's redirect URI here.
+ * @returns The policy.
+ */
+export function contentSecurityPolicy(formTargets: readonly string[] = []): string {
+  const sources = new Set(["'self'"]);
+  for (const target of formTargets) {
+    const url = new URL(target);
+    // An app's URI is checked by the provider, so its origin or scheme cannot break out of the policy.
+    sources.add(url.protocol === "https:" || url.protocol === "http:" ? url.origin : url.protocol);
+  }
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action ${[...sources].join(" ")}; frame-ancestors 'none'; base-uri 'none'`;
+}
+
+// Invariant 5 (docs/specs/invariants.md): every response carries these.
 const BASELINE_HEADERS: Readonly<Record<string, string>> = {
-  "Content-Security-Policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": contentSecurityPolicy(),
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "Cross-Origin-Resource-Policy": "same-origin",

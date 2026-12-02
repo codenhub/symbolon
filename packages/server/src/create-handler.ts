@@ -1,5 +1,6 @@
 import {
   createPbkdf2Hasher,
+  createSecretBox,
   createSigner,
   permissionsOf,
   randomToken,
@@ -12,12 +13,14 @@ import {
 } from "@symbolon/core";
 
 import { createTranslator, parseAcceptLanguage } from "./i18n";
+import { createOidcProvider } from "./oidc/provider";
 import { errorPage } from "./pages/layout";
 import { BodyTooLargeError, readBody } from "./read-body";
 import { issuerUrl } from "./request-url";
 import { ROUTES } from "./routes";
 import { withSecurityHeaders } from "./security-headers";
 import { findSession, type SignedIn } from "./sessions";
+import { createSigningKeys } from "./signing-keys";
 import type { AppRoute, Context, Services } from "./web/context";
 import { cookieHeader, CSRF_COOKIE, readCookie, SESSION_COOKIE } from "./web/cookies";
 import { checkCsrfToken, CSRF_FIELD, csrfToken, isCrossOrigin } from "./web/csrf";
@@ -42,6 +45,11 @@ export interface HandlerOptions {
   readonly hasher?: PasswordHasher | undefined;
   /** The current time in seconds. Defaults to the system clock. */
   readonly now?: (() => number) | undefined;
+  /**
+   * Sends the requests Symbolon makes itself, which are only back-channel logouts to the URIs admins register.
+   * Defaults to the runtime's `fetch`; tests pass their own.
+   */
+  readonly fetch?: typeof fetch | undefined;
 }
 
 /** What the runtime knows about a request's client that the request itself does not carry. */
@@ -115,6 +123,11 @@ export function createHandler(options: HandlerOptions): Handler {
 
   const makeServices = async (): Promise<Services> => {
     const stylesheet = `/assets/styles-${(await sha256(STYLES)).slice(0, 16)}.css`;
+    const keys = createSigningKeys({
+      store: options.store,
+      box: await createSecretBox(options.config.secret),
+      now,
+    });
     return {
       config: options.config,
       store: options.store,
@@ -127,11 +140,15 @@ export function createHandler(options: HandlerOptions): Handler {
       dummyHash: await hasher.hash(randomToken()),
       now,
       stylesheet,
+      keys,
+      provider: createOidcProvider({ config: options.config, store: options.store, keys, now }),
+      // Bound, since some runtimes refuse a `fetch` called on another object.
+      fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
     };
   };
 
   const authorize = (route: AppRoute, context: Context): void => {
-    if (route.access === "public") {
+    if (route.access === "public" || route.access === "client") {
       return;
     }
     if (context.signedIn === undefined) {
@@ -143,8 +160,10 @@ export function createHandler(options: HandlerOptions): Handler {
     }
   };
 
-  const route = async (request: Request, client: ClientInfo | undefined): Promise<Response> => {
-    const url = issuerUrl(request, issuer.origin);
+  const route = async (received: Request, client: ClientInfo | undefined): Promise<Response> => {
+    const url = issuerUrl(received, issuer.origin);
+    // Handlers, and the provider, see the request on the issuer's URL, whichever host it arrived on.
+    const request = new Request(url, received);
     const shared = await (services ??= makeServices());
     const at = shared.now();
     const translator = await createTranslator(parseAcceptLanguage(request.headers.get("Accept-Language")));
@@ -159,6 +178,7 @@ export function createHandler(options: HandlerOptions): Handler {
       signedIn: undefined,
       permissions: new Set<Permission>(),
       csrfToken: "",
+      browser: "",
       form: new URLSearchParams(),
       cookies: [],
     } satisfies Context;
@@ -169,6 +189,10 @@ export function createHandler(options: HandlerOptions): Handler {
     }
     if (!("route" in match)) {
       return new Response(null, { status: 405, headers: { Allow: match.allowed.join(", "), ...NO_STORE } });
+    }
+    if (match.route.access === "client") {
+      // The OAuth endpoints answer with the request's own credentials: no cookie is read or set.
+      return match.route.handle({ ...base, params: match.params });
     }
 
     const sessionToken = readCookie(request, SESSION_COOKIE);
@@ -195,6 +219,7 @@ export function createHandler(options: HandlerOptions): Handler {
       signedIn,
       permissions,
       csrfToken: expectedToken,
+      browser: csrfCookie,
       cookies,
     };
 
@@ -222,14 +247,20 @@ export function createHandler(options: HandlerOptions): Handler {
       }
       response = error.response;
     }
-    const isPage = response.headers.get("Content-Type")?.startsWith("text/html") === true;
+    if (cookies.length === 0) {
+      return response;
+    }
+    // A response the provider made may have immutable headers, so the cookies go on a copy.
+    const answer = new Response(response.body, response);
+    // The CSRF cookie matters to a page with a form, and to a redirect into one: an authorization request that
+    // sends the browser to sign in binds its flow to this cookie. The session cookies matter to any answer.
+    const keepsBrowser = answer.status === 303 || answer.headers.get("Content-Type")?.startsWith("text/html") === true;
     for (const cookie of cookies) {
-      // The CSRF cookie only matters to a page with a form; the session cookies to any answer.
-      if (isPage || !cookie.startsWith(`${CSRF_COOKIE}=`)) {
-        response.headers.append("Set-Cookie", cookie);
+      if (keepsBrowser || !cookie.startsWith(`${CSRF_COOKIE}=`)) {
+        answer.headers.append("Set-Cookie", cookie);
       }
     }
-    return response;
+    return answer;
   };
 
   return async (request, client) => {

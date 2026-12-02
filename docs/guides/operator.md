@@ -101,6 +101,10 @@ pnpm --filter @symbolon/workers run deploy
 
 The Worker migrates D1 on the first request each instance serves. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
 
+## Outbound requests
+
+Symbolon makes one kind of request of its own: when a user signs out, it tells each app the user signed in to during that session, at the back-channel logout URI an admin registered for the app. Each request waits at most five seconds. Allow the instance to reach those URIs; a request that fails is logged as `backchannel_logout_failed` and the user is still signed out.
+
 ## Upgrades
 
 A new release may migrate the database. By default the Node.js server applies pending migrations when it starts, holding a lock so that several instances starting together migrate once. To migrate as a separate step instead, such as before starting several instances of a new version, set `SYMBOLON_AUTO_MIGRATE=false` on the servers and run the new release's migration once:

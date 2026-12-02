@@ -1,0 +1,69 @@
+import { randomId } from "@symbolon/core";
+
+import type { SignedIn } from "../sessions";
+import type { Context, Services } from "../web/context";
+
+/** How long an app has to answer its back-channel logout request, so a slow app cannot hold up a sign-out. */
+export const BACKCHANNEL_TIMEOUT_MS = 5000;
+
+/**
+ * Tells apps that a user's session ended, by back-channel logout (OpenID Connect Back-Channel Logout 1.0), to
+ * each app that has a logout URI. A failure is logged and does not stop the others.
+ *
+ * @param services - The handler's services.
+ * @param clientIds - The apps to tell.
+ * @param subject - The user.
+ * @param sessionId - The session that ended, the `sid` the apps hold.
+ */
+export async function notifyLogout(
+  services: Services,
+  clientIds: readonly string[],
+  subject: string,
+  sessionId: string,
+): Promise<void> {
+  if (clientIds.length === 0) {
+    return;
+  }
+  const provider = await services.provider();
+  await Promise.all(
+    clientIds.map(async (clientId) => {
+      try {
+        const request = await provider.backchannelLogout({ clientId, subject, sessionId });
+        if (request === null) {
+          return;
+        }
+        const response = await services.fetch(request, { signal: AbortSignal.timeout(BACKCHANNEL_TIMEOUT_MS) });
+        await response.body?.cancel();
+        if (!response.ok) {
+          services.logger.error("backchannel_logout_failed", { clientId, status: response.status });
+        }
+      } catch (error) {
+        // The request carries a logout token in its body, never in the error.
+        services.logger.error("backchannel_logout_failed", { clientId, error });
+      }
+    }),
+  );
+}
+
+/**
+ * Ends the request's session and tells the apps that were signed in during it.
+ *
+ * @param context - The request.
+ * @param signedIn - The session to end.
+ * @param action - The audit action, such as `user.signed_out`.
+ */
+export async function endSession(context: Context, signedIn: SignedIn, action: string): Promise<void> {
+  const { store } = context.services;
+  const { session, user } = signedIn;
+  const clientIds = await store.oidc.clientsForSession(session.id);
+  await store.sessions.delete(session.id, {
+    id: randomId(),
+    at: context.now,
+    action,
+    actor: { type: "user", id: user.id },
+    targetType: "session",
+    targetId: session.id,
+    ip: context.ip,
+  });
+  await notifyLogout(context.services, clientIds, user.id, session.id);
+}

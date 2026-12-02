@@ -13,9 +13,19 @@ describe("ROUTES", () => {
     expect(unguarded).toEqual([]);
   });
 
-  // Invariant 5: only an endpoint another site posts to by design may skip the CSRF check, and none does yet.
+  // Invariant 5: only an endpoint another site posts to by design may skip the CSRF check. Both only repeat
+  // the request as a GET, which starts a flow, or signs out only with an ID token of the session.
   it("shouldCheckTheCsrfTokenOnEveryPost", () => {
-    expect(ROUTES.filter((route) => route.csrf === false)).toEqual([]);
+    const exempt = ROUTES.filter((route) => route.csrf === false).map((route) => `${route.method} ${route.path}`);
+
+    expect(exempt).toEqual(["POST /logout", "POST /authorize"]);
+  });
+
+  // Routes that read no cookie are the endpoints `@codenhub/oidc` answers, which authenticate their callers.
+  it("shouldReadNoCookieOnlyOnTheProtocolEndpoints", () => {
+    const paths = new Set(ROUTES.filter((route) => route.access === "client").map((route) => route.path));
+
+    expect([...paths]).toEqual(["/.well-known/openid-configuration", "/jwks", "/token", "/userinfo", "/revoke"]);
   });
 
   it("shouldHaveOneRoutePerMethodAndPath", () => {

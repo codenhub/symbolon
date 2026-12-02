@@ -42,3 +42,16 @@ export function localPath(value: string | null): string {
   });
   return isUnsafe ? "/" : value;
 }
+
+/**
+ * Repeats a form's `POST` as a `GET` of the same path with the same fields, for an endpoint other sites post to
+ * by design: browsers send `SameSite=Lax` cookies with another site's `GET` navigation, but not with its `POST`,
+ * so the `POST` alone would look signed out.
+ *
+ * @param path - The endpoint's path.
+ * @param form - The fields the `POST` carried.
+ * @returns The response.
+ */
+export function repeatAsGet(path: string, form: URLSearchParams): Response {
+  return redirect(`${path}?${form.toString()}`);
+}

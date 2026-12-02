@@ -92,3 +92,38 @@ export async function findSession(store: Store, token: string, now: number): Pro
   }
   return { session, user: found.user };
 }
+
+/**
+ * Records that the user of a session just authenticated again, under a fresh cookie value. The session keeps its
+ * id, which apps hold as `sid`, so a sign-in to confirm who is there does not cut the apps off from logout.
+ *
+ * @param store - The store.
+ * @param session - The session, of the user who authenticated.
+ * @param amr - The authentication methods used.
+ * @param now - The current time in seconds.
+ * @param ip - The client's IP address, if known.
+ * @returns The session as it now is, and the new cookie value: the old one no longer works.
+ */
+export async function renewSession(
+  store: Store,
+  session: Session,
+  amr: readonly string[],
+  now: number,
+  ip: string | undefined,
+): Promise<{ readonly session: Session; readonly token: string }> {
+  const token = randomToken();
+  await store.sessions.authenticate(
+    session.id,
+    { tokenHash: await sha256(token), level: "full", authTime: now, amr },
+    {
+      id: randomId(),
+      at: now,
+      action: "user.signed_in",
+      actor: { type: "user", id: session.userId },
+      targetType: "session",
+      targetId: session.id,
+      ip,
+    },
+  );
+  return { session: { ...session, level: "full", authTime: now, amr }, token };
+}
