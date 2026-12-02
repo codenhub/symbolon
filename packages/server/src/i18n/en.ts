@@ -36,6 +36,7 @@ export const en = {
     submit: "Sign in",
     failed: "The email or the password is wrong.",
     disabled: "This account is disabled. Ask an administrator to enable it.",
+    tooMany: "Too many wrong passwords. Wait up to an hour, then try again, or reset your password.",
     reauth: "Enter your password again to continue: this page needs a recent sign-in.",
     forgot: "Forgot your password?",
     register: "Create an account",
@@ -69,6 +70,7 @@ export const en = {
       "We email them a link to create an account, which works for {days, plural, one {# day} other {# days}}. Their account starts with no roles.",
     submit: "Send the invitation",
     unavailable: "Inviting is not available on this instance.",
+    tooMany: "You sent as many invitations as a day allows. Try again tomorrow.",
   },
   forgot: {
     title: "Reset your password",

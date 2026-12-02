@@ -280,8 +280,17 @@ export interface SigningKeyStore {
 export interface OneTimeTokenStore {
   /** Saves a token. Any earlier token of the same purpose for the same user is deleted, so only the latest works. */
   create(token: OneTimeToken, audit: AuditEntry | undefined): Promise<void>;
-  /** Deletes and returns the token with this digest and purpose, when it has not expired. Atomic. */
-  consume(hash: string, purpose: OneTimeTokenPurpose, now: number): Promise<OneTimeToken | undefined>;
+  /**
+   * Deletes and returns the token with this digest and purpose, when it has not expired. Atomic.
+   *
+   * @param audit - Written with the deletion, and only when a token is deleted, such as for revoking an invitation.
+   */
+  consume(
+    hash: string,
+    purpose: OneTimeTokenPurpose,
+    now: number,
+    audit?: AuditEntry,
+  ): Promise<OneTimeToken | undefined>;
   /** Whether an unexpired token of this purpose exists. */
   hasLive(purpose: OneTimeTokenPurpose, now: number): Promise<boolean>;
   /** Every unexpired token of this purpose, newest first. Used to list pending invitations. */

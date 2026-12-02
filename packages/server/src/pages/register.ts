@@ -10,6 +10,7 @@ import {
 } from "@symbolon/core";
 
 import { CONFIRM_LINK_SECONDS, INVITATION_LINK_SECONDS } from "../emails";
+import { mayInvite, mayMailAddress } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { mailAccountLink, readInvitation, registrationMode, rolesToGive } from "../registration";
 import type { AppRoute, Context } from "../web/context";
@@ -218,6 +219,9 @@ export const registerRoutes: readonly AppRoute[] = [
         });
       }
       const address = parsed.value.email;
+      if (!(await mayInvite(context, user.id, false))) {
+        return errorPage(context, 429, context.t("invite.tooMany"));
+      }
       // An invitation from a user gives no roles, and does not say whether the address has an account.
       afterResponse(context, "invitation_failed", () =>
         mailAccountLink(context, settings, {
@@ -265,8 +269,13 @@ export const registerRoutes: readonly AppRoute[] = [
         });
       }
       const address = parsed.value.email;
-      // Whether the address has an account is found and answered by email, after the response (invariant 3).
-      afterResponse(context, "sign_up_failed", () => mailAccountLink(context, settings, { email: address, roles: [] }));
+      // Whether the address has an account is found and answered by email, after the response, and a page with
+      // nothing sent reads the same (invariant 3).
+      if (await mayMailAddress(context, address)) {
+        afterResponse(context, "sign_up_failed", () =>
+          mailAccountLink(context, settings, { email: address, roles: [] }),
+        );
+      }
       return page(context, {
         title: t("register.sentTitle"),
         body: html`

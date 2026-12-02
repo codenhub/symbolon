@@ -147,9 +147,12 @@ export function linkIn(message: MailMessage | undefined): string {
 export class Browser {
   readonly cookies = new Map<string, string>();
   readonly #handler: Handler;
+  readonly #ip: string | undefined;
 
-  constructor(handler: Handler) {
+  /** @param ip - The address the requests come from, as the runtime would determine it; unknown by default. */
+  constructor(handler: Handler, ip?: string) {
     this.#handler = handler;
+    this.#ip = ip;
   }
 
   async get(path: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -181,7 +184,7 @@ export class Browser {
   }
 
   async #send(request: Request): Promise<Response> {
-    const response = await this.#handler(request);
+    const response = await this.#handler(request, { ip: this.#ip });
     for (const header of response.headers.getSetCookie()) {
       const [pair = ""] = header.split(";");
       const [name = "", value = ""] = pair.split("=");
