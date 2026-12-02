@@ -233,5 +233,5 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 
 - Everything in section 3 works.
 - Every invariant holds and has a test.
-- The OpenID conformance Basic and Config OP plans pass against a deployed instance.
+- The OpenID conformance Basic and Config OP plans pass against a deployed instance, except `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`, which fails by decision: Symbolon refuses a code request with neither PKCE nor a `nonce` (see [PKCE and the nonce](guides/integration.md#pkce-and-the-nonce)). PKCE stops a stolen code from being redeemed by anyone but the browser that asked for it, and a `nonce` lets the app notice an injected code when it checks the ID token; without either, an app can be made to sign someone in with a code stolen from another sign-in. That leaves Symbolon without formal Basic OP certification. Rejected: accepting such a request from an app with a client secret, which passes the test but leaves that app's users protected only by its own `state` check, and needs an option in `@codenhub/oidc`.
 - The operator and integration guides are written.
