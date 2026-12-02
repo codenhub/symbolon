@@ -72,17 +72,15 @@ The Workers build is tested in workerd, not only on Node.js: `apps/workers/tests
 
 ## Security suite
 
-Planned: `packages/server/tests/security/` does not exist yet, and `pnpm test` runs nothing from it. In the spirit of the codenhub packages' hostile-input suites, it will hold one file per concern, each added with the feature it guards:
+`packages/server/tests/security/` holds the tests that attack the instance as a whole, in the spirit of the codenhub packages' hostile-input suites, and `pnpm test` runs them with the server's project. Each concern has one home: a file here when it is checked across every route or every secret, and otherwise the feature's own test file, named below.
 
-- setup without the token, or with a wrong one
-- user enumeration: same responses and comparable timing for existing and missing accounts
-- CSRF on every state-changing route, found by walking the route table
-- a permission declared on every admin route, found the same way
-- brute-force limits on login, MFA, reset and the token endpoint, tested today in `packages/server/src/pages/limits.test.ts` and `packages/server/src/pages/mfa.test.ts`
-- known secrets absent from logs, errors, responses and audit entries
-- clickjacking headers and the CSP on every HTML response
+- **Every route** (`routes.test.ts`). It walks the route table and sends each route a request it must refuse: signed out, each route that needs a session sends to the login page; signed in without the permission, each dashboard route answers 403; and each form refuses a post without the CSRF token, or from another origin with it. Every response, on every route, forbids framing and MIME sniffing. `src/routes.test.ts` checks what each route declares, such as a recent sign-in on the dashboard.
+- **Known secrets** (`secrets.test.ts`). A journey makes every kind of secret: the setup token, a password and a wrong one, an authenticator key and recovery codes, a client secret, an admin's password link and an emailed one, and a session token. None reaches the audit log or the log, and each appears only in the response meant to show it.
+- **Setup without the token, or with a wrong one**: `src/pages/pages.test.ts`.
+- **User enumeration**: same responses for existing and missing accounts, in the tests named `_I3` (`src/pages/pages.test.ts`, `src/pages/mail.test.ts`, `src/pages/register.test.ts`, `src/pages/limits.test.ts`). Timing is matched by checking a missing account against a dummy hash, which `src/pages/pages.test.ts` checks by counting the hasher's calls, not by measuring time.
+- **Brute-force limits** on sign-in, codes, reset and the token endpoint: `src/pages/limits.test.ts` and `src/pages/mfa.test.ts`.
 
-Tests that walk the route table fail when a route is added without the protection, which is the point: the suite cannot fall behind the routes.
+The walks fail when a route is added without its protection, which is the point: the suite cannot fall behind the routes.
 
 ## Coverage
 
