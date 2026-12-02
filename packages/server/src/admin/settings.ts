@@ -1,9 +1,267 @@
+import { email, pipe, string } from "@codenhub/validation";
+import type { SmtpSecurity } from "@symbolon/core";
+
+import { recipientLanguage, testEmail } from "../emails";
+import {
+  availableProviders,
+  HOST_PATTERN,
+  MAIL_SETTING,
+  MailError,
+  mailSettings,
+  MAX_HOST_LENGTH,
+  MAX_SECRET_LENGTH,
+  sealMailSecret,
+  sendMail,
+  type MailProvider,
+  type StoredMail,
+} from "../mail";
 import { MFA_REQUIRED_SETTING } from "../mfa";
-import { checkbox, csrfField } from "../pages/forms";
-import type { AppRoute } from "../web/context";
+import { checkbox, csrfField, field, select, type FieldErrors } from "../pages/forms";
+import { MAX_EMAIL_LENGTH } from "../pages/setup";
+import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
-import { adminPage, auditBy } from "./layout";
+import { admin, adminPage, auditBy } from "./layout";
+
+const fromAddress = pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email());
+
+/** What the mail form shows: the saved settings, or what was sent back with its errors. */
+interface MailForm {
+  readonly provider: MailProvider | "none";
+  readonly from: string;
+  readonly host: string;
+  readonly port: string;
+  readonly security: SmtpSecurity;
+  readonly username: string;
+  /** Whether a password or API key is saved for the provider shown, which an empty field keeps. */
+  readonly hasSecret: boolean;
+}
+
+function savedForm(stored: StoredMail | undefined): MailForm {
+  return {
+    provider: stored?.provider ?? "none",
+    from: stored?.from ?? "",
+    host: stored?.host ?? "",
+    port: stored?.port === undefined ? "587" : String(stored.port),
+    security: stored?.security ?? "starttls",
+    username: stored?.username ?? "",
+    hasSecret: stored?.secret !== undefined,
+  };
+}
+
+async function settingsPage(
+  context: Context,
+  state: { mail?: MailForm; errors?: FieldErrors; alert?: string; status?: number } = {},
+): Promise<Response> {
+  const { t } = context;
+  const { store } = context.services;
+  const isMfaRequired = (await store.settings.get(MFA_REQUIRED_SETTING)) === true;
+  const saved = await mailSettings(context.services);
+  const mail = state.mail ?? savedForm(saved);
+  const errors = state.errors ?? {};
+  const providers = availableProviders(context.services);
+  const keeps = mail.hasSecret ? t("settings.secretKept") : undefined;
+  const securities: readonly SmtpSecurity[] = context.services.config.isDevMode
+    ? ["starttls", "tls", "none"]
+    : ["starttls", "tls"];
+  const securityLabel = {
+    tls: "settings.securityTls",
+    starttls: "settings.securityStarttls",
+    none: "settings.securityNone",
+  } as const;
+  const providerLabel = {
+    smtp: "settings.providerSmtp",
+    resend: "settings.providerResend",
+    postmark: "settings.providerPostmark",
+  } as const;
+  return adminPage(context, {
+    title: t("settings.title"),
+    section: "settings",
+    status: state.status,
+    alert: state.alert,
+    body: html`
+      <form class="card stack" method="post" action="/admin/settings" novalidate>
+        ${csrfField(context)}
+        <h2 class="text-title-sm">${t("settings.signIn")}</h2>
+        ${checkbox({
+          name: "mfa_required",
+          label: t("settings.mfaRequired"),
+          hint: t("settings.mfaRequiredHint"),
+          isChecked: isMfaRequired,
+        })}
+        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+      </form>
+      <form class="card stack" method="post" action="/admin/settings/mail" novalidate>
+        ${csrfField(context)}
+        <h2 class="text-title-sm">${t("settings.mail")}</h2>
+        <p class="text-body">${t("settings.mailIntro")}</p>
+        ${select({
+          name: "provider",
+          label: t("settings.provider"),
+          error: errors["provider"],
+          choices: [
+            { value: "none", label: t("settings.providerNone"), isChosen: mail.provider === "none" },
+            ...providers.map((provider) => ({
+              value: provider,
+              label: t(providerLabel[provider]),
+              isChosen: mail.provider === provider,
+            })),
+          ],
+        })}
+        ${field({
+          name: "from",
+          label: t("settings.from"),
+          type: "email",
+          autocomplete: "off",
+          value: mail.from,
+          hint: t("settings.fromHint"),
+          error: errors["from"],
+          maxLength: MAX_EMAIL_LENGTH,
+        })}
+        ${
+          providers.includes("smtp") &&
+          html`
+            <fieldset class="stack">
+              <legend class="text-title-sm">${t("settings.smtp")}</legend>
+              ${field({
+                name: "host",
+                label: t("settings.host"),
+                type: "text",
+                autocomplete: "off",
+                value: mail.host,
+                error: errors["host"],
+                maxLength: MAX_HOST_LENGTH,
+              })}
+              ${field({
+                name: "port",
+                label: t("settings.port"),
+                type: "number",
+                autocomplete: "off",
+                value: mail.port,
+                error: errors["port"],
+              })}
+              ${select({
+                name: "security",
+                label: t("settings.security"),
+                choices: securities.map((security) => ({
+                  value: security,
+                  label: t(securityLabel[security]),
+                  isChosen: mail.security === security,
+                })),
+              })}
+              ${field({
+                name: "username",
+                label: t("settings.username"),
+                type: "text",
+                autocomplete: "off",
+                value: mail.username,
+                hint: t("settings.usernameHint"),
+                maxLength: MAX_SECRET_LENGTH,
+              })}
+              ${field({
+                name: "password",
+                label: t("settings.password"),
+                type: "password",
+                autocomplete: "new-password",
+                hint: mail.provider === "smtp" ? keeps : undefined,
+                error: errors["password"],
+              })}
+            </fieldset>
+          `
+        }
+        ${field({
+          name: "api_key",
+          label: t("settings.apiKey"),
+          type: "password",
+          autocomplete: "off",
+          hint:
+            mail.provider === "resend" || mail.provider === "postmark"
+              ? (keeps ?? t("settings.apiKeyHint"))
+              : t("settings.apiKeyHint"),
+          error: errors["api_key"],
+        })}
+        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+      </form>
+      ${
+        saved !== undefined &&
+        html`
+          <form class="card stack" method="post" action="/admin/settings/mail/test">
+            ${csrfField(context)}
+            <p class="text-body">${t("settings.testHint", { email: admin(context).user.email })}</p>
+            <div class="cluster"><button class="btn secondary" type="submit">${t("settings.test")}</button></div>
+          </form>
+        `
+      }
+    `,
+  });
+}
+
+type MailChoice = { readonly settings: StoredMail | null } | { readonly mail: MailForm; readonly errors: FieldErrors };
+
+// Reads the mail form. A password or key left empty keeps the saved one, when the provider stays the same.
+async function readMailForm(context: Context, saved: StoredMail | undefined): Promise<MailChoice> {
+  const { t } = context;
+  const { form } = context;
+  const value = (name: string, max: number): string => (form.get(name) ?? "").trim().slice(0, max);
+  const chosen = form.get("provider");
+  const provider = availableProviders(context.services).find((candidate) => candidate === chosen);
+  if (provider === undefined) {
+    return { settings: null };
+  }
+  const security = (["tls", "starttls", "none"] as const).find((candidate) => candidate === form.get("security"));
+  const mail: MailForm = {
+    provider,
+    from: value("from", MAX_EMAIL_LENGTH),
+    host: value("host", MAX_HOST_LENGTH),
+    port: value("port", 5),
+    security: security ?? "starttls",
+    username: value("username", MAX_SECRET_LENGTH),
+    hasSecret: saved?.provider === provider && saved.secret !== undefined,
+  };
+  const errors: Record<string, string> = {};
+  const from = fromAddress(form.get("from") ?? "");
+  if (!from.ok) {
+    errors["from"] = t(mail.from === "" ? "field.required" : "field.email");
+  }
+  const secretField = provider === "smtp" ? "password" : "api_key";
+  const typed = form.get(secretField) ?? "";
+  if (typed.length > MAX_SECRET_LENGTH) {
+    errors[secretField] = t("field.tooLong");
+  }
+  const keepsSecret = typed === "" && mail.hasSecret;
+  if (provider === "smtp") {
+    if (!HOST_PATTERN.test(mail.host)) {
+      errors["host"] = t("settings.invalidHost");
+    }
+    const port = Number(mail.port);
+    if (!/^[0-9]{1,5}$/.test(mail.port) || port < 1 || port > 65_535) {
+      errors["port"] = t("settings.invalidPort");
+    }
+    if (security === undefined || (security === "none" && !context.services.config.isDevMode)) {
+      errors["security"] = t("settings.required");
+    }
+    if (mail.username !== "" && typed === "" && !keepsSecret) {
+      errors["password"] = t("settings.required");
+    }
+  } else if (typed === "" && !keepsSecret) {
+    errors["api_key"] = t("settings.required");
+  }
+  if (Object.keys(errors).length > 0 || !from.ok) {
+    return { mail, errors };
+  }
+  const needsSecret = provider !== "smtp" || mail.username !== "";
+  const secret = !needsSecret ? undefined : keepsSecret ? saved?.secret : await sealMailSecret(context.services, typed);
+  return {
+    settings: {
+      provider,
+      from: from.value,
+      ...(provider === "smtp"
+        ? { host: mail.host, port: Number(mail.port), security: mail.security, username: mail.username }
+        : {}),
+      ...(secret === undefined ? {} : { secret }),
+    },
+  };
+}
 
 /** `/admin/settings`: what applies to the whole instance. */
 export const settingsRoutes: readonly AppRoute[] = [
@@ -13,25 +271,7 @@ export const settingsRoutes: readonly AppRoute[] = [
     access: { permission: "settings:write" },
     recent: true,
     async handle(context) {
-      const { t } = context;
-      const isMfaRequired = (await context.services.store.settings.get(MFA_REQUIRED_SETTING)) === true;
-      return adminPage(context, {
-        title: t("settings.title"),
-        section: "settings",
-        body: html`
-          <form class="card stack" method="post" action="/admin/settings" novalidate>
-            ${csrfField(context)}
-            <h2 class="text-title-sm">${t("settings.signIn")}</h2>
-            ${checkbox({
-              name: "mfa_required",
-              label: t("settings.mfaRequired"),
-              hint: t("settings.mfaRequiredHint"),
-              isChecked: isMfaRequired,
-            })}
-            <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-          </form>
-        `,
-      });
+      return settingsPage(context);
     },
   },
   {
@@ -55,6 +295,67 @@ export const settingsRoutes: readonly AppRoute[] = [
         );
       }
       return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/mail",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const choice = await readMailForm(context, await mailSettings(context.services));
+      if ("errors" in choice) {
+        return settingsPage(context, {
+          mail: choice.mail,
+          errors: choice.errors,
+          alert: context.t("common.problems"),
+          status: 400,
+        });
+      }
+      const { settings } = choice;
+      // The audit entry names the provider, never the address, the server or the secret.
+      await store.settings.set(
+        MAIL_SETTING,
+        settings,
+        auditBy(
+          context,
+          "settings.updated",
+          { type: "settings", id: MAIL_SETTING },
+          {
+            provider: settings?.provider ?? "none",
+          },
+        ),
+      );
+      return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/mail/test",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const { t } = context;
+      const settings = await mailSettings(context.services);
+      if (settings === undefined) {
+        return settingsPage(context, { alert: t("settings.notSetUp"), status: 409 });
+      }
+      const { user } = admin(context);
+      try {
+        await sendMail(
+          context.services,
+          settings,
+          testEmail(await recipientLanguage(context, user), context, user.email),
+        );
+      } catch (error) {
+        if (!(error instanceof MailError)) {
+          throw error;
+        }
+        context.services.logger.error("mail_test_failed", { error: error.message });
+        return settingsPage(context, { alert: t("settings.testFailed", { reason: error.message }), status: 502 });
+      }
+      return redirect("/admin/settings?done=testSent");
     },
   },
 ];

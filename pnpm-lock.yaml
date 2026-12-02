@@ -210,6 +210,9 @@ catalogs:
     '@types/node':
       specifier: ^26.6.11
       version: 26.6.11
+    '@types/nodemailer':
+      specifier: ^8.0.2
+      version: 8.0.2
     '@vitest/coverage-v8':
       specifier: ^5.1.2
       version: 5.1.2
@@ -219,6 +222,9 @@ catalogs:
     miniflare:
       specifier: ^5.20261113.0-beta
       version: 5.20261113.0-beta
+    nodemailer:
+      specifier: ^10.6.0
+      version: 10.6.2
     oxfmt:
       specifier: ^0.80.0
       version: 0.80.0
@@ -287,10 +293,16 @@ importers:
       '@symbolon/store-sqlite':
         specifier: workspace:*
         version: link:../../packages/store-sqlite
+      nodemailer:
+        specifier: 'catalog:'
+        version: 10.6.2
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      '@types/nodemailer':
+        specifier: 'catalog:'
+        version: 8.0.2
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -1319,6 +1331,9 @@ packages:
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==}
 
@@ -1773,6 +1788,10 @@ packages:
     peerDependenciesMeta:
       encoding:
         optional: true
+
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
+    engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -2554,6 +2573,10 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 26.6.11
+
   '@types/yargs-parser@21.0.3': {}
 
   '@types/yargs@17.0.24':
@@ -2931,6 +2954,8 @@ snapshots:
   node-fetch@2.7.0:
     dependencies:
       whatwg-url: 5.0.0
+
+  nodemailer@10.6.2: {}
 
   obug@3.0.0: {}
 

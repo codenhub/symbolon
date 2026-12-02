@@ -13,6 +13,7 @@ export {
   type Signer,
 } from "./crypto";
 export { createLogger, type Logger } from "./logger";
+export type * from "./mail";
 export type * from "./model";
 export {
   checkNewPassword,

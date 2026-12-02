@@ -22,6 +22,7 @@ const NOTICES = [
   "consentRevoked",
   "rotationStarted",
   "mfaRemoved",
+  "testSent",
 ] as const;
 
 /** A message {@link adminPage} shows above the content. */

@@ -14,10 +14,12 @@
     "@symbolon/core": "workspace:*",
     "@symbolon/server": "workspace:*",
     "@symbolon/store-postgres": "workspace:*",
-    "@symbolon/store-sqlite": "workspace:*"
+    "@symbolon/store-sqlite": "workspace:*",
+    "nodemailer": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/nodemailer": "catalog:",
     "esbuild": "catalog:",
     "vitest": "catalog:"
   }

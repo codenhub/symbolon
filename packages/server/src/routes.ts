@@ -7,6 +7,7 @@ import { userRoutes } from "./admin/users";
 import { protocolRoutes } from "./oidc/routes";
 import { accountRoutes } from "./pages/account";
 import { authorizeRoutes } from "./pages/authorize";
+import { emailRoutes } from "./pages/email";
 import { loginRoutes } from "./pages/login";
 import { logoutRoutes } from "./pages/logout";
 import { mfaRoutes } from "./pages/mfa";
@@ -60,6 +61,7 @@ export const ROUTES: readonly AppRoute[] = [
   ...authorizeRoutes,
   ...accountRoutes,
   ...passwordRoutes,
+  ...emailRoutes,
   ...userRoutes,
   ...settingsRoutes,
   ...roleRoutes,

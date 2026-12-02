@@ -5,6 +5,7 @@ import { createArgon2Hasher } from "./argon2";
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
 import { serve } from "./serve";
+import { sendSmtp } from "./smtp";
 
 // `node main.js migrate` applies pending migrations and exits, for operators who set SYMBOLON_AUTO_MIGRATE=false
 // to migrate as a separate step, such as before starting several instances of a new version.
@@ -30,7 +31,7 @@ async function main(): Promise<void> {
   // The setup token is printed, never logged as a structured event: the console is the one channel that reaches
   // the operator of a fresh instance, and nobody else (docs/specs/invariants.md, invariant 2).
   const announce = (message: string): void => console.log(message);
-  const handler = createHandler({ config, store, logger, announce, hasher: createArgon2Hasher() });
+  const handler = createHandler({ config, store, logger, announce, hasher: createArgon2Hasher(), smtp: sendSmtp });
   const { server, port } = await serve(handler, {
     origin: new URL(config.issuer).origin,
     port: nodeConfig.port,

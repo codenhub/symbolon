@@ -1,11 +1,21 @@
-import { object, searchParams, string } from "@codenhub/validation";
-import { checkNewPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, randomId, sha256 } from "@symbolon/core";
+import { email, object, pipe, searchParams, string } from "@codenhub/validation";
+import {
+  checkNewPassword,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  randomId,
+  randomToken,
+  sha256,
+} from "@symbolon/core";
 
+import { emailedTo, instanceLink, passwordResetEmail, recipientLanguage, RESET_LINK_SECONDS } from "../emails";
+import { afterResponse, mailSettings, sendMail } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { page } from "./layout";
+import { MAX_EMAIL_LENGTH } from "./setup";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
@@ -18,6 +28,49 @@ const passwordForm = searchParams(
     confirm: string({ max: MAX_PASSWORD_UNITS }),
   }),
 );
+
+const forgotForm = searchParams(
+  object({ email: pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email()) }),
+);
+
+function forgotPage(
+  context: Context,
+  state: { email?: string | undefined; errors?: FieldErrors; status?: number } = {},
+): Response {
+  const { t } = context;
+  return page(context, {
+    title: t("forgot.title"),
+    status: state.status,
+    body: html`
+      <p class="text-body">${t("forgot.intro")}</p>
+      <form class="stack" method="post" action="/password/forgot" novalidate>
+        ${csrfField(context)}
+        ${field({
+          name: "email",
+          label: t("common.email"),
+          type: "email",
+          autocomplete: "username",
+          value: state.email,
+          error: state.errors?.["email"],
+          maxLength: MAX_EMAIL_LENGTH,
+          hasFocus: true,
+        })}
+        <div class="cluster">
+          <button class="btn primary" type="submit">${t("forgot.submit")}</button>
+        </div>
+      </form>
+    `,
+  });
+}
+
+function noMailPage(context: Context): Response {
+  return page(context, {
+    title: context.t("forgot.title"),
+    body: html`
+      <p class="text-body">${context.t("forgot.unavailable")}</p>
+    `,
+  });
+}
 
 function passwordPage(
   context: Context,
@@ -75,6 +128,78 @@ function invalidLinkPage(context: Context): Response {
 export const passwordRoutes: readonly AppRoute[] = [
   {
     method: "GET",
+    path: "/password/forgot",
+    access: "public",
+    async handle(context) {
+      return (await mailSettings(context.services)) === undefined ? noMailPage(context) : forgotPage(context);
+    },
+  },
+  {
+    method: "POST",
+    path: "/password/forgot",
+    access: "public",
+    async handle(context) {
+      const { t } = context;
+      const { store } = context.services;
+      const settings = await mailSettings(context.services);
+      if (settings === undefined) {
+        return noMailPage(context);
+      }
+      const parsed = forgotForm(context.form);
+      if (!parsed.ok) {
+        return forgotPage(context, {
+          email: context.form.get("email")?.slice(0, MAX_EMAIL_LENGTH),
+          errors: fieldErrors(context, parsed.error),
+          status: 400,
+        });
+      }
+      const address = parsed.value.email;
+      // Looked up after the response, which is the same whether or not the account exists (invariant 3).
+      afterResponse(context, "password_reset_failed", async () => {
+        const found = await store.users.findByEmail(address);
+        if (found === undefined || found.user.status !== "active") {
+          return;
+        }
+        const { user } = found;
+        const token = randomToken();
+        await store.oneTimeTokens.create(
+          {
+            hash: await sha256(token),
+            purpose: "password_reset",
+            userId: user.id,
+            // Using the link proves the user receives mail at this address.
+            data: JSON.stringify({ email: user.email }),
+            createdAt: context.now,
+            expiresAt: context.now + RESET_LINK_SECONDS,
+          },
+          {
+            id: randomId(),
+            at: context.now,
+            action: "user.password_reset_requested",
+            actor: { type: "anonymous" },
+            targetType: "user",
+            targetId: user.id,
+            ip: context.ip,
+          },
+        );
+        const language = await recipientLanguage(context, user);
+        await sendMail(
+          context.services,
+          settings,
+          passwordResetEmail(language, context, user.email, instanceLink(context, "/password", token)),
+        );
+      });
+      return page(context, {
+        title: t("forgot.sentTitle"),
+        body: html`
+          <p class="text-body">${t("forgot.sent", { email: address, hours: RESET_LINK_SECONDS / 3600 })}</p>
+          <div class="cluster"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+        `,
+      });
+    },
+  },
+  {
+    method: "GET",
     path: "/password",
     access: "public",
     async handle(context) {
@@ -116,7 +241,8 @@ export const passwordRoutes: readonly AppRoute[] = [
       // Spent only once the password is acceptable, so a typo does not cost the user their link.
       const spent = await store.oneTimeTokens.consume(await sha256(token), "password_reset", context.now);
       const userId = spent?.userId;
-      if (userId === undefined || (await store.users.findById(userId)) === undefined) {
+      const found = userId === undefined ? undefined : await store.users.findById(userId);
+      if (userId === undefined || found === undefined) {
         return invalidLinkPage(context);
       }
       const hash = await hasher.hash(password);
@@ -132,6 +258,19 @@ export const passwordRoutes: readonly AppRoute[] = [
           ip: context.ip,
         }),
       );
+      // A link Symbolon emailed to the account's address proves the user receives mail there.
+      const { user } = found;
+      if (!user.isEmailVerified && emailedTo(spent?.data)?.email === user.email) {
+        await store.users.update(userId, { isEmailVerified: true }, context.now, {
+          id: randomId(),
+          at: context.now,
+          action: "user.email_verified",
+          actor: { type: "user", id: userId },
+          targetType: "user",
+          targetId: userId,
+          ip: context.ip,
+        });
+      }
       return page(context, {
         title: t("setPassword.doneTitle"),
         body: html`

@@ -9,6 +9,7 @@ import {
   type Logger,
   type PasswordHasher,
   type Permission,
+  type SendSmtp,
   type Store,
 } from "@symbolon/core";
 
@@ -50,12 +51,19 @@ export interface HandlerOptions {
    * Defaults to the runtime's `fetch`; tests pass their own.
    */
   readonly fetch?: typeof fetch | undefined;
+  /** Sends mail through an SMTP server. Node.js passes one; without it, mail goes only through an HTTP API. */
+  readonly smtp?: SendSmtp | undefined;
 }
 
-/** What the runtime knows about a request's client that the request itself does not carry. */
+/** What the runtime knows about a request that the request itself does not carry. */
 export interface ClientInfo {
   /** The client's IP address, as the runtime determined it. */
   readonly ip?: string | undefined;
+  /**
+   * Keeps the runtime running until work started for the request ends, after the response is sent: Workers'
+   * `ExecutionContext.waitUntil`. A runtime that keeps running anyway, such as Node.js, passes nothing.
+   */
+  readonly waitUntil?: ((work: Promise<unknown>) => void) | undefined;
 }
 
 /** A Fetch-API request handler, the shape every runtime adapter serves. */
@@ -154,6 +162,7 @@ export function createHandler(options: HandlerOptions): Handler {
       provider: createOidcProvider({ config: options.config, store: options.store, keys, now }),
       // Bound, since some runtimes refuse a `fetch` called on another object.
       fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
+      smtp: options.smtp,
     };
   };
 
@@ -197,6 +206,10 @@ export function createHandler(options: HandlerOptions): Handler {
       browser: "",
       form: new URLSearchParams(),
       cookies: [],
+      defer: (work) => {
+        const running = work();
+        client?.waitUntil?.(running);
+      },
     } satisfies Context;
 
     const match = matchRoute(ROUTES, request.method, url.pathname);

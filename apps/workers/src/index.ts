@@ -10,6 +10,11 @@ export interface Env {
   readonly [name: string]: unknown;
 }
 
+/** The part of the Worker's `ExecutionContext` it uses. */
+interface WaitUntil {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 // One handler per isolate. Migrating on the first request is cheap once the schema is current: one read of
 // the migrations table.
 let ready: Promise<Handler> | undefined;
@@ -26,7 +31,7 @@ async function init(env: Env): Promise<Handler> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, context: WaitUntil): Promise<Response> {
     ready ??= init(env);
     let handler: Handler;
     try {
@@ -39,6 +44,10 @@ export default {
       return new Response(null, { status: 500 });
     }
     // Cloudflare sets it from the connection; a client cannot.
-    return handler(request, { ip: request.headers.get("CF-Connecting-IP") ?? undefined });
+    return handler(request, {
+      ip: request.headers.get("CF-Connecting-IP") ?? undefined,
+      // Mail goes out after the response; this keeps the Worker running until it has.
+      waitUntil: (work) => context.waitUntil(work),
+    });
   },
 };

@@ -1,6 +1,7 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type User } from "@symbolon/core";
 
+import { mailSettings } from "../mail";
 import { isMfaLocked, isMfaRequired } from "../mfa";
 import { createFlow } from "../oidc/flows";
 import { endSession } from "../oidc/logout";
@@ -83,7 +84,7 @@ export function afterSignIn(next: string, authorizeFlow: string | undefined): st
   return authorizeFlow === undefined ? next : `/authorize/continue?flow=${authorizeFlow}`;
 }
 
-function loginPage(
+async function loginPage(
   context: Context,
   state: {
     email?: string | undefined;
@@ -94,9 +95,11 @@ function loginPage(
     alert?: string;
     status?: number;
   },
-): Response {
+): Promise<Response> {
   const { t } = context;
   const { flow } = state;
+  // A reset link needs mail, and someone confirming their password is already signed in.
+  const canReset = state.isReauth !== true && (await mailSettings(context.services)) !== undefined;
   return page(context, {
     title: t("login.title"),
     status: state.status,
@@ -156,6 +159,12 @@ function loginPage(
           <button class="btn primary" type="submit">${t("login.submit")}</button>
         </div>
       </form>
+      ${
+        canReset &&
+        html`
+          <p class="text-body"><a href="/password/forgot">${t("login.forgot")}</a></p>
+        `
+      }
     `,
   });
 }
