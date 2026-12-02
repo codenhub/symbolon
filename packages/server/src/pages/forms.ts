@@ -11,7 +11,7 @@ export type FieldErrors = Readonly<Record<string, string>>;
 export interface FieldOptions {
   readonly name: string;
   readonly label: string;
-  readonly type: "text" | "email" | "password";
+  readonly type: "text" | "email" | "password" | "url" | "number" | "search";
   readonly autocomplete: string;
   /** What to fill it with; never a password. */
   readonly value?: string | undefined;
@@ -151,4 +151,238 @@ export function fieldErrors(context: Context, failure: ValidationFailure): Field
           : context.t("field.required");
   }
   return errors;
+}
+
+function describedBy(id: string, hint: string | undefined, error: string | undefined): string {
+  return [hint === undefined ? undefined : `${id}-hint`, error === undefined ? undefined : `${id}-error`]
+    .filter((value) => value !== undefined)
+    .join(" ");
+}
+
+function hintAndError(id: string, hint: string | undefined, error: string | undefined): Html {
+  return html`
+    ${
+      hint !== undefined &&
+      html`
+        <p class="hint" id="${id}-hint">${hint}</p>
+      `
+    }
+    ${
+      error !== undefined &&
+      html`
+        <p class="hint destructive" id="${id}-error">${error}</p>
+      `
+    }
+  `;
+}
+
+/** A multi-line input. */
+export interface TextareaOptions {
+  readonly name: string;
+  readonly label: string;
+  readonly value?: string | undefined;
+  readonly hint?: string | undefined;
+  readonly error?: string | undefined;
+  readonly rows?: number | undefined;
+  readonly maxLength?: number | undefined;
+}
+
+/**
+ * A labelled multi-line input, such as a list with one entry per line.
+ *
+ * @param options - The input.
+ * @returns The markup.
+ */
+export function textarea(options: TextareaOptions): Html {
+  const id = `field-${options.name}`;
+  const described = describedBy(id, options.hint, options.error);
+  // The value is one interpolation, so formatting the template never changes what the field holds.
+  return html`
+    <div class="field">
+      <label class="label" for="${id}">${options.label}</label>
+      <textarea
+        class="textarea"
+        id="${id}"
+        name="${options.name}"
+        rows="${options.rows ?? 3}"
+        ${
+          options.maxLength !== undefined &&
+          html`
+            maxlength="${options.maxLength}"
+          `
+        }
+        ${
+          options.error !== undefined &&
+          html`
+            aria-invalid="true"
+          `
+        }
+        ${
+          described !== "" &&
+          html`
+            aria-describedby="${described}"
+          `
+        }
+      >
+${options.value ?? ""}</textarea>
+      ${hintAndError(id, options.hint, options.error)}
+    </div>
+  `;
+}
+
+/** One choice of a {@link select} or a {@link checkboxes} group. */
+export interface Choice {
+  readonly value: string;
+  readonly label: string;
+  readonly isChosen?: boolean | undefined;
+  /** Shown under a checkbox's label. */
+  readonly hint?: string | undefined;
+  readonly isDisabled?: boolean | undefined;
+}
+
+/**
+ * A labelled drop-down.
+ *
+ * @param options - The field and its choices; the chosen one is selected.
+ * @returns The markup.
+ */
+export function select(options: {
+  readonly name: string;
+  readonly label: string;
+  readonly choices: readonly Choice[];
+  readonly hint?: string | undefined;
+  readonly error?: string | undefined;
+}): Html {
+  const id = `field-${options.name}`;
+  const described = describedBy(id, options.hint, options.error);
+  return html`
+    <div class="field">
+      <label class="label" for="${id}">${options.label}</label>
+      <select
+        class="select"
+        id="${id}"
+        name="${options.name}"
+        ${
+          described !== "" &&
+          html`
+            aria-describedby="${described}"
+          `
+        }
+      >
+        ${options.choices.map(
+          (choice) => html`
+            <option
+              value="${choice.value}"
+              ${
+                choice.isChosen === true &&
+                html`
+                  selected
+                `
+              }
+            >
+              ${choice.label}
+            </option>
+          `,
+        )}
+      </select>
+      ${hintAndError(id, options.hint, options.error)}
+    </div>
+  `;
+}
+
+/**
+ * One checkbox with its label.
+ *
+ * @param options - The checkbox; it posts `1` when checked, and nothing otherwise.
+ * @returns The markup.
+ */
+export function checkbox(options: {
+  readonly name: string;
+  readonly label: string;
+  readonly isChecked: boolean;
+  readonly hint?: string | undefined;
+}): Html {
+  const id = `field-${options.name}`;
+  return html`
+    <div class="field">
+      <label class="cluster tight">
+        <input
+          class="checkbox"
+          type="checkbox"
+          id="${id}"
+          name="${options.name}"
+          value="1"
+          ${
+            options.isChecked &&
+            html`
+              checked
+            `
+          }
+          ${
+            options.hint !== undefined &&
+            html`
+              aria-describedby="${id}-hint"
+            `
+          }
+        />
+        ${options.label}
+      </label>
+      ${hintAndError(id, options.hint, undefined)}
+    </div>
+  `;
+}
+
+/**
+ * A group of checkboxes that post the same name, one value each.
+ *
+ * @param options - The group's legend and its choices; the chosen ones are checked.
+ * @returns The markup.
+ */
+export function checkboxes(options: {
+  readonly name: string;
+  readonly legend: string;
+  readonly choices: readonly Choice[];
+  readonly hint?: string | undefined;
+  readonly error?: string | undefined;
+}): Html {
+  const id = `field-${options.name}`;
+  return html`
+    <fieldset class="stack tight">
+      <legend class="label">${options.legend}</legend>
+      ${options.choices.map(
+        (choice) => html`
+          <label class="cluster tight">
+            <input
+              class="checkbox"
+              type="checkbox"
+              name="${options.name}"
+              value="${choice.value}"
+              ${
+                choice.isChosen === true &&
+                html`
+                  checked
+                `
+              }
+              ${
+                choice.isDisabled === true &&
+                html`
+                  disabled
+                `
+              }
+            />
+            <span>
+              ${choice.label}
+              ${
+                choice.hint !== undefined &&
+                html`
+                  <span class="hint">${choice.hint}</span>
+                `
+              }
+            </span>
+          </label>
+        `,
+      )}
+      ${hintAndError(id, options.hint, options.error)}
+    </fieldset>
+  `;
 }

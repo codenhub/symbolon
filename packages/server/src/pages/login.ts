@@ -18,6 +18,7 @@ const loginForm = searchParams(
     password: string({ max: MAX_PASSWORD_LENGTH * 4 }),
     next: optional(string({ max: 2048 })),
     flow: optional(string({ max: 128 })),
+    reauth: optional(string({ max: 1 })),
   }),
 );
 
@@ -30,6 +31,8 @@ function loginPage(
     email?: string | undefined;
     next: string;
     flow?: LoginFlow;
+    /** Whether the user is signed in and confirms their password for a page that needs a recent sign-in. */
+    isReauth?: boolean;
     alert?: string;
     status?: number;
   },
@@ -49,6 +52,13 @@ function loginPage(
               <p class="text-body">${t("authorize.loginFor", { app: flow.appName })}</p>
             `
       }
+      ${
+        state.isReauth === true
+          ? html`
+              <p class="text-body">${t("login.reauth")}</p>
+            `
+          : ""
+      }
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/login">
         ${csrfField(context)}
@@ -56,6 +66,13 @@ function loginPage(
           flow === undefined
             ? html`
                 <input type="hidden" name="next" value="${state.next}" />
+                ${
+                  state.isReauth === true
+                    ? html`
+                        <input type="hidden" name="reauth" value="1" />
+                      `
+                    : ""
+                }
               `
             : html`
                 <input type="hidden" name="flow" value="${flow.id}" />
@@ -95,7 +112,14 @@ export const loginRoutes: readonly AppRoute[] = [
       const next = localPath(context.url.searchParams.get("next"));
       const flow = await loginFlow(context, context.url.searchParams.get("flow"));
       if (flow === undefined) {
-        return context.signedIn === undefined ? loginPage(context, { next }) : redirect(next);
+        const { signedIn } = context;
+        if (signedIn === undefined) {
+          return loginPage(context, { next });
+        }
+        // A page that needs a recent sign-in sent the user here to confirm their password.
+        return context.url.searchParams.get("reauth") === "1"
+          ? loginPage(context, { email: signedIn.user.email, next, isReauth: true })
+          : redirect(next);
       }
       // A flow sends a signed-in user here to sign in again, as the same user unless they choose otherwise.
       const hint = flow.flow.interaction.loginHint;
@@ -114,6 +138,7 @@ export const loginRoutes: readonly AppRoute[] = [
       const parsed = loginForm(context.form);
       const next = localPath(parsed.ok ? (parsed.value.next ?? null) : null);
       const flow = parsed.ok ? await loginFlow(context, parsed.value.flow ?? null) : undefined;
+      const isReauth = parsed.ok && parsed.value.reauth === "1" && context.signedIn !== undefined;
       if (!parsed.ok) {
         return loginPage(context, { next, flow, alert: t("login.failed"), status: 400 });
       }
@@ -134,7 +159,7 @@ export const loginRoutes: readonly AppRoute[] = [
           ip: context.ip,
           details: { reason: found === undefined ? "unknown_account" : "wrong_password" },
         });
-        return loginPage(context, { email, next, flow, alert: t("login.failed"), status: 401 });
+        return loginPage(context, { email, next, flow, isReauth, alert: t("login.failed"), status: 401 });
       }
       const { user } = found;
       if (user.status !== "active") {

@@ -37,6 +37,7 @@ async function addApp(app: Instance, overrides: Partial<App> = {}): Promise<App>
     ttl: {},
     isEnabled: true,
     isFirstParty: false,
+    requirePkce: true,
     access: "all",
     allowedRoleIds: [],
     allowedUserIds: [],
@@ -110,7 +111,7 @@ async function answer(browser: Browser, page: Response, decision: "allow" | "den
   return follow(browser, await browser.post("/consent", { csrf: csrfOf(text), flow, decision }));
 }
 
-async function exchange(app: Instance, code: string, verifier: string): Promise<Response> {
+async function exchange(app: Instance, code: string, verifier: string | undefined): Promise<Response> {
   return app.handler(
     new Request(`${ISSUER}/token`, {
       method: "POST",
@@ -122,7 +123,7 @@ async function exchange(app: Instance, code: string, verifier: string): Promise<
         grant_type: "authorization_code",
         code,
         redirect_uri: REDIRECT_URI,
-        code_verifier: verifier,
+        ...(verifier === undefined ? {} : { code_verifier: verifier }),
       }),
     }),
   );
@@ -246,6 +247,27 @@ describe("authorization", () => {
     expect(atApp(direct).get("code")).not.toBeNull();
     expect(prompted.status).toBe(200);
     expect(atApp(await answer(browser, prompted, "allow")).get("code")).not.toBeNull();
+  });
+
+  it("shouldSignInWithoutPkceOnlyForAnAppTheAdminAllowed", async () => {
+    const app = await instance();
+    await addUser(app);
+    const registered = await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    const withoutPkce = async (): Promise<Response> => {
+      const url = new URL((await request()).url, ISSUER);
+      url.searchParams.delete("code_challenge");
+      url.searchParams.delete("code_challenge_method");
+      return follow(browser, await browser.get(`${url.pathname}${url.search}`));
+    };
+
+    const refused = atApp(await withoutPkce());
+    await app.store.apps.update(registered.clientId, { requirePkce: false }, START, audit("app.updated"));
+    const code = atApp(await withoutPkce()).get("code") ?? "";
+
+    expect(refused.get("error")).toBe("invalid_request");
+    expect((await exchange(app, code, undefined)).status).toBe(200);
   });
 
   it("shouldTellTheAppTheUserDenied", async () => {
@@ -551,6 +573,7 @@ describe("toClientRecord", () => {
     ttl: {},
     isEnabled: true,
     isFirstParty: false,
+    requirePkce: true,
     access: "all",
     allowedRoleIds: [],
     allowedUserIds: [],
@@ -573,8 +596,12 @@ describe("toClientRecord", () => {
       auth: { method: "client_secret_post", secretHashes: ["digest"] },
       postLogoutRedirectUris: [],
       ttl: { accessToken: 300 },
+      requirePkce: true,
       backchannelLogout: { uri: BACKCHANNEL_URI },
     });
+    expect(toClientRecord({ ...base, requirePkce: false })?.requirePkce).toBe(false);
+    // A public app has nothing but PKCE to prove the code is its own.
+    expect(toClientRecord({ ...base, type: "public", authMethod: "none", requirePkce: false })?.requirePkce).toBe(true);
     expect(toClientRecord({ ...base, type: "public", authMethod: "none", secrets: [] })?.auth).toEqual({
       method: "none",
     });

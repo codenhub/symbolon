@@ -23,6 +23,11 @@ export interface Route<TContext> {
    * logout, which protects itself another way. Every other `POST` checks the CSRF token and the request's origin.
    */
   readonly csrf?: false;
+  /**
+   * `true` when the route needs a recent sign-in, as every dashboard route does (docs/guidelines/security.md,
+   * "Sessions"): a user who signed in longer ago confirms their password first.
+   */
+  readonly recent?: true;
   /** Answers the request. */
   readonly handle: (context: TContext) => Promise<Response>;
 }

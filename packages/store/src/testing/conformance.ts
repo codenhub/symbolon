@@ -100,6 +100,7 @@ function app(overrides: Partial<App> = {}): App {
     ttl: {},
     isEnabled: true,
     isFirstParty: false,
+    requirePkce: true,
     access: "all",
     allowedRoleIds: [],
     allowedUserIds: [],
@@ -359,6 +360,32 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "ending a user's sessions revokes what apps got in them, and ending them all revokes every token",
+    async run(store) {
+      const member = await addUser(store);
+      const kept = session(member.id);
+      const ended = session(member.id);
+      await store.sessions.create(kept, id("cookie"), undefined);
+      await store.sessions.create(ended, id("cookie"), undefined);
+      const keptTokens = await issueTokens(store, { subject: member.id, clientId: "any", sessionId: kept.id });
+      const endedTokens = await issueTokens(store, { subject: member.id, clientId: "any", sessionId: ended.id });
+      const sessionless = await issueTokens(store, { subject: member.id, clientId: "any" });
+      await store.sessions.deleteForUser(member.id, kept.id, audit("user.sessions_ended"));
+      same(
+        (await store.sessions.listForUser(member.id)).map((s) => s.id),
+        [kept.id],
+        "only the kept session",
+      );
+      check(!(await isRevoked(store, keptTokens.accessKey)), "the kept session's tokens still work");
+      check(await isRevoked(store, endedTokens.accessKey), "the ended session's tokens are revoked");
+      check(!(await isRevoked(store, sessionless.accessKey)), "tokens from no ended session still work");
+      await store.sessions.deleteForUser(member.id, undefined, audit("user.sessions_ended"));
+      same(await store.sessions.listForUser(member.id), [], "every session ended");
+      check(await isRevoked(store, keptTokens.accessKey), "every token revoked");
+      check(await isRevoked(store, sessionless.accessKey), "tokens outliving their session revoked");
+    },
+  },
+  {
     name: "a rehash keeps the sessions and never overwrites a password changed meanwhile",
     async run(store) {
       const member = await addUser(store);
@@ -451,6 +478,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         logoUrl: "https://app.example/logo.png",
         backchannelLogoutUri: "https://app.example/logout",
         ttl: { accessToken: 600 },
+        requirePkce: false,
         access: "restricted",
         allowedRoleIds: ["admin", "no-such-role"],
         allowedUserIds: [member.id],
@@ -483,14 +511,14 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same((await store.apps.find(registered.clientId))?.secrets, [added], "secrets");
       await store.apps.update(
         registered.clientId,
-        { name: "Renamed", logoUrl: undefined, allowedRoleIds: ["admin"] },
+        { name: "Renamed", logoUrl: undefined, allowedRoleIds: ["admin"], requirePkce: false },
         NOW + 2,
         audit("app.updated"),
       );
       const updated = await store.apps.find(registered.clientId);
       same(
-        [updated?.name, updated?.redirectUris, updated?.allowedRoleIds, updated?.updatedAt],
-        ["Renamed", registered.redirectUris, ["admin"], NOW + 2],
+        [updated?.name, updated?.redirectUris, updated?.allowedRoleIds, updated?.requirePkce, updated?.updatedAt],
+        ["Renamed", registered.redirectUris, ["admin"], false, NOW + 2],
         "updated",
       );
       await rejectsWith(
@@ -530,6 +558,20 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       await store.consents.save(member.id, registered.clientId, ["openid", "email"], NOW + 1, audit("consent.granted"));
       const consent = await store.consents.find(member.id, registered.clientId);
       same([consent?.scopes, consent?.createdAt, consent?.updatedAt], [["openid", "email"], NOW, NOW + 1], "consent");
+      await store.consents.save(other.id, registered.clientId, ["openid"], NOW + 2, audit("consent.granted"));
+      const listed = await store.consents.listForApp(registered.clientId, { limit: 1, offset: 0 });
+      same(
+        [listed.items.map((item) => item.userId), listed.total],
+        [[other.id], 2],
+        "listed for the app, newest first",
+      );
+      same(
+        (await store.consents.listForApp(registered.clientId, { limit: 1, offset: 1 })).items.map(
+          (item) => item.userId,
+        ),
+        [member.id],
+        "the next page",
+      );
       const mine = await issueTokens(store, { subject: member.id, clientId: registered.clientId });
       const theirs = await issueTokens(store, { subject: other.id, clientId: registered.clientId });
       await store.consents.revoke(member.id, registered.clientId, audit("consent.revoked"));

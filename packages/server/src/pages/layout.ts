@@ -1,3 +1,4 @@
+import { dashboardPath } from "../admin/sections";
 import { contentSecurityPolicy } from "../security-headers";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -16,6 +17,10 @@ export interface PageOptions {
   readonly status?: number | undefined;
   /** URLs the page's forms may end up at besides this instance; see {@link contentSecurityPolicy}. */
   readonly formTargets?: readonly string[] | undefined;
+  /** Navigation above the title, such as the dashboard's sections. */
+  readonly nav?: Html | undefined;
+  /** Whether the content takes the page's width, as tables need, rather than a reading column. */
+  readonly isWide?: boolean | undefined;
 }
 
 /**
@@ -27,14 +32,23 @@ export interface PageOptions {
  */
 export function page(context: Context, options: PageOptions): Response {
   const { t, signedIn } = context;
+  const dashboard = signedIn === undefined ? undefined : dashboardPath(context.permissions);
   const signOut =
     signedIn === undefined
       ? ""
       : html`
-          <form method="post" action="/signout">
-            ${csrfField(context)}
-            <button class="btn secondary ghost sm" type="submit">${t("common.signOut")}</button>
-          </form>
+          <div class="cluster">
+            ${
+              dashboard !== undefined &&
+              html`
+                <a class="btn secondary ghost sm" href="${dashboard}">${t("common.dashboard")}</a>
+              `
+            }
+            <form method="post" action="/signout">
+              ${csrfField(context)}
+              <button class="btn secondary ghost sm" type="submit">${t("common.signOut")}</button>
+            </form>
+          </div>
         `;
   const document = html`
     <!doctype html>
@@ -55,7 +69,8 @@ export function page(context: Context, options: PageOptions): Response {
           </div>
         </header>
         <main id="main" class="section">
-          <div class="section-content narrow stack">
+          <div class="section-content ${options.isWide === true ? "" : "narrow"} stack">
+            ${options.nav}
             <h1 class="text-title">${options.title}</h1>
             ${options.body}
           </div>

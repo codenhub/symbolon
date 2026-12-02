@@ -190,7 +190,12 @@ export interface SessionStore {
   ): Promise<void>;
   /** Ends a session. Nothing happens when it does not exist. */
   delete(id: string, audit: AuditEntry | undefined): Promise<void>;
-  /** Ends every session of a user except one. */
+  /**
+   * Ends every session of a user except one, and revokes the tokens apps got in them. Ending them all revokes every
+   * token the user holds, so an account taken over is cut off every app.
+   *
+   * @param exceptId - The session to keep; `undefined` ends them all.
+   */
   deleteForUser(userId: string, exceptId: string | undefined, audit: AuditEntry | undefined): Promise<void>;
 }
 
@@ -237,6 +242,8 @@ export interface ConsentStore {
   find(userId: string, clientId: string): Promise<Consent | undefined>;
   /** Every consent a user gave, by app. */
   listForUser(userId: string): Promise<readonly Consent[]>;
+  /** The consents an app holds, most recently changed first. */
+  listForApp(clientId: string, query: { readonly limit: number; readonly offset: number }): Promise<Page<Consent>>;
   /** Saves what a user granted an app: every scope, replacing the earlier list. */
   save(userId: string, clientId: string, scopes: readonly string[], at: number, audit: AuditEntry): Promise<void>;
   /** Withdraws a consent, and revokes every token the app holds for the user. */

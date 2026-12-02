@@ -321,7 +321,17 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async deleteForUser(userId, exceptId, audit) {
         const condition =
           exceptId === undefined ? sql`user_id = ${userId}` : sql`user_id = ${userId} AND id <> ${exceptId}`;
-        await batch(audited([sql`DELETE FROM sessions WHERE ${frag(condition)}`], audit));
+        // Ending them all cuts the user off every app, including tokens that outlived the session they came from.
+        const granted =
+          exceptId === undefined
+            ? sql`subject = ${userId}`
+            : sql`session_id IN (SELECT id FROM sessions WHERE ${frag(condition)})`;
+        await batch(
+          audited(
+            [...revokeGrants(granted, audit?.at ?? nowSeconds()), sql`DELETE FROM sessions WHERE ${frag(condition)}`],
+            audit,
+          ),
+        );
       },
     },
 
@@ -349,11 +359,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         await batch([
           assertThat("client_id_taken", sql`NOT EXISTS (SELECT 1 FROM apps WHERE client_id = ${app.clientId})`),
           sql`INSERT INTO apps (client_id, name, logo_url, type, auth_method, redirect_uris, post_logout_redirect_uris, scopes,
-                                backchannel_logout_uri, ttl, is_enabled, is_first_party, access, created_at, updated_at)
+                                backchannel_logout_uri, ttl, is_enabled, is_first_party, require_pkce, access, created_at, updated_at)
               VALUES (${app.clientId}, ${app.name}, ${app.logoUrl ?? null}, ${app.type}, ${app.authMethod},
                       ${JSON.stringify(app.redirectUris)}, ${JSON.stringify(app.postLogoutRedirectUris)},
                       ${JSON.stringify(app.scopes)}, ${app.backchannelLogoutUri ?? null}, ${JSON.stringify(app.ttl)},
-                      ${bool(app.isEnabled)}, ${bool(app.isFirstParty)}, ${app.access}, ${app.createdAt}, ${app.updatedAt})`,
+                      ${bool(app.isEnabled)}, ${bool(app.isFirstParty)}, ${bool(app.requirePkce)}, ${app.access}, ${app.createdAt}, ${app.updatedAt})`,
           ...app.secrets.map((secret) => insertSecret(app.clientId, secret)),
           ...insertAppAccess(app.clientId, app.allowedRoleIds, app.allowedUserIds),
           auditInsert(audit),
@@ -409,6 +419,16 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async listForUser(userId) {
         const rows = await all(sql`SELECT * FROM consents WHERE user_id = ${userId} ORDER BY created_at, client_id`);
         return rows.map(toConsent);
+      },
+      async listForApp(clientId, query) {
+        const [rows, count] = await Promise.all([
+          all(
+            sql`SELECT * FROM consents WHERE client_id = ${clientId}
+                ORDER BY updated_at DESC, user_id LIMIT ${query.limit} OFFSET ${query.offset}`,
+          ),
+          first(sql`SELECT COUNT(*) AS n FROM consents WHERE client_id = ${clientId}`),
+        ]);
+        return { items: rows.map(toConsent), total: num(count?.["n"]) };
       },
       async save(userId, clientId, scopes, at, audit) {
         await batch([
@@ -828,6 +848,7 @@ function appAssignments(patch: AppPatch): ReturnType<typeof frag> {
     ["ttl", patch.ttl === undefined ? undefined : JSON.stringify(patch.ttl)],
     ["is_enabled", patch.isEnabled === undefined ? undefined : bool(patch.isEnabled)],
     ["is_first_party", patch.isFirstParty === undefined ? undefined : bool(patch.isFirstParty)],
+    ["require_pkce", patch.requirePkce === undefined ? undefined : bool(patch.requirePkce)],
     ["access", patch.access],
   ]);
 }
@@ -919,6 +940,7 @@ function toApp(row: SqlRow, secrets: readonly SqlRow[], roles: readonly SqlRow[]
     ttl: json<App["ttl"]>(row["ttl"]),
     isEnabled: num(row["is_enabled"]) === 1,
     isFirstParty: num(row["is_first_party"]) === 1,
+    requirePkce: num(row["require_pkce"]) === 1,
     access: String(row["access"]) as App["access"],
     allowedRoleIds: mine(roles).map((other) => String(other["role_id"])),
     allowedUserIds: mine(users).map((other) => String(other["user_id"])),

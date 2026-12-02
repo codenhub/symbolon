@@ -19,7 +19,7 @@ import { BodyTooLargeError, readBody } from "./read-body";
 import { issuerUrl } from "./request-url";
 import { ROUTES } from "./routes";
 import { withSecurityHeaders } from "./security-headers";
-import { findSession, type SignedIn } from "./sessions";
+import { findSession, RECENT_AUTH_SECONDS, type SignedIn } from "./sessions";
 import { createSigningKeys } from "./signing-keys";
 import type { AppRoute, Context, Services } from "./web/context";
 import { cookieHeader, CSRF_COOKIE, readCookie, SESSION_COOKIE } from "./web/cookies";
@@ -104,6 +104,18 @@ async function readForm(request: Request): Promise<URLSearchParams> {
   return new URLSearchParams(text);
 }
 
+// The page a refused form came from, for the sign-in to return to: the path itself when it is a page, or the
+// nearest page above it, such as `/admin/users/:id` for `/admin/users/:id/disable`.
+function pageOf(pathname: string): string {
+  for (let path = pathname; path.length > 1; path = path.slice(0, path.lastIndexOf("/"))) {
+    const match = matchRoute(ROUTES, "GET", path);
+    if (match !== undefined && "route" in match) {
+      return path;
+    }
+  }
+  return "/";
+}
+
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
@@ -157,6 +169,12 @@ export function createHandler(options: HandlerOptions): Handler {
     }
     if (route.access !== "signed-in" && !context.permissions.has(route.access.permission)) {
       throw new Refusal(errorPage(context, 403, context.t("error.forbidden")));
+    }
+    if (route.recent === true && context.now - context.signedIn.session.authTime > RECENT_AUTH_SECONDS) {
+      // A form's fields are not kept: the sign-in returns to the page the form was on.
+      const next =
+        route.method === "GET" ? `${context.url.pathname}${context.url.search}` : pageOf(context.url.pathname);
+      throw new Refusal(redirect(`/login?reauth=1&next=${encodeURIComponent(next)}`));
     }
   };
 

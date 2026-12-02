@@ -120,6 +120,12 @@ export interface App {
   readonly isEnabled: boolean;
   /** First-party apps are pre-consented: users are not asked. */
   readonly isFirstParty: boolean;
+  /**
+   * Whether a sign-in request must carry a PKCE challenge. Always `true` for a public app. A confidential app may
+   * turn it off for a library that sends none, which must then send a `nonce`; a challenge that is sent is checked
+   * either way.
+   */
+  readonly requirePkce: boolean;
   /** `all` lets every active user sign in; `restricted` only the roles and users listed. */
   readonly access: "all" | "restricted";
   /** With `restricted` access, the roles whose members may sign in. */
