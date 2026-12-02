@@ -222,6 +222,10 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
             "app_users",
           ].map((table) => sql`DELETE FROM ${raw(table)} WHERE user_id = ${id}`),
           sql`DELETE FROM users WHERE id = ${id}`,
+          // The audit entries stay, without the addresses that may be the user's: those of what they did, and of
+          // what someone not signed in did to them. Another user's address is that user's, and stays.
+          sql`UPDATE audit_log SET ip = NULL
+              WHERE ip IS NOT NULL AND (actor_id = ${id} OR (target_id = ${id} AND actor_type <> 'user'))`,
           auditInsert(audit),
         ]);
       },

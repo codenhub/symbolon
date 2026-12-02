@@ -326,6 +326,38 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "deleting a user clears the addresses that may be theirs from the audit entries about them",
+    async run(store) {
+      const member = await addUser(store);
+      const admin = await addUser(store);
+      const at = (action: string, actor: AuditEntry["actor"], targetId?: string): AuditEntry => ({
+        ...audit(action, targetId),
+        actor,
+        ip: "203.0.113.7",
+      });
+      await store.audit.record(at("user.signed_in", { type: "user", id: member.id }, member.id));
+      await store.audit.record(at("consent.granted", { type: "user", id: member.id }, "app"));
+      await store.audit.record(at("user.sign_in_failed", { type: "anonymous" }, member.id));
+      await store.audit.record(at("user.updated", { type: "user", id: admin.id }, member.id));
+      await store.audit.record(at("user.signed_in", { type: "user", id: admin.id }, admin.id));
+
+      await store.users.delete(member.id, at("user.deleted", { type: "user", id: admin.id }, member.id));
+
+      const entries = await store.audit.list({ limit: 100, offset: 0 });
+      const ips = entries.items
+        .filter((entry) => entry.ip !== undefined)
+        .map((entry) => `${entry.action} by ${entry.actor.type === "user" ? entry.actor.id : entry.actor.type}`)
+        .toSorted();
+      // What the user did, and what nobody signed in did to them, may carry their address; what another user did
+      // carries that user's.
+      same(
+        ips,
+        [`user.deleted by ${admin.id}`, `user.signed_in by ${admin.id}`, `user.updated by ${admin.id}`].toSorted(),
+        "addresses left",
+      );
+    },
+  },
+  {
     name: "disabling a user ends their sessions and revokes their tokens",
     async run(store) {
       const member = await addUser(store);

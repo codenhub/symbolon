@@ -129,7 +129,7 @@ From the dashboard, admins can:
 ### User-facing pages
 
 - Login, MFA, consent, logout, password reset, email verification, and invite acceptance.
-- **Account page:** profile, password, MFA and recovery codes, active sessions, and connected apps.
+- **Account page:** profile, password, MFA and recovery codes, active sessions, connected apps, and downloading the account's data or deleting it.
 - **Instance branding:** name, logo, and an accent color on the login and consent pages. Full theming is out of scope.
 - **i18n** via `@codenhub/i18n`, with English and Brazilian Portuguese at launch.
 
@@ -140,7 +140,7 @@ From the dashboard, admins can:
 - Apps: as above.
 - Instance settings: registration mode, MFA policy, branding, mail transport, session lifetimes.
 - Signing keys: list and rotate.
-- **Audit log:** every security-relevant event (logins, failures, MFA changes, admin actions, app and secret changes, key rotation), with who, what, when and from where. It's append-only from the app's point of view and readable in the dashboard.
+- **Audit log:** every security-relevant event (logins, failures, MFA changes, admin actions, app and secret changes, key rotation), with who, what, when and from where. It's append-only from the app's point of view, except that deleting a user clears the IP addresses that may be theirs, and readable in the dashboard.
 
 ### Distribution
 

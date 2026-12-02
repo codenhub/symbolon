@@ -226,7 +226,10 @@ export interface TotpFactor {
 /** Who did something. */
 export type AuditActor = { readonly type: "user"; readonly id: string } | { readonly type: "system" | "anonymous" };
 
-/** One security-relevant event. Entries are never changed or deleted by the application. */
+/**
+ * One security-relevant event. Entries are never deleted by the application, and changed only when a user is
+ * deleted: the addresses that may be theirs are cleared (docs/architecture.md, "Account data").
+ */
 export interface AuditEntry {
   /** A UUID. */
   readonly id: string;

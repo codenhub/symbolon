@@ -147,6 +147,23 @@ describe("sign-in limits", () => {
 
     expect((await signIn(new Browser(app.handler, "203.0.113.7"), "member@example.com")).status).toBe(303);
   });
+
+  it("shouldCountTheWrongPasswordsTypedToDeleteTheAccount", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const browser = new Browser(app.handler, "203.0.113.7");
+    await signIn(browser, "member@example.com");
+    const deleting = (password: string): Promise<Response> =>
+      settled(browser.submit("/account/delete", { confirm: "member@example.com", password }));
+
+    await inOrder(10, async () => {
+      expect((await deleting(WRONG)).status).toBe(400);
+    });
+    const refused = await deleting(PASSWORD);
+
+    expect(refused.status).toBe(429);
+    expect(await app.store.users.findById(user.id)).toBeDefined();
+  });
 });
 
 describe("mail limits", () => {

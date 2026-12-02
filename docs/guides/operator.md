@@ -168,3 +168,5 @@ Both runtimes hash passwords with the same Argon2id and check each other's hashe
 | D1         | `wrangler d1 export symbolon --remote --output backup.sql`, or D1's Time Travel.                                                                                                               |
 
 A backup is only restorable together with the `SYMBOLON_SECRET` it was written under.
+
+A backup keeps the accounts deleted after it was taken, and their IP addresses in the audit log; restoring one brings them back. Users delete their own accounts from the account page, so keep backups only as long as you need them.
