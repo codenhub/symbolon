@@ -3,10 +3,8 @@ import { contentSecurityPolicy } from "../security-headers";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { htmlResponse } from "../web/responses";
+import { accentPath, logoPath } from "./branding";
 import { csrfField } from "./forms";
-
-/** The name pages show for the instance, until branding makes it a setting. */
-export const INSTANCE_NAME = "Symbolon";
 
 /** A page's parts. */
 export interface PageOptions {
@@ -31,7 +29,7 @@ export interface PageOptions {
  * @returns The response, `no-store`.
  */
 export function page(context: Context, options: PageOptions): Response {
-  const { t, signedIn } = context;
+  const { t, signedIn, branding } = context;
   const dashboard = signedIn === undefined ? undefined : dashboardPath(context.permissions);
   const signOut =
     signedIn === undefined
@@ -57,14 +55,28 @@ export function page(context: Context, options: PageOptions): Response {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>${options.title} · ${INSTANCE_NAME}</title>
+        <title>${options.title} · ${branding.name}</title>
         <link rel="stylesheet" href="${context.services.stylesheet}" />
+        ${
+          branding.accent !== undefined &&
+          html`
+            <link rel="stylesheet" href="${accentPath(branding.accent)}" />
+          `
+        }
       </head>
       <body>
         <a class="skip-link" href="#main">${t("common.skipToContent")}</a>
         <header class="site-header">
           <div class="cluster between">
-            <a class="brand text-label" href="/">${INSTANCE_NAME}</a>
+            <a class="brand text-label" href="/">
+              ${
+                branding.logo !== undefined &&
+                html`
+                  <img class="brand-logo" src="${logoPath(branding.logo)}" alt="" />
+                `
+              }
+              ${branding.name}
+            </a>
             ${signOut}
           </div>
         </header>

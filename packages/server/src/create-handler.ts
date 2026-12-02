@@ -12,6 +12,7 @@ import {
   type Store,
 } from "@symbolon/core";
 
+import { DEFAULT_BRANDING, MAX_LOGO_BYTES, readBranding } from "./branding";
 import { createTranslator, parseAcceptLanguage } from "./i18n";
 import { createOidcProvider } from "./oidc/provider";
 import { errorPage } from "./pages/layout";
@@ -71,6 +72,8 @@ export type Handler = (request: Request, client?: ClientInfo) => Promise<Respons
 
 /** The largest form body a page accepts. */
 export const FORM_LIMIT = 16 * 1024;
+/** The largest form body a route that takes a file accepts: the largest file, and room for the other fields. */
+export const UPLOAD_LIMIT = MAX_LOGO_BYTES + FORM_LIMIT;
 // The CSRF cookie outlives sessions: it only binds tokens to the browser.
 const CSRF_COOKIE_SECONDS = 400 * 86_400;
 
@@ -90,26 +93,51 @@ function json(body: unknown, status: number): Response {
   return Response.json(body, { status, headers: NO_STORE });
 }
 
-async function readForm(request: Request): Promise<URLSearchParams> {
-  const type = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/x-www-form-urlencoded") {
+interface ReadForm {
+  readonly form: URLSearchParams;
+  readonly files: ReadonlyMap<string, File>;
+}
+
+const NO_FILES: ReadonlyMap<string, File> = new Map();
+
+/**
+ * Reads a form: URL-encoded up to {@link FORM_LIMIT}, or, for a route that takes a file, also multipart up to
+ * {@link UPLOAD_LIMIT}.
+ */
+async function readForm(request: Request, takesFile: boolean): Promise<ReadForm> {
+  const contentType = request.headers.get("Content-Type") ?? "";
+  const type = contentType.split(";")[0]?.trim().toLowerCase();
+  const isMultipart = takesFile && type === "multipart/form-data";
+  if (type !== "application/x-www-form-urlencoded" && !isMultipart) {
     throw new Refusal(new Response(null, { status: 415, headers: NO_STORE }));
   }
-  let body: Uint8Array;
+  let body: Uint8Array<ArrayBuffer>;
   try {
-    body = await readBody(request, FORM_LIMIT);
+    body = await readBody(request, isMultipart ? UPLOAD_LIMIT : FORM_LIMIT);
   } catch (error) {
     throw error instanceof BodyTooLargeError
       ? new Refusal(new Response(null, { status: 413, headers: NO_STORE }))
       : error;
   }
-  let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+    if (isMultipart) {
+      // The body is already bounded, so the runtime's parser sees at most UPLOAD_LIMIT bytes.
+      const parsed = await new Response(body, { headers: { "Content-Type": contentType } }).formData();
+      const form = new URLSearchParams();
+      const files = new Map<string, File>();
+      for (const [name, value] of parsed) {
+        if (typeof value === "string") {
+          form.append(name, value);
+        } else if (!files.has(name)) {
+          files.set(name, value);
+        }
+      }
+      return { form, files };
+    }
+    return { form: new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body)), files: NO_FILES };
   } catch {
     throw new Refusal(new Response(null, { status: 400, headers: NO_STORE }));
   }
-  return new URLSearchParams(text);
 }
 
 // The page a refused form came from, for the sign-in to return to: the path itself when it is a page, or the
@@ -192,6 +220,10 @@ export function createHandler(options: HandlerOptions): Handler {
     const shared = await (services ??= makeServices());
     const at = shared.now();
     const translator = await createTranslator(parseAcceptLanguage(request.headers.get("Accept-Language")));
+    const match = matchRoute(ROUTES, request.method, url.pathname);
+    // Only pages show the branding: the OAuth endpoints and the plain routes answer without one.
+    const isPage =
+      match === undefined || !("route" in match) || (match.route.access !== "client" && match.route.isPlain !== true);
     const base = {
       services: shared,
       request,
@@ -205,6 +237,8 @@ export function createHandler(options: HandlerOptions): Handler {
       csrfToken: "",
       browser: "",
       form: new URLSearchParams(),
+      files: NO_FILES,
+      branding: isPage ? await readBranding(shared.store) : DEFAULT_BRANDING,
       cookies: [],
       defer: (work) => {
         const running = work();
@@ -212,7 +246,6 @@ export function createHandler(options: HandlerOptions): Handler {
       },
     } satisfies Context;
 
-    const match = matchRoute(ROUTES, request.method, url.pathname);
     if (match === undefined) {
       return errorPage(base, 404, translator.t("error.notFound"));
     }
@@ -256,7 +289,7 @@ export function createHandler(options: HandlerOptions): Handler {
     try {
       authorize(match.route, context);
       if (match.route.method === "POST") {
-        const form = await readForm(request);
+        const { form, files } = await readForm(request, match.route.takesFile === true);
         if (match.route.csrf !== false) {
           // Checked against the token a page of this browser and session would carry (invariant 5).
           const isValid =
@@ -266,7 +299,7 @@ export function createHandler(options: HandlerOptions): Handler {
             throw new Refusal(errorPage(context, 403, context.t("error.formExpired")));
           }
         }
-        response = await match.route.handle({ ...context, form });
+        response = await match.route.handle({ ...context, form, files });
       } else {
         response = await match.route.handle(context);
       }

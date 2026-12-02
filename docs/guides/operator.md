@@ -136,6 +136,16 @@ A new instance is closed: only administrators add users. To let others in, sign 
 
 With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
+## Branding
+
+Pages show the name "Symbolon" in black and white until you change it in **Settings → Branding**:
+
+- **Name**, up to 60 characters, in the header and the browser tab.
+- **Accent color**, such as `#0f766e`, for buttons and links. Any color works: Symbolon picks the text color on it and the shades of it for text, so everything stays readable.
+- **Logo**, a PNG, JPEG or WebP image of up to 100 KB, shown next to the name. SVG is not accepted.
+
+Emails still name the instance by its domain.
+
 ## Sessions
 
 A session ends after 7 days without use or 30 days after sign-in, whichever comes first. To change either, open **Settings → Sessions**: the time without use goes from 15 minutes to 30 days, and the total length from 1 hour to 90 days, never shorter than the time without use.

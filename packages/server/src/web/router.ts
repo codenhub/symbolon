@@ -28,6 +28,16 @@ export interface Route<TContext> {
    * "Sessions"): a user who signed in longer ago confirms their password first.
    */
   readonly recent?: true;
+  /**
+   * `true` when the route's form may also come as `multipart/form-data`, with a file, up to a larger limit than
+   * other forms. Only the logo upload.
+   */
+  readonly takesFile?: true;
+  /**
+   * `true` for a route that never answers with a page, such as the health check or a stylesheet, so the handler
+   * reads nothing for it, not even the branding pages show.
+   */
+  readonly isPlain?: true;
   /** Answers the request. */
   readonly handle: (context: TContext) => Promise<Response>;
 }

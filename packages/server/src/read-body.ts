@@ -19,7 +19,7 @@ export class BodyTooLargeError extends Error {
  * @returns The body's bytes; empty when the request has none.
  * @throws {@link BodyTooLargeError} when the body is over `limit` bytes.
  */
-export async function readBody(request: Request, limit: number): Promise<Uint8Array> {
+export async function readBody(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   if (request.body === null) {
     return new Uint8Array();
   }

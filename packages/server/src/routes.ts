@@ -8,6 +8,7 @@ import { protocolRoutes } from "./oidc/routes";
 import { accountRoutes } from "./pages/account";
 import { accountDataRoutes } from "./pages/account-data";
 import { authorizeRoutes } from "./pages/authorize";
+import { brandingRoutes } from "./pages/branding";
 import { emailRoutes } from "./pages/email";
 import { loginRoutes } from "./pages/login";
 import { logoutRoutes } from "./pages/logout";
@@ -25,6 +26,7 @@ const systemRoutes: readonly AppRoute[] = [
     method: "GET",
     path: "/healthz",
     access: "public",
+    isPlain: true,
     async handle(context) {
       await context.services.store.ping();
       return Response.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
@@ -34,6 +36,7 @@ const systemRoutes: readonly AppRoute[] = [
     method: "GET",
     path: "/assets/:file",
     access: "public",
+    isPlain: true,
     async handle(context) {
       if (`/assets/${context.params["file"] ?? ""}` !== context.services.stylesheet) {
         return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -55,6 +58,7 @@ const systemRoutes: readonly AppRoute[] = [
  */
 export const ROUTES: readonly AppRoute[] = [
   ...systemRoutes,
+  ...brandingRoutes,
   ...protocolRoutes,
   ...setupRoutes,
   ...loginRoutes,

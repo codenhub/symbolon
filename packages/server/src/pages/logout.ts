@@ -5,7 +5,7 @@ import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, INSTANCE_NAME, page } from "./layout";
+import { errorPage, page } from "./layout";
 
 function signedOutPage(context: Context): Response {
   const { t } = context;
@@ -63,8 +63,8 @@ async function rpLogout(context: Context): Promise<Response> {
       <p class="text-body">
         ${
           app === undefined
-            ? t("logout.confirm", { instance: INSTANCE_NAME })
-            : t("logout.confirmFor", { app: app.name, instance: INSTANCE_NAME })
+            ? t("logout.confirm", { instance: context.branding.name })
+            : t("logout.confirmFor", { app: app.name, instance: context.branding.name })
         }
       </p>
       <div class="cluster">

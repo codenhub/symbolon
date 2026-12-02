@@ -1,6 +1,7 @@
 import type { Provider } from "@codenhub/oidc/provider";
 import type { Config, Logger, PasswordHasher, Permission, SecretBox, SendSmtp, Signer, Store } from "@symbolon/core";
 
+import type { Branding } from "../branding";
 import type { Locale, Translate } from "../i18n";
 import type { SignedIn } from "../sessions";
 import type { SigningKeys } from "../signing-keys";
@@ -68,6 +69,10 @@ export interface Context {
   readonly browser: string;
   /** The `POST` body's fields, read and size-checked; empty on `GET`. */
   readonly form: URLSearchParams;
+  /** The files a `multipart/form-data` body sent, by field, on a route that takes one; empty otherwise. */
+  readonly files: ReadonlyMap<string, File>;
+  /** How the instance presents itself: its name, accent color and logo. */
+  readonly branding: Branding;
   /** `Set-Cookie` values the response gets, whatever handler or step added them. */
   readonly cookies: string[];
   /**
