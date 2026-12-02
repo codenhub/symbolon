@@ -1,5 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { createPasswordHasher } from "@codenhub/crypto";
 import { createSecretBox } from "@symbolon/core";
 import * as esbuild from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
@@ -8,7 +12,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 /*
  * Runs the Worker in workerd, Cloudflare's runtime, against a real D1 database, through Miniflare. The
  * Worker is bundled here with esbuild rather than read from a wrangler build, so the test needs no build
- * step first; wrangler bundles with esbuild too.
+ * step first; wrangler bundles with esbuild too. Like wrangler, it leaves `@codenhub/crypto`'s `argon2.wasm`
+ * out of the bundle and uploads it as a compiled module, since workerd compiles no WebAssembly at run time.
  */
 
 const ENTRY = fileURLToPath(new URL("../../src/index.ts", import.meta.url));
@@ -16,7 +21,15 @@ const SECRET = "s".repeat(44);
 // A test value, never a real key.
 const RESEND_KEY = "re_test_value_for_symbolon";
 
+// The package exports no path to the file, only its package.json, next to which it sits in `dist`.
+const WASM = join(
+  dirname(createRequire(import.meta.url).resolve("@codenhub/crypto/package.json")),
+  "dist",
+  "argon2.wasm",
+);
+
 let script = "";
+let wasm: Uint8Array | undefined;
 let worker: Miniflare | undefined;
 
 beforeAll(async () => {
@@ -27,9 +40,11 @@ beforeAll(async () => {
     platform: "neutral",
     target: "es2024",
     conditions: ["workerd", "worker", "browser"],
+    external: ["*.wasm"],
     write: false,
   });
   script = result.outputFiles[0]?.text ?? "";
+  wasm = await readFile(WASM);
 });
 
 afterEach(async () => {
@@ -40,8 +55,10 @@ afterEach(async () => {
 function start(bindings: Record<string, string>, outbound?: (request: Request) => Promise<Response>): Miniflare {
   worker = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      script,
+      modules: [
+        { type: "ESModule", path: "worker.js", contents: script },
+        { type: "CompiledWasm", path: "argon2.wasm", contents: wasm },
+      ],
       compatibilityDate: "2026-07-01",
       d1Databases: ["DB"],
       bindings,
@@ -122,6 +139,50 @@ describe("the Worker", () => {
       url: "https://api.resend.com/emails",
       body: { from: "id@example.com", to: ["member@example.com"], subject: "Reset your password" },
     });
+  });
+
+  // A database moved from the Docker image to Workers keeps its users' passwords: a hash made on Node.js, here by
+  // the package's Node.js build, signs in through the Worker's WebAssembly one.
+  it("shouldSignInWithAPasswordHashedOnNodeJs", async () => {
+    // A test password, never a real one.
+    const password = "correct horse battery staple";
+    const created = await createPasswordHasher().hash(password);
+    if (!created.ok) {
+      throw new Error(created.error.issues[0].code);
+    }
+    const mf = start({ SYMBOLON_ISSUER: "https://id.example.com", SYMBOLON_SECRET: SECRET });
+    await mf.dispatchFetch("https://id.example.com/healthz");
+    const db = await mf.getD1Database("DB");
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, is_email_verified, name, status, password_hash, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, 0, 0)",
+      )
+      .bind("user-1", "member@example.com", "Member", "active", created.value)
+      .run();
+    const signIn = async (typed: string) => {
+      const form = await mf.dispatchFetch("https://id.example.com/login");
+      const csrf = /name="csrf" value="([^"]+)"/.exec(await form.text())?.[1] ?? "";
+      return mf.dispatchFetch("https://id.example.com/login", {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Sec-Fetch-Site": "same-origin",
+          Cookie: form.headers
+            .getSetCookie()
+            .map((cookie) => cookie.split(";")[0])
+            .join("; "),
+        },
+        body: new URLSearchParams({ csrf, email: "member@example.com", password: typed }).toString(),
+      });
+    };
+
+    const wrong = await signIn(`${password}!`);
+    const right = await signIn(password);
+
+    expect(wrong.status).toBe(401);
+    expect(right.status).toBe(303);
+    expect(right.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-symbolon="))).toBe(true);
   });
 
   it("shouldRefuseToServeWithAnInvalidConfiguration", async () => {

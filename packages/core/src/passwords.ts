@@ -1,6 +1,4 @@
-import { constantTimeEqual, randomBytes } from "./crypto";
-
-/** Hashes passwords. Each runtime provides the strongest one it can run; every hash names its algorithm and parameters. */
+/** Hashes passwords. Every hash names its algorithm and parameters, so they can be upgraded at sign-in. */
 export interface PasswordHasher {
   /**
    * Hashes a password with a fresh salt.
@@ -58,84 +56,4 @@ export function checkNewPassword(password: string): "too_short" | "too_long" | u
     return "too_short";
   }
   return length > MAX_PASSWORD_LENGTH ? "too_long" : undefined;
-}
-
-const encoder = new TextEncoder();
-
-/** PHC strings use standard base64 without padding. */
-export function toPhcBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/=+$/, "");
-}
-
-/**
- * Decodes PHC base64.
- *
- * @param text - Standard base64, with or without padding.
- * @returns The bytes.
- */
-export function fromPhcBase64(text: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
-}
-
-/** The PBKDF2 iteration count new hashes use, as OWASP recommends for PBKDF2-HMAC-SHA256. */
-export const PBKDF2_ITERATIONS = 600_000;
-/** The most iterations Cloudflare Workers' Web Crypto accepts; it refuses more. */
-export const PBKDF2_WORKERS_ITERATIONS = 100_000;
-
-const PBKDF2_PATTERN = /^\$pbkdf2-sha256\$i=(\d{1,7})\$([A-Za-z0-9+/]{16,64})\$([A-Za-z0-9+/]{43})$/;
-
-async function pbkdf2(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(normalizePassword(password)), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  return new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256),
-  );
-}
-
-/**
- * Creates the PBKDF2-HMAC-SHA256 hasher, which runs on Web Crypto everywhere. It is the hasher on Workers;
- * Node.js uses Argon2id and reads these hashes only to replace them.
- *
- * @remarks
- * New hashes use {@link PBKDF2_ITERATIONS}. Workers refuses more than {@link PBKDF2_WORKERS_ITERATIONS}, so
- * there the first hash falls back to that count and keeps it; the count is stored in each hash, so a hash is
- * always checked with the count it was made with.
- *
- * @returns The hasher.
- */
-export function createPbkdf2Hasher(): PasswordHasher {
-  let iterations = PBKDF2_ITERATIONS;
-  const derive = async (password: string, salt: Uint8Array<ArrayBuffer>): Promise<Uint8Array> => {
-    try {
-      return await pbkdf2(password, salt, iterations);
-    } catch (error) {
-      if (iterations <= PBKDF2_WORKERS_ITERATIONS) {
-        throw error;
-      }
-      iterations = PBKDF2_WORKERS_ITERATIONS;
-      return pbkdf2(password, salt, iterations);
-    }
-  };
-  return {
-    async hash(password) {
-      const salt = randomBytes(16);
-      const hash = await derive(password, salt);
-      return `$pbkdf2-sha256$i=${iterations}$${toPhcBase64(salt)}$${toPhcBase64(hash)}`;
-    },
-    async verify(password, encoded) {
-      const match = PBKDF2_PATTERN.exec(encoded);
-      if (match === null) {
-        throw new Error("The password hash is not in a format this runtime can check.");
-      }
-      const [, count = "", salt = "", hash = ""] = match;
-      const stored = Number(count);
-      const actual = await pbkdf2(password, fromPhcBase64(salt), stored);
-      return { isMatch: constantTimeEqual(toPhcBase64(actual), hash), needsRehash: stored < iterations };
-    },
-  };
 }
