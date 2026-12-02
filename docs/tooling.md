@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: Setup, how the root scripts are implemented, the TypeScript and Vitest configuration, narrowing a run, local development, and adding a package.
 ---
 
@@ -86,19 +86,25 @@ The first run of the browser suites needs the browsers: `pnpm --filter @symbolon
 
 ## Local development
 
-```sh
-cp apps/node/.env.example apps/node/.env   # then fill in SYMBOLON_SECRET
-pnpm dev
-```
-
-The server listens on `http://localhost:3000` with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL.
-
-The Worker runs locally under wrangler, with a local D1:
+The Worker runs locally under wrangler, with a local D1, over HTTPS:
 
 ```sh
 cp apps/workers/.dev.vars.example apps/workers/.dev.vars   # then fill in SYMBOLON_SECRET
 pnpm --filter @symbolon/workers run dev
 ```
+
+If `apps/workers/.dev.vars` already exists, do not copy the example over it, which would replace its `SYMBOLON_SECRET`: set only `SYMBOLON_ISSUER` to `https://localhost:8787`.
+
+On a fresh instance, open `https://localhost:8787/setup` and accept the browser's warning about wrangler's self-signed certificate. Use `localhost`, the issuer's host, not the `127.0.0.1` address wrangler prints: the session cookie belongs to the host you open, and a sign-in from an app returns to the issuer's. The setup token is printed in the same terminal when `/setup` is first opened, once: only its hash is stored, so a restart within the hour does not show it again. To start over, stop the server and delete `apps/workers/.wrangler/state`, which holds the local D1.
+
+The Node.js server runs on plain HTTP:
+
+```sh
+cp apps/node/.env.example apps/node/.env   # then fill in SYMBOLON_SECRET
+pnpm dev
+```
+
+It listens on `http://localhost:3000`, prints the setup token at start-up, and is claimed at `/setup`, with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Its pages work, but every OIDC route answers 500, because `@codenhub/oidc` refuses an `http://` issuer until codenhub/codenhub#744 ships; sign in from an app against the Worker instead. Its cookies are `Secure`, which Chromium and Firefox send to `http://localhost` by exception; Safari and other WebKit browsers do not, so every form there answers 403. Use the Worker for those.
 
 Pages are served by both of those. After changing a class in `packages/server/src/pages`, `packages/server/src/admin` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
 

@@ -1,5 +1,7 @@
 # Copy to apps/workers/.dev.vars for `wrangler dev`. The .dev.vars file is git-ignored.
-SYMBOLON_ISSUER=http://localhost:8787
+# Workaround for codenhub/codenhub#744: the OIDC routes refuse an http:// issuer, so `pnpm dev` here serves HTTPS.
+# Open https://localhost:8787, not the 127.0.0.1 address wrangler prints: cookies belong to the host you open.
+SYMBOLON_ISSUER=https://localhost:8787
 # Generate one: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 SYMBOLON_SECRET=
 SYMBOLON_DEV_MODE=true

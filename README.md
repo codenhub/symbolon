@@ -28,9 +28,11 @@ One runtime-agnostic core serves both; see the [architecture](docs/architecture.
 ```sh
 nvm use
 pnpm install
-cp apps/node/.env.example apps/node/.env   # then set SYMBOLON_SECRET
-pnpm dev
+cp apps/workers/.dev.vars.example apps/workers/.dev.vars   # then set SYMBOLON_SECRET
+pnpm --filter @symbolon/workers run dev
 ```
+
+Then open `https://localhost:8787/setup` to claim the fresh instance with the setup token printed in the terminal. If `.dev.vars` already exists, keep it and set only `SYMBOLON_ISSUER` to `https://localhost:8787`. [Local development](docs/tooling.md#local-development) covers the certificate warning, the setup token, and the Node.js server.
 
 `pnpm verify` runs every check CI runs except the browser suites, which are `pnpm test:e2e`. [Tooling](docs/tooling.md) describes every script.
 
