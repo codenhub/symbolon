@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@codenhub/oidc": "catalog:",
     "@codenhub/validation": "catalog:"
   },
   "devDependencies": {

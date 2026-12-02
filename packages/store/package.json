@@ -2,7 +2,7 @@
   "name": "@symbolon/store",
   "version": "0.0.0",
   "private": true,
-  "description": "The schema migrations every store adapter applies, a memory store, and the store conformance suite. Runtime-agnostic.",
+  "description": "The schema migrations, the SQL store every database adapter shares, and the store conformance suite. Runtime-agnostic.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -10,6 +10,7 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
+    "@codenhub/oidc": "catalog:",
     "@symbolon/core": "workspace:*"
   },
   "devDependencies": {

@@ -1,2 +1,6 @@
-export { storeConformanceCases, type StoreConformanceCase } from "./testing/conformance";
-export { createMemoryStore } from "./testing/memory-store";
+export {
+  isOidcRecordCase,
+  oidcStoreFor,
+  storeConformanceCases,
+  type StoreConformanceCase,
+} from "./testing/conformance";

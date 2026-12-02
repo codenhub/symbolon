@@ -13,6 +13,7 @@
     "@symbolon/store": "workspace:*"
   },
   "devDependencies": {
+    "@codenhub/oidc": "catalog:",
     "@types/node": "catalog:",
     "miniflare": "catalog:",
     "vitest": "catalog:"

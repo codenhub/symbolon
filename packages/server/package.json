@@ -14,7 +14,7 @@
     "@symbolon/core": "workspace:*"
   },
   "devDependencies": {
-    "@symbolon/store": "workspace:*",
+    "@symbolon/store-sqlite": "workspace:*",
     "@types/node": "catalog:",
     "vitest": "catalog:"
   }

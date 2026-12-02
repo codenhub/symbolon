@@ -2,23 +2,41 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { storeConformanceCases } from "@symbolon/store/testing";
-import { afterAll, describe, expect, it } from "vitest";
+import { storeConformanceCases as oidcConformanceCases } from "@codenhub/oidc/testing";
+import type { Store } from "@symbolon/core";
+import { isOidcRecordCase, oidcStoreFor, storeConformanceCases } from "@symbolon/store/testing";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { createSqliteStore } from "../../src/index";
 
 describe("createSqliteStore", () => {
+  let store: Store | undefined;
+
+  afterEach(async () => {
+    await store?.close();
+    store = undefined;
+  });
+
+  async function freshStore(): Promise<Store> {
+    store = createSqliteStore({ path: ":memory:" });
+    await store.migrate();
+    return store;
+  }
+
   for (const conformanceCase of storeConformanceCases) {
     it(conformanceCase.name, async () => {
-      const store = createSqliteStore({ path: ":memory:" });
-      await store.migrate();
-      try {
-        await conformanceCase.run(store);
-      } finally {
-        await store.close();
-      }
+      await conformanceCase.run(await freshStore());
     });
   }
+
+  describe("as an OidcStore", () => {
+    for (const conformanceCase of oidcConformanceCases.filter((c) => isOidcRecordCase(c.name))) {
+      it(conformanceCase.name, async () => {
+        const migrated = await freshStore();
+        await conformanceCase.run(({ clients }) => oidcStoreFor(migrated, clients));
+      });
+    }
+  });
 
   describe("on a file", () => {
     const directory = mkdtempSync(join(tmpdir(), "symbolon-sqlite-"));

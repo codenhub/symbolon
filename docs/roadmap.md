@@ -15,19 +15,20 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - The store port, migrations, and the SQLite, PostgreSQL and D1 adapters, each passing the store conformance suite in CI.
 - One Fetch handler served by both runtimes, with the security headers of invariant 5 and a health check.
 - The Docker image, smoke-tested in CI, and the Workers template, tested in workerd.
+- RP-initiated and back-channel logout, which `@codenhub/oidc` 0.1.0 provides.
+- The schema of 0.1 and the whole store, written once over a driver per database, with `OidcStore` passing `@codenhub/oidc/testing`'s conformance cases on each.
 - The logger port, which redacts secret-bearing fields and URL credentials (invariant 2).
 
 ## Toward 0.0.1
 
 0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes.
 
-1. **`OidcStore` in every adapter,** passing `@codenhub/oidc/testing`'s conformance cases on each database.
-2. **Signing keys and the master secret:** key generation on first run, encryption at rest, JWKS.
-3. **The setup token and the first admin.**
-4. **Users, sessions and the login page,** server-rendered, with CSRF protection.
-5. **Apps and client secrets,** through a minimal admin API.
-6. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent, and sign-out through its RP-initiated and back-channel logout.
-7. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
+1. **Signing keys and the master secret:** key generation on first run, encryption at rest, JWKS.
+2. **The setup token and the first admin.**
+3. **Users, sessions and the login page,** server-rendered, with CSRF protection.
+4. **Apps and client secrets,** through a minimal admin API.
+5. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent.
+6. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
 
 ## Toward 0.1
 

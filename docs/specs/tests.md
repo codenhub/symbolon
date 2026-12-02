@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: Test categories, where each lives, the conformance and security suites, and coverage expectations.
 ---
 
@@ -54,7 +54,7 @@ Manual usage scenarios, such as a playground used during development, are outsid
 Invariant 8 requires every adapter to pass two suites on its real database:
 
 - `storeConformanceCases` from `@symbolon/store/testing`: Symbolon's own store behavior.
-- `storeConformanceCases` from `@codenhub/oidc/testing`: the atomicity the OIDC flows need. It joins once the adapters implement `OidcStore`.
+- `storeConformanceCases` from `@codenhub/oidc/testing`: the atomicity the OIDC flows need. Its `findClient` cases are left out, through `isOidcRecordCase`, because Symbolon's clients come from apps in the server; `oidcStoreFor` gives the other cases the store's records with the clients each case registers.
 
 Each case runs as its own test against a fresh database: `:memory:` for SQLite, a fresh Miniflare for D1, and a schema of its own for PostgreSQL. The cases throw instead of using the runner's assertions, so they could also run inside workerd; this is why [stack tests](stack-tests.md#configuration) turn off two lint rules for `conformance.test.ts` files.
 

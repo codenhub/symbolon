@@ -14,6 +14,7 @@
     "postgres": "catalog:"
   },
   "devDependencies": {
+    "@codenhub/oidc": "catalog:",
     "@types/node": "catalog:",
     "vitest": "catalog:"
   }
