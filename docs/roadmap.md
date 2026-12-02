@@ -17,6 +17,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - The Docker image, smoke-tested in CI, and the Workers template, tested in workerd.
 - RP-initiated and back-channel logout, which `@codenhub/oidc` 0.1.0 provides.
 - The schema of 0.1 and the whole store, written once over a driver per database, with `OidcStore` passing `@codenhub/oidc/testing`'s conformance cases on each.
+- The logger port, which redacts secret-bearing fields and URL credentials (invariant 2).
 
 ## Toward 0.0.1
 
