@@ -27,7 +27,10 @@ describe("createHandler", () => {
   });
 
   it("shouldAnswerUnknownPathsWith404", async () => {
-    const response = await handlerWith()(new Request("https://id.example.com/nope"));
+    // The page shows the instance's branding, which a migrated store holds.
+    const store = memoryStore();
+    await store.migrate();
+    const response = await handlerWith(store)(new Request("https://id.example.com/nope"));
 
     expect(response.status).toBe(404);
   });

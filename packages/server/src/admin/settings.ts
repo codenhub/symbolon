@@ -1,6 +1,18 @@
 import { email, pipe, string } from "@codenhub/validation";
-import type { SmtpSecurity } from "@symbolon/core";
+import { sha256, toBase64Url, type SmtpSecurity } from "@symbolon/core";
 
+import {
+  BRANDING_SETTING,
+  DEFAULT_NAME,
+  LOGO_SETTING,
+  MAX_INSTANCE_NAME_LENGTH,
+  MAX_LOGO_BYTES,
+  readBranding,
+  sniffLogoType,
+  type Branding,
+  type StoredLogo,
+} from "../branding";
+import { ACCENT_PATTERN } from "../branding-colors";
 import { recipientLanguage, testEmail } from "../emails";
 import {
   availableProviders,
@@ -26,6 +38,38 @@ import { redirect } from "../web/responses";
 import { admin, adminPage, auditBy } from "./layout";
 
 const fromAddress = pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email());
+
+/** What the branding form shows: the saved name and color, or what was sent back with its errors. */
+interface BrandingForm {
+  readonly name: string;
+  readonly accent: string;
+}
+
+/** The branding setting as stored: only what differs from the defaults. */
+function storedBranding(branding: Branding): Record<string, string> {
+  return {
+    ...(branding.name === DEFAULT_NAME ? {} : { name: branding.name }),
+    ...(branding.accent === undefined ? {} : { accent: branding.accent }),
+    ...(branding.logo === undefined ? {} : { logo: branding.logo }),
+  };
+}
+
+/** Saves the branding when it changed, audited with what changed. */
+async function saveBranding(context: Context, saved: Branding, branding: Branding): Promise<void> {
+  const changed = Object.fromEntries(
+    (["name", "accent", "logo"] as const)
+      .filter((key) => saved[key] !== branding[key])
+      .map((key) => [key, branding[key] ?? ""]),
+  );
+  if (Object.keys(changed).length === 0) {
+    return;
+  }
+  await context.services.store.settings.set(
+    BRANDING_SETTING,
+    storedBranding(branding),
+    auditBy(context, "settings.updated", { type: "settings", id: BRANDING_SETTING }, changed),
+  );
+}
 
 /** What the session form shows, in minutes: the saved lifetimes, or what was sent back with its errors. */
 interface SessionsForm {
@@ -90,6 +134,7 @@ async function settingsPage(
   state: {
     mail?: MailForm;
     sessions?: SessionsForm;
+    branding?: BrandingForm;
     mode?: RegistrationMode;
     errors?: FieldErrors;
     alert?: string;
@@ -103,6 +148,11 @@ async function settingsPage(
   const saved = await mailSettings(context.services);
   const mail = state.mail ?? savedForm(saved);
   const lifetimes = await sessionLifetimes(store);
+  const { branding: brand } = context;
+  const branding = state.branding ?? {
+    name: brand.name === DEFAULT_NAME ? "" : brand.name,
+    accent: brand.accent ?? "",
+  };
   const sessions = state.sessions ?? {
     idle: minutes(lifetimes.idleSeconds),
     absolute: minutes(lifetimes.absoluteSeconds),
@@ -156,6 +206,72 @@ async function settingsPage(
         })}
         <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
       </form>
+      <form class="card stack" method="post" action="/admin/settings/branding" novalidate>
+        ${csrfField(context)}
+        <h2 class="text-title-sm">${t("settings.branding")}</h2>
+        ${field({
+          name: "name",
+          label: t("settings.instanceName"),
+          type: "text",
+          autocomplete: "off",
+          value: branding.name,
+          hint: t("settings.instanceNameHint", { name: DEFAULT_NAME }),
+          error: errors["name"],
+          maxLength: MAX_INSTANCE_NAME_LENGTH,
+          isRequired: false,
+        })}
+        ${field({
+          name: "accent",
+          label: t("settings.accent"),
+          type: "text",
+          autocomplete: "off",
+          value: branding.accent,
+          hint: t("settings.accentHint"),
+          error: errors["accent"],
+          maxLength: 7,
+          isRequired: false,
+        })}
+        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+      </form>
+      <form class="card stack" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
+        ${csrfField(context)}
+        <h2 class="text-title-sm">${t("settings.logo")}</h2>
+        <div class="field">
+          <label class="label" for="field-logo">${t("settings.logoFile")}</label>
+          <input
+            class="ipt"
+            id="field-logo"
+            name="logo"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            required
+            aria-describedby="field-logo-hint${errors["logo"] === undefined ? "" : " field-logo-error"}"
+            ${
+              errors["logo"] !== undefined &&
+              html`
+                aria-invalid="true"
+              `
+            }
+          />
+          <p class="hint" id="field-logo-hint">${t("settings.logoHint", { kb: MAX_LOGO_BYTES / 1024 })}</p>
+          ${
+            errors["logo"] !== undefined &&
+            html`
+              <p class="hint destructive" id="field-logo-error">${errors["logo"]}</p>
+            `
+          }
+        </div>
+        <div class="cluster"><button class="btn primary" type="submit">${t("settings.logoUpload")}</button></div>
+      </form>
+      ${
+        brand.logo !== undefined &&
+        html`
+          <form class="cluster" method="post" action="/admin/settings/logo/remove">
+            ${csrfField(context)}
+            <button class="btn secondary" type="submit">${t("settings.logoRemove")}</button>
+          </form>
+        `
+      }
       <form class="card stack" method="post" action="/admin/settings/sessions" novalidate>
         ${csrfField(context)}
         <h2 class="text-title-sm">${t("settings.sessions")}</h2>
@@ -401,6 +517,85 @@ export const settingsRoutes: readonly AppRoute[] = [
           ),
         );
       }
+      return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/branding",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const { t } = context;
+      const form = {
+        name: (context.form.get("name") ?? "").trim(),
+        accent: (context.form.get("accent") ?? "").trim().toLowerCase(),
+      };
+      const errors: Record<string, string> = {};
+      if (form.name.length > MAX_INSTANCE_NAME_LENGTH) {
+        errors["name"] = t("field.tooLong");
+      }
+      if (form.accent !== "" && !ACCENT_PATTERN.test(form.accent)) {
+        errors["accent"] = t("settings.accentInvalid");
+      }
+      if (Object.keys(errors).length > 0) {
+        return settingsPage(context, {
+          branding: { name: form.name.slice(0, MAX_INSTANCE_NAME_LENGTH), accent: form.accent.slice(0, 7) },
+          errors,
+          alert: t("common.problems"),
+          status: 400,
+        });
+      }
+      const saved = await readBranding(context.services.store);
+      await saveBranding(context, saved, {
+        ...saved,
+        name: form.name === "" ? DEFAULT_NAME : form.name,
+        accent: form.accent === "" ? undefined : form.accent,
+      });
+      return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/logo",
+    access: { permission: "settings:write" },
+    recent: true,
+    takesFile: true,
+    async handle(context) {
+      const { t } = context;
+      const { store } = context.services;
+      const file = context.files.get("logo");
+      const bytes =
+        file === undefined || file.size > MAX_LOGO_BYTES ? undefined : new Uint8Array(await file.arrayBuffer());
+      const type = bytes === undefined ? undefined : sniffLogoType(bytes);
+      if (bytes === undefined || type === undefined) {
+        const message =
+          file === undefined || file.size === 0
+            ? t("field.required")
+            : file.size > MAX_LOGO_BYTES
+              ? t("settings.logoTooLarge", { kb: MAX_LOGO_BYTES / 1024 })
+              : t("settings.logoType");
+        return settingsPage(context, { errors: { logo: message }, alert: t("common.problems"), status: 400 });
+      }
+      const data = toBase64Url(bytes);
+      const logo: StoredLogo = { version: (await sha256(data)).slice(0, 16), type, data };
+      // The bytes first, then the setting that points pages at them, which the audit entry goes with.
+      await store.settings.set(LOGO_SETTING, logo);
+      const saved = await readBranding(store);
+      await saveBranding(context, saved, { ...saved, logo: logo.version });
+      return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/logo/remove",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const saved = await readBranding(store);
+      await saveBranding(context, saved, { ...saved, logo: undefined });
+      await store.settings.set(LOGO_SETTING, null);
       return redirect("/admin/settings?done=saved");
     },
   },

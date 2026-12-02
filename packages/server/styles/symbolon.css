@@ -1,19 +1,31 @@
 /* Symbolon's own rules, appended after the @codenhub/styles rules its pages use. Colors and radii come from the
    package's tokens, so light and dark themes follow the browser's preference. */
 
+/* Links are text on the page, so they take the strong shade, which an accent color keeps readable there. */
 a {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
 a:hover {
-  color: var(--color-primary-hover);
+  text-decoration-thickness: 2px;
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   color: var(--color-text-strong);
   text-decoration: none;
+}
+
+.brand-logo {
+  display: block;
+  height: 2rem;
+  width: auto;
+  max-width: 10rem;
+  object-fit: contain;
 }
 
 .skip-link {

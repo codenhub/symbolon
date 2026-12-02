@@ -169,6 +169,22 @@ export class Browser {
     );
   }
 
+  /** Posts a `multipart/form-data` form with files, as a browser sends a file input. */
+  async upload(
+    path: string,
+    fields: Record<string, string>,
+    files: Record<string, { readonly bytes: Uint8Array<ArrayBuffer>; readonly name: string; readonly type: string }>,
+  ): Promise<Response> {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(fields)) {
+      body.append(name, value);
+    }
+    for (const [name, file] of Object.entries(files)) {
+      body.append(name, new File([file.bytes], file.name, { type: file.type }));
+    }
+    return this.#send(new Request(`${ISSUER}${path}`, { method: "POST", headers: this.#headers({}), body }));
+  }
+
   /** Gets a page and posts its form back with the token the page carried, as a person filling it in would. */
   async submit(path: string, fields: Record<string, string>, action = path): Promise<Response> {
     const page = await this.get(path);
