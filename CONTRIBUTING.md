@@ -128,7 +128,7 @@ One of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `rever
 
 The area the change lands in, and optional. In a workspace, each member the project declares is an area: its scope is the member's name without a namespace such as an npm scope, and for a member nested a level deeper than its kind, such as `packages/plugins/vite`, the path below that level, as in `plugins/vite`. Repository-level areas use their own name, such as `ci`, `deps`, or `docs`. Leave it out when the change spans several.
 
-Symbolon's members are `core`, `server`, `store`, `store-sqlite`, `store-postgres`, `store-d1`, `node`, `workers`, `dashboard`, and `e2e`.
+Symbolon's members are `core`, `server`, `store`, `store-sqlite`, `store-postgres`, `store-d1`, `node`, `workers`, and `e2e`.
 
 ### Subject
 

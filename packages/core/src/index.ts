@@ -14,5 +14,19 @@ export {
 } from "./crypto";
 export { createLogger, type Logger } from "./logger";
 export type * from "./model";
+export {
+  checkNewPassword,
+  createPbkdf2Hasher,
+  fromPhcBase64,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  normalizePassword,
+  PBKDF2_ITERATIONS,
+  PBKDF2_WORKERS_ITERATIONS,
+  toPhcBase64,
+  type PasswordCheck,
+  type PasswordHasher,
+} from "./passwords";
+export { isPermission, PERMISSIONS, permissionsOf, type Permission } from "./permissions";
 export type * from "./ports";
 export { STORE_ERROR_CODES, StoreError, type StoreErrorCode } from "./store-error";

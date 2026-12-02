@@ -1,6 +1,7 @@
 import { ConfigError, createLogger, loadConfig } from "@symbolon/core";
 import { createHandler, ensureSetupToken, setupTokenNotice } from "@symbolon/server";
 
+import { createArgon2Hasher } from "./argon2";
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
 import { serve } from "./serve";
@@ -26,17 +27,20 @@ async function main(): Promise<void> {
   }
 
   const logger = createLogger((line) => console.error(line));
-  const { server, port } = await serve(createHandler({ config, store, logger }), {
+  // The setup token is printed, never logged as a structured event: the console is the one channel that reaches
+  // the operator of a fresh instance, and nobody else (docs/specs/invariants.md, invariant 2).
+  const announce = (message: string): void => console.log(message);
+  const handler = createHandler({ config, store, logger, announce, hasher: createArgon2Hasher() });
+  const { server, port } = await serve(handler, {
     origin: new URL(config.issuer).origin,
     port: nodeConfig.port,
     host: nodeConfig.host,
+    trustedProxies: nodeConfig.trustedProxies,
   });
   console.log(`Symbolon is listening on port ${port} for ${config.issuer}${config.isDevMode ? " (dev mode)" : ""}`);
-  // The setup token is printed, never logged as a structured event: the console is the one channel that reaches
-  // the operator of a fresh instance, and nobody else (docs/specs/invariants.md, invariant 2).
   const setupToken = await ensureSetupToken(store, Math.floor(Date.now() / 1000));
   if (setupToken !== undefined) {
-    console.log(setupTokenNotice(config.issuer, setupToken));
+    announce(setupTokenNotice(config.issuer, setupToken));
   }
 
   const shutdown = (): void => {

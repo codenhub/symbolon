@@ -1,0 +1,56 @@
+import type { Config, Logger, PasswordHasher, Permission, Signer, Store } from "@symbolon/core";
+
+import type { Locale, Translate } from "../i18n";
+import type { SignedIn } from "../sessions";
+import type { Route } from "./router";
+
+/** What every handler shares, made once per handler. */
+export interface Services {
+  readonly config: Config;
+  readonly store: Store;
+  readonly logger: Logger;
+  readonly hasher: PasswordHasher;
+  /** Signs and checks CSRF tokens. */
+  readonly csrf: Signer;
+  /** Shows the operator a message meant for them alone, such as a setup token. */
+  readonly announce: (message: string) => void;
+  /**
+   * A hash of a random password, made by {@link Services.hasher}, to check a password against when the account
+   * is missing, so the response takes as long as when it exists (invariant 3).
+   */
+  readonly dummyHash: string;
+  /** The current time in seconds. */
+  readonly now: () => number;
+  /** The stylesheet's path, which changes with its content so browsers can cache it for good. */
+  readonly stylesheet: string;
+}
+
+/** One request, as a handler sees it. */
+export interface Context {
+  readonly services: Services;
+  readonly request: Request;
+  /** The request's URL, on the issuer's origin. */
+  readonly url: URL;
+  /** The route's path parameters, not decoded. */
+  readonly params: Readonly<Record<string, string>>;
+  /** The time the request arrived, in seconds. */
+  readonly now: number;
+  /** The client's IP address, if known. */
+  readonly ip: string | undefined;
+  readonly locale: Locale;
+  readonly direction: "ltr" | "rtl";
+  readonly t: Translate;
+  /** The session and user, when the request carries a valid full session. */
+  readonly signedIn: SignedIn | undefined;
+  /** What the user's roles grant; empty when signed out. */
+  readonly permissions: ReadonlySet<Permission>;
+  /** The token every form on the page carries. */
+  readonly csrfToken: string;
+  /** The `POST` body's fields, read and size-checked; empty on `GET`. */
+  readonly form: URLSearchParams;
+  /** `Set-Cookie` values the response gets, whatever handler or step added them. */
+  readonly cookies: string[];
+}
+
+/** A route of Symbolon's table. */
+export type AppRoute = Route<Context>;

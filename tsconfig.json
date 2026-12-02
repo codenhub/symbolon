@@ -11,7 +11,6 @@
     { "path": "./packages/store-d1" },
     { "path": "./packages/store-postgres" },
     { "path": "./packages/store-sqlite" },
-    { "path": "./apps/dashboard" },
     { "path": "./apps/node" },
     { "path": "./apps/workers" },
     { "path": "./tests/e2e" }

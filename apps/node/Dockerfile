@@ -14,7 +14,7 @@ WORKDIR /repo
 COPY package.json ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 COPY . .
-# Only the Node.js server and what it depends on: no browsers, no workerd, no dashboard toolchain.
+# Only the Node.js server and what it depends on: no browsers and no workerd.
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --filter "@symbolon/node..."
 RUN pnpm --filter @symbolon/node run build

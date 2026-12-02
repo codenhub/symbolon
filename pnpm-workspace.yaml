@@ -7,7 +7,6 @@ packages:
 # hold two versions of one dependency by accident. A new third-party dependency adds its version here.
 catalog:
   "@codenhub/i18n": ^0.5.0
-  "@codenhub/icons": ^0.4.0
   "@codenhub/jwt": ^0.1.0
   "@codenhub/oidc": ^0.1.0
   "@codenhub/styles": ^0.11.0
@@ -22,7 +21,6 @@ catalog:
   postgres: ^4.1.1
   prettier: ^3.10.1
   typescript: ^7.0.2
-  vite: ^8.4.0
   vitest: ^5.1.2
   wrangler: ^4.169.0
 

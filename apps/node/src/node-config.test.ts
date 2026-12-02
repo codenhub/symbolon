@@ -5,7 +5,7 @@ import { loadNodeConfig } from "./node-config";
 
 describe("loadNodeConfig", () => {
   it("shouldFillInTheDefaults", () => {
-    expect(loadNodeConfig({})).toEqual({ port: 3000, host: "127.0.0.1", autoMigrate: true });
+    expect(loadNodeConfig({})).toEqual({ port: 3000, host: "127.0.0.1", autoMigrate: true, trustedProxies: 0 });
   });
 
   it("shouldReadEveryVariable", () => {
@@ -14,9 +14,16 @@ describe("loadNodeConfig", () => {
       SYMBOLON_HOST: "0.0.0.0",
       SYMBOLON_DATABASE: "/data/x.db",
       SYMBOLON_AUTO_MIGRATE: "false",
+      SYMBOLON_TRUSTED_PROXIES: "2",
     });
 
-    expect(config).toEqual({ port: 8080, host: "0.0.0.0", database: "/data/x.db", autoMigrate: false });
+    expect(config).toEqual({
+      port: 8080,
+      host: "0.0.0.0",
+      database: "/data/x.db",
+      autoMigrate: false,
+      trustedProxies: 2,
+    });
   });
 
   it.each(["::", "localhost", "id.internal"])("shouldAcceptTheHost%s", (host) => {
@@ -29,6 +36,10 @@ describe("loadNodeConfig", () => {
 
   it.each(["yes", "0", "TRUE"])("shouldRefuseTheAutoMigrateValue%s", (value) => {
     expect(() => loadNodeConfig({ SYMBOLON_AUTO_MIGRATE: value })).toThrow(/SYMBOLON_AUTO_MIGRATE/);
+  });
+
+  it.each(["-1", "11", "1.5", "one"])("shouldRefuseTheTrustedProxyCount%s", (value) => {
+    expect(() => loadNodeConfig({ SYMBOLON_TRUSTED_PROXIES: value })).toThrow(/SYMBOLON_TRUSTED_PROXIES/);
   });
 
   it("shouldRefuseAHostThatIsNeitherAnAddressNorAName", () => {

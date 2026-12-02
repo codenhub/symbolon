@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { isIP, type AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -14,6 +14,39 @@ export interface ServeOptions {
   readonly port: number;
   /** The interface to listen on. */
   readonly host: string;
+  /** How many reverse proxies append to `X-Forwarded-For`; 0 ignores the header. */
+  readonly trustedProxies: number;
+}
+
+// At most this many `X-Forwarded-For` entries are read; a longer header is someone else's chain.
+const MAX_FORWARDED = 32;
+
+/**
+ * The client's IP address: the socket's peer, or with trusted proxies the address the outermost of them saw.
+ * Each proxy appends the address it received the request from, so with `n` proxies that address is the
+ * `n`th from the right of `X-Forwarded-For` followed by the peer; anything further left the client wrote.
+ *
+ * @param peer - The socket's remote address.
+ * @param forwardedFor - The `X-Forwarded-For` header, if any, every occurrence joined by commas.
+ * @param trustedProxies - How many proxies to trust.
+ * @returns The address, or `undefined` when the chain is shorter than the proxies said or names no address.
+ */
+export function clientIp(
+  peer: string | undefined,
+  forwardedFor: string | undefined,
+  trustedProxies: number,
+): string | undefined {
+  if (trustedProxies === 0) {
+    return peer;
+  }
+  const hops = (forwardedFor ?? "")
+    .split(",")
+    .slice(-MAX_FORWARDED)
+    .map((hop) => hop.trim())
+    .filter((hop) => hop !== "");
+  const chain = [...hops, peer ?? ""];
+  const address = chain[chain.length - 1 - trustedProxies];
+  return address !== undefined && isIP(address) !== 0 ? address : undefined;
 }
 
 function toRequest(incoming: IncomingMessage, origin: string, signal: AbortSignal): Request {
@@ -74,7 +107,13 @@ export async function serve(handler: Handler, options: ServeOptions): Promise<{ 
     outgoing.on("close", () => abort.abort());
     const respond = async (): Promise<void> => {
       try {
-        const response = await handler(toRequest(incoming, options.origin, abort.signal));
+        const forwarded = incoming.headers["x-forwarded-for"];
+        const ip = clientIp(
+          incoming.socket.remoteAddress,
+          Array.isArray(forwarded) ? forwarded.join(",") : forwarded,
+          options.trustedProxies,
+        );
+        const response = await handler(toRequest(incoming, options.origin, abort.signal), { ip });
         await writeResponse(response, outgoing, incoming.method === "HEAD");
       } catch {
         if (!outgoing.headersSent) {

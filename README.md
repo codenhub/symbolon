@@ -18,7 +18,7 @@ One runtime-agnostic core serves both; see the [architecture](docs/architecture.
 ## Repository
 
 - `packages/`: the core, the HTTP server, and the store adapters, all runtime-agnostic except the Node.js-only adapters.
-- `apps/`: the Node.js server and Docker image, the Worker, and the dashboard.
+- `apps/`: the Node.js server and Docker image, and the Worker.
 - `tests/e2e/`: browser tests across Chromium, Firefox and WebKit.
 - `deploy/`: Compose examples.
 - `docs/`: the scope, invariants, architecture, guidelines and guides.

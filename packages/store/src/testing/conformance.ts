@@ -359,6 +359,19 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "a rehash keeps the sessions and never overwrites a password changed meanwhile",
+    async run(store) {
+      const member = await addUser(store);
+      await store.sessions.create(session(member.id), id("cookie"), undefined);
+      const before = (await store.users.findById(member.id))?.passwordHash ?? "";
+      await store.users.rehashPassword(member.id, "stronger-hash", before);
+      check((await store.users.findById(member.id))?.passwordHash === "stronger-hash", "hash replaced");
+      same((await store.sessions.listForUser(member.id)).length, 1, "the session kept");
+      await store.users.rehashPassword(member.id, "stale-hash", before);
+      check((await store.users.findById(member.id))?.passwordHash === "stronger-hash", "a stale rehash ignored");
+    },
+  },
+  {
     name: "custom roles are created, renamed and deleted; built-in roles cannot be changed",
     async run(store) {
       const role = {

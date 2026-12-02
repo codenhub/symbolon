@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-11-30
 scope: The root script names and what each guarantees, the shared tool configurations, the pinned toolchain, install rules, and how dependency versions are declared.
 ---
 
@@ -22,7 +22,7 @@ The workspace members are declared in `pnpm-workspace.yaml`: `apps/*`, `packages
 | `pnpm test`          | Every package's and app's unit and integration suites pass. No browser is started.                                                       |
 | `pnpm test:watch`    | The same, in watch mode.                                                                                                                 |
 | `pnpm test:coverage` | The same, with a coverage report in `coverage/`.                                                                                         |
-| `pnpm build`         | Every package that produces output builds: the Node.js bundle, the Worker dry run and the dashboard.                                     |
+| `pnpm build`         | Every package that produces output builds: the Node.js bundle and the Worker dry run.                                                    |
 | `pnpm verify`        | `format:check`, `lint:check`, `typecheck`, `test` and `build`, in that order, stopping at the first failure. It does not run `test:e2e`. |
 | `pnpm prepare`       | Runs on install: points git at the committed hooks in `.githooks/`.                                                                      |
 

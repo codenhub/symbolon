@@ -8,12 +8,18 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "styles": "node scripts/build-styles.mjs"
+  },
   "dependencies": {
+    "@codenhub/i18n": "catalog:",
     "@codenhub/jwt": "catalog:",
     "@codenhub/oidc": "catalog:",
+    "@codenhub/validation": "catalog:",
     "@symbolon/core": "workspace:*"
   },
   "devDependencies": {
+    "@codenhub/styles": "catalog:",
     "@symbolon/store-sqlite": "workspace:*",
     "@types/node": "catalog:",
     "vitest": "catalog:"
