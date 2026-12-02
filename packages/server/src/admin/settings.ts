@@ -19,12 +19,47 @@ import { MFA_REQUIRED_SETTING } from "../mfa";
 import { checkbox, csrfField, field, select, type FieldErrors } from "../pages/forms";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
 import { REGISTRATION_MODES, REGISTRATION_SETTING, registrationMode, type RegistrationMode } from "../registration";
+import { SESSION_LIFETIME_BOUNDS, SESSION_SETTING, sessionLifetimes, type SessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
 import { admin, adminPage, auditBy } from "./layout";
 
 const fromAddress = pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email());
+
+/** What the session form shows, in minutes: the saved lifetimes, or what was sent back with its errors. */
+interface SessionsForm {
+  readonly idle: string;
+  readonly absolute: string;
+}
+
+const minutes = (seconds: number): string => String(seconds / 60);
+
+/** Reads the session form: whole minutes, each within its bounds, the total no shorter than the idle time. */
+function readSessionsForm(
+  context: Context,
+): { readonly lifetimes: SessionLifetimes } | { readonly form: SessionsForm; readonly errors: FieldErrors } {
+  const { t } = context;
+  const form = {
+    idle: (context.form.get("idle") ?? "").trim().slice(0, 9),
+    absolute: (context.form.get("absolute") ?? "").trim().slice(0, 9),
+  };
+  const errors: Record<string, string> = {};
+  const seconds = (name: keyof SessionsForm): number => {
+    const { min, max } = SESSION_LIFETIME_BOUNDS[name];
+    const value = /^\d{1,9}$/.test(form[name]) ? Number(form[name]) * 60 : Number.NaN;
+    if (!(value >= min && value <= max)) {
+      errors[name] = t("settings.sessionInvalid", { min: min / 60, max: max / 60 });
+    }
+    return value;
+  };
+  const idleSeconds = seconds("idle");
+  const absoluteSeconds = seconds("absolute");
+  if (errors["idle"] === undefined && errors["absolute"] === undefined && absoluteSeconds < idleSeconds) {
+    errors["absolute"] = t("settings.sessionShorterThanIdle");
+  }
+  return Object.keys(errors).length > 0 ? { form, errors } : { lifetimes: { idleSeconds, absoluteSeconds } };
+}
 
 /** What the mail form shows: the saved settings, or what was sent back with its errors. */
 interface MailForm {
@@ -54,6 +89,7 @@ async function settingsPage(
   context: Context,
   state: {
     mail?: MailForm;
+    sessions?: SessionsForm;
     mode?: RegistrationMode;
     errors?: FieldErrors;
     alert?: string;
@@ -66,6 +102,11 @@ async function settingsPage(
   const mode = state.mode ?? (await registrationMode(store));
   const saved = await mailSettings(context.services);
   const mail = state.mail ?? savedForm(saved);
+  const lifetimes = await sessionLifetimes(store);
+  const sessions = state.sessions ?? {
+    idle: minutes(lifetimes.idleSeconds),
+    absolute: minutes(lifetimes.absoluteSeconds),
+  };
   const errors = state.errors ?? {};
   const providers = availableProviders(context.services);
   const keeps = mail.hasSecret ? t("settings.secretKept") : undefined;
@@ -112,6 +153,32 @@ async function settingsPage(
             label: t(modeLabel[value]),
             isChosen: mode === value,
           })),
+        })}
+        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+      </form>
+      <form class="card stack" method="post" action="/admin/settings/sessions" novalidate>
+        ${csrfField(context)}
+        <h2 class="text-title-sm">${t("settings.sessions")}</h2>
+        <p class="text-body">${t("settings.sessionsIntro")}</p>
+        ${field({
+          name: "idle",
+          label: t("settings.sessionIdle"),
+          type: "number",
+          autocomplete: "off",
+          value: sessions.idle,
+          hint: t("settings.sessionIdleHint"),
+          error: errors["idle"],
+          maxLength: 9,
+        })}
+        ${field({
+          name: "absolute",
+          label: t("settings.sessionAbsolute"),
+          type: "number",
+          autocomplete: "off",
+          value: sessions.absolute,
+          hint: t("settings.sessionAbsoluteHint"),
+          error: errors["absolute"],
+          maxLength: 9,
         })}
         <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
       </form>
@@ -332,6 +399,35 @@ export const settingsRoutes: readonly AppRoute[] = [
             { type: "settings", id: MFA_REQUIRED_SETTING },
             { value: isMfaRequired },
           ),
+        );
+      }
+      return redirect("/admin/settings?done=saved");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/sessions",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const { store } = context.services;
+      const read = readSessionsForm(context);
+      if ("errors" in read) {
+        return settingsPage(context, {
+          sessions: read.form,
+          errors: read.errors,
+          alert: context.t("common.problems"),
+          status: 400,
+        });
+      }
+      const { lifetimes } = read;
+      const saved = await sessionLifetimes(store);
+      if (saved.idleSeconds !== lifetimes.idleSeconds || saved.absoluteSeconds !== lifetimes.absoluteSeconds) {
+        // A shorter lifetime ends the open sessions past it at their next request: see `isSessionLive`.
+        await store.settings.set(
+          SESSION_SETTING,
+          lifetimes,
+          auditBy(context, "settings.updated", { type: "settings", id: SESSION_SETTING }, { ...lifetimes }),
         );
       }
       return redirect("/admin/settings?done=saved");

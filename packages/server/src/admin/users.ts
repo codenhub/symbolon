@@ -9,6 +9,7 @@ import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors }
 import { errorPage } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
 import { mailAccountLink, pendingInvitations } from "../registration";
+import { isSessionLive, sessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -300,13 +301,14 @@ async function userPage(
   const canChange = context.permissions.has("users:write") && mayGrant(mine, target.roles);
   const isSelf = user.id === self.id;
   const errors = state.errors ?? {};
-  const [roles, sessions, factor] = await Promise.all([
+  const [roles, sessions, lifetimes, factor] = await Promise.all([
     store.roles.list(),
     store.sessions.listForUser(user.id),
+    sessionLifetimes(store),
     store.mfa.findTotp(user.id),
   ]);
   const now = context.now;
-  const liveSessions = sessions.filter((session) => session.expiresAt > now && session.level === "full");
+  const liveSessions = sessions.filter((session) => isSessionLive(session, lifetimes, now) && session.level === "full");
 
   const facts = html`
     <dl class="stack tight text-body">
