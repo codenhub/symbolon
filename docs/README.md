@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-12
+last_updated: 2026-12-02
 scope: Index of the project documentation.
 ---
 
@@ -46,6 +46,7 @@ Every other document in `docs/` is listed here. Adding, moving, or deleting one 
 
 ## Guides
 
-| Document                             | Contains                                                |
-| ------------------------------------ | ------------------------------------------------------- |
-| [Operator guide](guides/operator.md) | Configuration, Docker, Cloudflare Workers, and backups. |
+| Document                                   | Contains                                                                                                                         |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| [Operator guide](guides/operator.md)       | Configuration, Docker, Cloudflare Workers, and backups.                                                                          |
+| [Integration guide](guides/integration.md) | Registering an app, signing users in with `@codenhub/oidc/client` or another OpenID Connect library, tokens, claims, and logout. |
