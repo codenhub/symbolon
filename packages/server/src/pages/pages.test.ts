@@ -307,10 +307,27 @@ describe("csrf", () => {
     expect(response.status).toBe(403);
   });
 
+  it("shouldAcceptTheNullOriginABrowserSendsUnderNoReferrer", async () => {
+    // A form POST from a page with `Referrer-Policy: no-referrer` has an opaque origin, per the Fetch standard.
+    const app = await instance();
+    await addUser(app);
+    const browser = new Browser(app.handler);
+    const token = csrfOf(await (await browser.get("/login")).text());
+
+    const response = await browser.post(
+      "/login",
+      { csrf: token, email: "member@example.com", password: PASSWORD },
+      { Origin: "null", "Sec-Fetch-Site": "same-origin" },
+    );
+
+    expect(response.status).toBe(303);
+  });
+
   it.each<Record<string, string>>([
     { "Sec-Fetch-Site": "cross-site" },
     { "Sec-Fetch-Site": "same-site" },
     { Origin: "https://evil.example" },
+    { Origin: "null", "Sec-Fetch-Site": "cross-site" },
   ])("shouldRefuseARequestFromAnotherSiteEvenWithTheToken %o", async (headers) => {
     const app = await instance();
     await addUser(app);
