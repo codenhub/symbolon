@@ -93,7 +93,7 @@ cp apps/workers/.dev.vars.example apps/workers/.dev.vars   # then fill in SYMBOL
 pnpm --filter @symbolon/workers run dev
 ```
 
-Open `https://localhost:8787` and accept the browser's warning about wrangler's self-signed certificate. Use `localhost`, not the `127.0.0.1` address wrangler prints: forms refuse a request from any origin but the issuer's, and answer 403. The setup token is printed in the same terminal, once: only its hash is stored, so a restart within the hour does not show it again. To start over, stop the server and delete `apps/workers/.wrangler/state`, which holds the local D1.
+Open `https://localhost:8787` and accept the browser's warning about wrangler's self-signed certificate. Use `localhost`, the issuer's host, not the `127.0.0.1` address wrangler prints: the session cookie belongs to the host you open, and a sign-in from an app returns to the issuer's. The setup token is printed in the same terminal, once: only its hash is stored, so a restart within the hour does not show it again. To start over, stop the server and delete `apps/workers/.wrangler/state`, which holds the local D1.
 
 The Node.js server runs on plain HTTP:
 
@@ -102,7 +102,7 @@ cp apps/node/.env.example apps/node/.env   # then fill in SYMBOLON_SECRET
 pnpm dev
 ```
 
-It listens on `http://localhost:3000` with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Its pages work, but every OIDC route answers 500, because `@codenhub/oidc` refuses an `http://` issuer until codenhub/codenhub#744 ships; sign in from an app against the Worker instead. Its cookies are `Secure`, which browsers accept on `http://localhost` only by exception, and some browsers or privacy settings do not.
+It listens on `http://localhost:3000` with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Its pages work, but every OIDC route answers 500, because `@codenhub/oidc` refuses an `http://` issuer until codenhub/codenhub#744 ships; sign in from an app against the Worker instead. Its cookies are `Secure`, which Chromium and Firefox send to `http://localhost` by exception; Safari and other WebKit browsers do not, so every form there answers 403. Use the Worker for those.
 
 Pages are served by both of those. After changing a class in `packages/server/src/pages`, `packages/server/src/admin` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
 
