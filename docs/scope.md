@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -186,7 +186,7 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
   - Argon2id on Node, PBKDF2 with high iterations on Workers, with the stored parameters allowing migration later.
   - Argon2id with tuned parameters on both, measured on real Workers plans.
 
-  Measure before deciding.
+  Measure before deciding. Decided: Argon2id on both, through `@codenhub/crypto`, which gives the same hashes on each, with a paid plan on Workers ([architecture](architecture.md#users-and-sessions)).
 
 - **The dashboard as an SPA or server-rendered.** The login and consent pages should probably be server-rendered: minimal, no JS required, strict CSP, and nothing to compromise between the user and their password. The admin dashboard could be an SPA built with codenhub's UI packages, talking to the admin API. Is that split right, or is everything server-rendered simpler? Decided: every page is server-rendered ([architecture](architecture.md#pages)).
 - **An HTTP framework or an internal router?** See section 2. Decided: an internal router ([architecture](architecture.md#http)).
