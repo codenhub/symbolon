@@ -1,15 +1,29 @@
 import { ConfigError, createLogger, loadConfig } from "@symbolon/core";
-import { createHandler } from "@symbolon/server";
+import { createHandler, ensureSetupToken, setupTokenNotice } from "@symbolon/server";
 
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
 import { serve } from "./serve";
 
+// `node main.js migrate` applies pending migrations and exits, for operators who set SYMBOLON_AUTO_MIGRATE=false
+// to migrate as a separate step, such as before starting several instances of a new version.
+async function migrate(): Promise<void> {
+  const store = openStore(loadNodeConfig(process.env).database);
+  try {
+    await store.migrate();
+  } finally {
+    await store.close();
+  }
+  console.log("Symbolon's database is up to date.");
+}
+
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const nodeConfig = loadNodeConfig(process.env);
   const store = openStore(nodeConfig.database);
-  await store.migrate();
+  if (nodeConfig.autoMigrate) {
+    await store.migrate();
+  }
 
   const logger = createLogger((line) => console.error(line));
   const { server, port } = await serve(createHandler({ config, store, logger }), {
@@ -18,6 +32,12 @@ async function main(): Promise<void> {
     host: nodeConfig.host,
   });
   console.log(`Symbolon is listening on port ${port} for ${config.issuer}${config.isDevMode ? " (dev mode)" : ""}`);
+  // The setup token is printed, never logged as a structured event: the console is the one channel that reaches
+  // the operator of a fresh instance, and nobody else (docs/specs/invariants.md, invariant 2).
+  const setupToken = await ensureSetupToken(store, Math.floor(Date.now() / 1000));
+  if (setupToken !== undefined) {
+    console.log(setupTokenNotice(config.issuer, setupToken));
+  }
 
   const shutdown = (): void => {
     server.close(() => {
@@ -29,7 +49,7 @@ async function main(): Promise<void> {
 }
 
 try {
-  await main();
+  await (process.argv[2] === "migrate" ? migrate() : main());
 } catch (error) {
   // A ConfigError names variables, never values, so it is safe to print whole. Anything else is printed as
   // its name and message only, without its properties, which for a driver error can include the connection

@@ -5,6 +5,7 @@ import {
   hostname,
   ip,
   object,
+  oneOf,
   optional,
   string,
   union,
@@ -19,12 +20,15 @@ export interface NodeConfig {
   readonly host: string;
   /** A SQLite file path or a `postgres://` URL, or `undefined` for the default SQLite file. */
   readonly database?: string | undefined;
+  /** Whether the server applies pending migrations when it starts. When `false`, `node main.js migrate` does. */
+  readonly autoMigrate: boolean;
 }
 
 const ENV_NAMES = {
   port: "SYMBOLON_PORT",
   host: "SYMBOLON_HOST",
   database: "SYMBOLON_DATABASE",
+  autoMigrate: "SYMBOLON_AUTO_MIGRATE",
 } as const;
 
 // Loopback unless told otherwise: a dev instance is not reachable from the network by accident. The Docker
@@ -33,6 +37,7 @@ const schema = object({
   port: optional(coerceNumber({ int: true, min: 1, max: 65535 }), 3000),
   host: optional(union([ip(), hostname()]), "127.0.0.1"),
   database: optional(string({ max: 4096 })),
+  autoMigrate: optional(oneOf(["true", "false"]), "true"),
 });
 
 /**
@@ -48,6 +53,7 @@ export function loadNodeConfig(env: Readonly<Record<string, string | undefined>>
     port: env[ENV_NAMES.port],
     host: env[ENV_NAMES.host],
     database: env[ENV_NAMES.database],
+    autoMigrate: env[ENV_NAMES.autoMigrate],
   });
   if (!result.ok) {
     throw new ConfigError(
@@ -57,5 +63,6 @@ export function loadNodeConfig(env: Readonly<Record<string, string | undefined>>
       }),
     );
   }
-  return result.value;
+  const { autoMigrate, ...rest } = result.value;
+  return { ...rest, autoMigrate: autoMigrate === "true" };
 }
