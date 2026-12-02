@@ -31,8 +31,10 @@ export function isCrossOrigin(request: Request, origin: string): boolean {
   if (site !== null && site !== "same-origin" && site !== "none") {
     return true;
   }
+  // `null` names no origin: browsers send it for every form POST from a page under `Referrer-Policy:
+  // no-referrer`, which Symbolon's pages are. It is read like a missing header, so the token decides.
   const from = request.headers.get("Origin");
-  return from !== null && from !== origin;
+  return from !== null && from !== "null" && from !== origin;
 }
 
 /**
