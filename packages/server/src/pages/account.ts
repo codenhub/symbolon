@@ -249,6 +249,17 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     ),
   );
 
+  const data = section(
+    t("account.data"),
+    html`
+      <p class="text-body">${t("account.dataIntro")}</p>
+      <div class="cluster">
+        <a class="btn secondary" href="/account/export">${t("account.download")}</a>
+        <a class="btn destructive secondary" href="/account/delete">${t("account.deleteAccount")}</a>
+      </div>
+    `,
+  );
+
   return page(context, {
     title: t("account.title"),
     status: state.status,
@@ -261,7 +272,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         `
       }
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${password} ${mfa}
-      ${invite} ${sessionList} ${appList}
+      ${invite} ${sessionList} ${appList} ${data}
     `,
   });
 }

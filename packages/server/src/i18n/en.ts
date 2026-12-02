@@ -548,6 +548,10 @@ export const en = {
     removeApp: "Remove access",
     noApps: "No app has access to your account.",
     back: "Back to your account",
+    data: "Your data",
+    dataIntro: "Download what this service keeps about you, or delete your account.",
+    download: "Download my data",
+    deleteAccount: "Delete my account",
     notice: {
       profileSaved: "Your profile is saved.",
       passwordChanged: "Your password is changed. Your other devices are signed out.",
@@ -558,6 +562,17 @@ export const en = {
       confirmationSent: "A confirmation link is on its way to your email. It works for 24 hours.",
       invitationSent: "The invitation is on its way. If the address already has an account, the email says so instead.",
     },
+  },
+  deleteAccount: {
+    title: "Delete your account",
+    intro:
+      "Your account, your sign-ins and every app's access end at once, and cannot be brought back. The audit log keeps a record of what happened, without your IP addresses.",
+    confirm: "Type your email, {email}, to confirm",
+    submit: "Delete my account",
+    wrongAddress: "Type the address of this account.",
+    wrongPassword: "The password is wrong.",
+    doneTitle: "Account deleted",
+    done: "Your account is deleted.",
   },
   error: {
     formExpired: "This form expired. Go back, reload the page and try again.",
