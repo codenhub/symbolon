@@ -15,7 +15,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - The store port, migrations, and the SQLite, PostgreSQL and D1 adapters, each passing the store conformance suite in CI.
 - One Fetch handler served by both runtimes, with the security headers of invariant 5 and a health check.
 - The Docker image, smoke-tested in CI, and the Workers template, tested in workerd.
-- RP-initiated and back-channel logout, which `@codenhub/oidc` 0.1.0 provides.
+- The logger port, which redacts secret-bearing fields and URL credentials (invariant 2).
 
 ## Toward 0.0.1
 
@@ -26,7 +26,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 3. **The setup token and the first admin.**
 4. **Users, sessions and the login page,** server-rendered, with CSRF protection.
 5. **Apps and client secrets,** through a minimal admin API.
-6. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent.
+6. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent, and sign-out through its RP-initiated and back-channel logout.
 7. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
 
 ## Toward 0.1
