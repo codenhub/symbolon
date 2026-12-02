@@ -1,9 +1,16 @@
 import { randomId, randomToken, sha256, type AuditEntry, type Session, type Store, type User } from "@symbolon/core";
 
-/** A session ends after this long without use. */
+/** By default, a session ends after this long without use. */
 export const SESSION_IDLE_SECONDS = 7 * 86_400;
-/** A session ends this long after it started, however much it is used. */
+/** By default, a session ends this long after it started, however much it is used. */
 export const SESSION_ABSOLUTE_SECONDS = 30 * 86_400;
+/** The instance setting that holds the session lifetimes, as {@link SessionLifetimes}. */
+export const SESSION_SETTING = "sessions";
+/** The bounds an administrator may set each lifetime within, in seconds. */
+export const SESSION_LIFETIME_BOUNDS = {
+  idle: { min: 15 * 60, max: 30 * 86_400 },
+  absolute: { min: 3600, max: 90 * 86_400 },
+} as const;
 /**
  * How long a sign-in counts as recent, for the routes that need one: every dashboard route. After it, the user
  * confirms their password, so a session left open on a shared computer cannot change other accounts.
@@ -13,6 +20,56 @@ export const RECENT_AUTH_SECONDS = 3600;
 export const SESSION_TOUCH_SECONDS = 300;
 
 const MAX_USER_AGENT = 256;
+
+/** How long the instance's sessions last. */
+export interface SessionLifetimes {
+  /** A session ends after this many seconds without use. */
+  readonly idleSeconds: number;
+  /** A session ends this many seconds after it started, however much it is used; never less than the idle time. */
+  readonly absoluteSeconds: number;
+}
+
+function isWithin(value: unknown, bounds: { readonly min: number; readonly max: number }): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= bounds.min && value <= bounds.max;
+}
+
+/**
+ * Reads the session lifetimes an administrator set, or the defaults.
+ *
+ * @param store - The store.
+ * @returns The lifetimes.
+ */
+export async function sessionLifetimes(store: Store): Promise<SessionLifetimes> {
+  const stored = await store.settings.get(SESSION_SETTING);
+  if (typeof stored === "object" && stored !== null && "idleSeconds" in stored && "absoluteSeconds" in stored) {
+    const { idleSeconds, absoluteSeconds } = stored;
+    if (
+      isWithin(idleSeconds, SESSION_LIFETIME_BOUNDS.idle) &&
+      isWithin(absoluteSeconds, SESSION_LIFETIME_BOUNDS.absolute) &&
+      absoluteSeconds >= idleSeconds
+    ) {
+      return { idleSeconds, absoluteSeconds };
+    }
+  }
+  return { idleSeconds: SESSION_IDLE_SECONDS, absoluteSeconds: SESSION_ABSOLUTE_SECONDS };
+}
+
+/**
+ * Whether a session is still valid under the lifetimes in force now: not past the end it was given at sign-in,
+ * nor the one a shorter total length gives it, and used within the time without use.
+ *
+ * @param session - The session.
+ * @param lifetimes - The lifetimes in force.
+ * @param now - The current time in seconds.
+ * @returns Whether it is valid.
+ */
+export function isSessionLive(session: Session, lifetimes: SessionLifetimes, now: number): boolean {
+  return (
+    session.expiresAt > now &&
+    session.createdAt + lifetimes.absoluteSeconds > now &&
+    session.lastSeenAt + lifetimes.idleSeconds > now
+  );
+}
 
 /** A session and the user it belongs to, as a request found them. */
 export interface SignedIn {
@@ -50,6 +107,7 @@ export async function startSession(
   audit: Pick<AuditEntry, "action">,
 ): Promise<{ readonly session: Session; readonly token: string }> {
   const token = randomToken();
+  const { absoluteSeconds } = await sessionLifetimes(store);
   const session: Session = {
     id: randomId(),
     userId: user.id,
@@ -58,7 +116,7 @@ export async function startSession(
     amr,
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: now + SESSION_ABSOLUTE_SECONDS,
+    expiresAt: now + absoluteSeconds,
     ip: origin.ip,
     userAgent: origin.userAgent?.slice(0, MAX_USER_AGENT) ?? undefined,
   };
@@ -75,8 +133,8 @@ export async function startSession(
 }
 
 /**
- * Finds the session a cookie value names, when it is still valid: not past its absolute end, used within the
- * idle timeout, and of a user who is still active. Records the use, at most every few minutes.
+ * Finds the session a cookie value names, when it is still valid under the lifetimes in force now (see
+ * {@link isSessionLive}) and of a user who is still active. Records the use, at most every few minutes.
  *
  * @param store - The store.
  * @param token - The cookie value.
@@ -85,7 +143,7 @@ export async function startSession(
  */
 export async function findSession(store: Store, token: string, now: number): Promise<SignedIn | undefined> {
   const session = await store.sessions.findByTokenHash(await sha256(token));
-  if (session === undefined || session.expiresAt <= now || session.lastSeenAt + SESSION_IDLE_SECONDS <= now) {
+  if (session === undefined || !isSessionLive(session, await sessionLifetimes(store), now)) {
     return undefined;
   }
   const found = await store.users.findById(session.userId);

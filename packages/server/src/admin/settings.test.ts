@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { addUser, Browser, instance, signIn, START, type Instance } from "../../tests/browser";
 import { availableProviders, MAIL_SETTING } from "../mail";
+import { SESSION_SETTING } from "../sessions";
 import type { Services } from "../web/context";
 
 // Test values, never real keys.
@@ -120,5 +121,120 @@ describe("mail settings", () => {
   it("shouldOfferSmtpOnlyOnARuntimeThatCanOpenConnections", () => {
     expect(availableProviders({ smtp: undefined } as Services)).toEqual(["resend", "postmark"]);
     expect(availableProviders({ smtp: async () => {} } as unknown as Services)).toEqual(["smtp", "resend", "postmark"]);
+  });
+});
+
+async function saveLifetimes(browser: Browser, idle: string, absolute: string): Promise<Response> {
+  return browser.submit("/admin/settings", { idle, absolute }, "/admin/settings/sessions");
+}
+
+/** An owner signed in now, in a browser of their own. */
+async function freshOwner(app: Instance): Promise<Browser> {
+  const browser = new Browser(app.handler);
+  await signIn(browser, "owner@example.com");
+  return browser;
+}
+
+describe("session lifetimes", () => {
+  it("shouldSaveBothInMinutesAndAuditThem", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const response = await saveLifetimes(browser, "60", "1440");
+
+    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 3600, absoluteSeconds: 86_400 });
+    const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
+    expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
+      [SESSION_SETTING, { idleSeconds: 3600, absoluteSeconds: 86_400 }],
+    ]);
+    const page = await (await browser.get("/admin/settings")).text();
+    expect(page).toMatch(/id="field-idle"[^>]*value="60"/);
+    expect(page).toMatch(/id="field-absolute"[^>]*value="1440"/);
+  });
+
+  it("shouldShowTheDefaultsOfSevenAndThirtyDays", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const page = await (await browser.get("/admin/settings")).text();
+
+    expect(page).toMatch(/id="field-idle"[^>]*value="10080"/);
+    expect(page).toMatch(/id="field-absolute"[^>]*value="43200"/);
+  });
+
+  it("shouldRefuseATimeOutsideItsBoundsOrATotalShorterThanTheTimeWithoutUse", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const statuses = await Promise.all(
+      [
+        ["14", "1440"],
+        ["43201", "129600"],
+        ["60", "59"],
+        ["60", "129601"],
+        ["120", "60"],
+        ["1.5", "1440"],
+        ["", "1440"],
+      ].map(async ([idle = "", absolute = ""]) => (await saveLifetimes(browser, idle, absolute)).status),
+    );
+    const edges = await saveLifetimes(browser, "15", "60");
+
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    expect(edges.status).toBe(303);
+    expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 900, absoluteSeconds: 3600 });
+  });
+
+  it("shouldEndOpenSessionsAtTheirNextRequestWhenTheTotalIsShortened", async () => {
+    const app = await instance();
+    await owner(app);
+    await addUser(app);
+    const early = new Browser(app.handler);
+    await signIn(early, "member@example.com");
+    app.clock.now += 2 * 3600;
+    // In use just now, so only its total length can end it.
+    expect((await early.get("/")).status).toBe(200);
+    const late = new Browser(app.handler);
+    await signIn(late, "member@example.com");
+
+    await saveLifetimes(await freshOwner(app), "60", "60");
+
+    expect((await early.get("/")).status).toBe(303);
+    const account = await late.get("/");
+    expect(account.status).toBe(200);
+    // The session that ended is no longer listed as one to sign out.
+    expect(await account.text()).not.toContain("/account/sessions/end-others");
+  });
+
+  it("shouldEndOpenSessionsAtTheirNextRequestWhenTheTimeWithoutUseIsShortened", async () => {
+    const app = await instance();
+    await owner(app);
+    await addUser(app);
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+    app.clock.now += 31 * 60;
+
+    await saveLifetimes(await freshOwner(app), "30", "43200");
+
+    expect((await member.get("/")).status).toBe(303);
+  });
+
+  it("shouldGiveALongerTotalOnlyToNewSignIns", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    await addUser(app);
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+
+    await saveLifetimes(browser, "43200", "129600");
+    const response = await signIn(new Browser(app.handler), "member@example.com");
+    app.clock.now += 15 * 86_400;
+    const midway = await member.get("/");
+    app.clock.now += 15 * 86_400;
+
+    expect(midway.status).toBe(200);
+    expect((await member.get("/")).status).toBe(303);
+    const cookie = response.headers.getSetCookie().find((header) => header.startsWith("__Host-symbolon="));
+    expect(cookie).toContain(`Max-Age=${90 * 86_400}`);
   });
 });

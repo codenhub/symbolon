@@ -136,6 +136,12 @@ A new instance is closed: only administrators add users. To let others in, sign 
 
 With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
+## Sessions
+
+A session ends after 7 days without use or 30 days after sign-in, whichever comes first. To change either, open **Settings → Sessions**: the time without use goes from 15 minutes to 30 days, and the total length from 1 hour to 90 days, never shorter than the time without use.
+
+A shorter time applies at once: every open session already past it ends at its next request, so after an incident it cuts off old sessions without waiting. To end one user's sessions, choose **End every session** on their page under **Users**. A longer total length applies only from the next sign-in.
+
 ## Brute-force limits
 
 Symbolon limits guessing and email abuse on its own, in the database, so the limits hold across every container sharing it:

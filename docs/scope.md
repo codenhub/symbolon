@@ -95,7 +95,7 @@ symbolon/
 - Server-side sessions behind an opaque cookie: `HttpOnly`, `Secure`, `SameSite=Lax` or stricter, using the `__Host-` prefix.
 - **CSRF protection** on every state-changing form and API call.
 - Users can see their sessions and revoke them; admins can revoke any user's sessions.
-- Session lifetime: idle timeout plus an absolute timeout, and re-authentication for sensitive actions.
+- Session lifetime: idle timeout plus an absolute timeout, both set per instance, and re-authentication for sensitive actions.
 
 ### Roles and permissions
 

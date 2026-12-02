@@ -508,6 +508,16 @@ export const en = {
     registrationOpen: "Anyone can sign up",
     openNeedsMail: "Anyone signing up confirms their address by email, so set up email first.",
     mailNeededByOpen: "Anyone can sign up, which needs email. Choose another registration mode first.",
+    sessions: "Sessions",
+    sessionsIntro:
+      "A shorter time applies at once: sessions already past it end at their next request. A longer total length applies from the next sign-in.",
+    sessionIdle: "Sign out after this long without use, in minutes",
+    sessionIdleHint: "From 15 minutes to 43200 (30 days). The default is 10080 (7 days).",
+    sessionAbsolute: "Sign out this long after signing in, in minutes",
+    sessionAbsoluteHint:
+      "From 60 (1 hour) to 129600 (90 days), and at least the time without use. The default is 43200 (30 days).",
+    sessionInvalid: "Enter a whole number of minutes from {min} to {max}.",
+    sessionShorterThanIdle: "Enter at least the time without use.",
   },
   account: {
     title: "Your account",
