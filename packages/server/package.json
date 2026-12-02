@@ -12,6 +12,7 @@
     "styles": "node scripts/build-styles.mjs"
   },
   "dependencies": {
+    "@codenhub/crypto": "catalog:",
     "@codenhub/i18n": "catalog:",
     "@codenhub/jwt": "catalog:",
     "@codenhub/oidc": "catalog:",

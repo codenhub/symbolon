@@ -15,6 +15,7 @@
     "@symbolon/store-d1": "workspace:*"
   },
   "devDependencies": {
+    "@codenhub/crypto": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
     "miniflare": "catalog:",

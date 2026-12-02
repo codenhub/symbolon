@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: How the invariants turn into code, for anyone writing or reviewing a change.
 ---
 
@@ -12,7 +12,7 @@ scope: How the invariants turn into code, for anyone writing or reviewing a chan
 
 - **Random values** come from `crypto.getRandomValues` or `crypto.randomUUID`, through the core's randomness port once there is one. Never `Math.random`.
 - **High-entropy tokens** (session ids, codes, reset tokens, client secrets, the setup token) are stored as a SHA-256 digest, never the value. A leaked database then holds nothing a client can present. `@codenhub/oidc` already does this for its codes and tokens.
-- **Passwords** go through a memory-hard KDF where the runtime allows, with the algorithm and parameters stored next to each hash so they can be upgraded on login. [The scope](../scope.md#6-open-questions) has the open question on Argon2id and PBKDF2.
+- **Passwords** go through Argon2id on every runtime, as [the architecture](../architecture.md#users-and-sessions) describes, with the algorithm and parameters stored next to each hash so they can be upgraded on login.
 - **Recoverable secrets** (TOTP secrets, private signing keys) are encrypted with a key derived from `SYMBOLON_SECRET`, with an authenticated cipher (AES-GCM through Web Crypto), and a key id stored with each ciphertext so the master secret can be rotated later.
 - **Comparisons** of a secret or digest against input are constant-time.
 - **Showing a secret** happens once, in the response to the action that created it, and that response is `Cache-Control: no-store`.

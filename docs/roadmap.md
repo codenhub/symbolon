@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -40,6 +40,6 @@ These open questions from the scope are decided when the code that needs them is
 
 - Rate limiting per runtime, and whether 0.1 supports several Node.js instances: with brute-force protection.
 
-Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing per runtime](architecture.md#users-and-sessions). Password hashing on Workers was measured on local workerd only; a measurement on a real Workers plan is still owed.
+Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing](architecture.md#users-and-sessions). Its CPU time on Workers was measured by `@codenhub/crypto` on a deployed Worker and with Symbolon on local workerd; a measurement of Symbolon's own Worker on a paid plan is still owed.
 
 - An opt-out for automatic migrations, and the command that runs them by hand: before the first release that has a second migration.

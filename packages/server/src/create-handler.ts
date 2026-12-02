@@ -1,5 +1,4 @@
 import {
-  createPbkdf2Hasher,
   createSecretBox,
   createSigner,
   permissionsOf,
@@ -16,6 +15,7 @@ import {
 import { createTranslator, parseAcceptLanguage } from "./i18n";
 import { createOidcProvider } from "./oidc/provider";
 import { errorPage } from "./pages/layout";
+import { createArgon2idHasher } from "./passwords";
 import { BodyTooLargeError, readBody } from "./read-body";
 import { issuerUrl } from "./request-url";
 import { ROUTES } from "./routes";
@@ -42,7 +42,7 @@ export interface HandlerOptions {
    * the runtime's console.
    */
   readonly announce: (message: string) => void;
-  /** Hashes passwords. Defaults to PBKDF2, which every runtime runs; Node.js passes Argon2id. */
+  /** Hashes passwords. Defaults to Argon2id through `@codenhub/crypto`, the same hashes on every runtime. */
   readonly hasher?: PasswordHasher | undefined;
   /** The current time in seconds. Defaults to the system clock. */
   readonly now?: (() => number) | undefined;
@@ -137,7 +137,7 @@ function nowSeconds(): number {
 export function createHandler(options: HandlerOptions): Handler {
   const issuer = new URL(options.config.issuer);
   const isHttps = issuer.protocol === "https:";
-  const hasher = options.hasher ?? createPbkdf2Hasher();
+  const hasher = options.hasher ?? createArgon2idHasher();
   const now = options.now ?? nowSeconds;
   let services: Promise<Services> | undefined;
 

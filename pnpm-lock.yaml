@@ -189,6 +189,9 @@ settings:
 
 catalogs:
   default:
+    '@codenhub/crypto':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@codenhub/i18n':
       specifier: ^0.5.0
       version: 0.5.0
@@ -322,6 +325,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/store-d1
     devDependencies:
+      '@codenhub/crypto':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -356,6 +362,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@codenhub/crypto':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@codenhub/i18n':
         specifier: 'catalog:'
         version: 0.5.0
@@ -579,6 +588,10 @@ packages:
     peerDependenciesMeta:
       vitest:
         optional: true
+
+  '@codenhub/crypto@0.1.0':
+    resolution: {integrity: sha512-FB3C25UqUGGxXv43oApuV6KqszLaqcc1u4/dL7JVNd+AUOYQQhwQ2YEvnZMISKz6nYFYC9n4S8zOiRpPqc2XHg==}
+    engines: {node: '>=26'}
 
   '@codenhub/i18n@0.5.0':
     resolution: {integrity: sha512-feAxBBQ852rFpD6/oqU59T5A8xjg4BgdAhPS+OlDtdwaDChIYx7BbO6FeasXnJSG1HAf7HrMW5NSAXBjhpsr0Q==}
@@ -2143,6 +2156,8 @@ snapshots:
       undici: 7.30.2
     optionalDependencies:
       vitest: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
+
+  '@codenhub/crypto@0.1.0': {}
 
   '@codenhub/i18n@0.5.0': {}
 

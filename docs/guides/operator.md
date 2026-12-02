@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -99,6 +99,8 @@ pnpm --filter @symbolon/workers exec wrangler secret put SYMBOLON_SECRET
 pnpm --filter @symbolon/workers run deploy
 ```
 
+The Worker needs a [Workers paid plan](https://developers.cloudflare.com/workers/platform/pricing/). Every sign-in, sign-up and password change runs Argon2id on a password, which takes about 50 to 75 ms of CPU time, and the Free plan stops a request after 10 ms with error 1102.
+
 The Worker migrates D1 on the first request each instance serves. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
 
 ## Mail
@@ -144,7 +146,7 @@ Take a [backup](#backups) before upgrading: migrations only move forward.
 
 ## Moving between Docker and Workers
 
-The Node.js server hashes passwords with Argon2id, which Workers cannot check; Workers hashes them with PBKDF2, which the Node.js server checks and replaces with Argon2id at the next sign-in. A database moved from Docker to Workers therefore keeps its accounts, but users whose password was set on Node.js cannot sign in with it until it is reset.
+Both runtimes hash passwords with the same Argon2id and check each other's hashes, so a database moved from Docker to Workers, or back, keeps its accounts and their passwords.
 
 ## Backups
 

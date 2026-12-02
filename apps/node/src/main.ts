@@ -1,7 +1,6 @@
 import { ConfigError, createLogger, loadConfig } from "@symbolon/core";
 import { createHandler, ensureSetupToken, setupTokenNotice } from "@symbolon/server";
 
-import { createArgon2Hasher } from "./argon2";
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
 import { serve } from "./serve";
@@ -31,7 +30,7 @@ async function main(): Promise<void> {
   // The setup token is printed, never logged as a structured event: the console is the one channel that reaches
   // the operator of a fresh instance, and nobody else (docs/specs/invariants.md, invariant 2).
   const announce = (message: string): void => console.log(message);
-  const handler = createHandler({ config, store, logger, announce, hasher: createArgon2Hasher(), smtp: sendSmtp });
+  const handler = createHandler({ config, store, logger, announce, smtp: sendSmtp });
   const { server, port } = await serve(handler, {
     origin: new URL(config.issuer).origin,
     port: nodeConfig.port,

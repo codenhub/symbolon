@@ -17,14 +17,8 @@ export type * from "./mail";
 export type * from "./model";
 export {
   checkNewPassword,
-  createPbkdf2Hasher,
-  fromPhcBase64,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
-  normalizePassword,
-  PBKDF2_ITERATIONS,
-  PBKDF2_WORKERS_ITERATIONS,
-  toPhcBase64,
   type PasswordCheck,
   type PasswordHasher,
 } from "./passwords";
