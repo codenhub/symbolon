@@ -86,7 +86,7 @@ symbolon/
   - Store the algorithm and its parameters with each hash so you can upgrade transparently on login.
   - Set a minimum length, and optionally check against a breached-password list (an open question for privacy and dependencies).
 - **MFA:** TOTP with recovery codes in 0.1. Admins can require MFA per role or instance-wide.
-- **Passkeys (WebAuthn):** a strong candidate for 0.1 if they fit. Otherwise they're the first thing after 0.1. Design the authentication flow so additional factors and passwordless login slot in.
+- **Passkeys (WebAuthn):** the first thing after 0.1 (see [the open questions](#6-open-questions)). Design the authentication flow so additional factors and passwordless login slot in.
 - **Email flows** (verification, password reset, invites) go through a pluggable mail transport: SMTP on Node, and an HTTP mail API on Workers. Without mail configured, the instance still works: admins can set up users and generate reset links manually.
 - **Brute-force protection:** rate limits per account and per IP on login, MFA, reset, and the token endpoint, plus progressive delays. Any lockout must not let attackers lock out arbitrary users permanently.
 
@@ -193,9 +193,9 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 - **Rate limiting backing store** per runtime: an in-process limiter is fine for a single Node container, the database for multiple containers, and a Durable Object or D1 on Workers. What's the minimum honest implementation for 0.1? Decided: the database on every runtime ([architecture](architecture.md#brute-force-limits)).
 - **Multiple Node instances.** Is horizontal scaling a 0.1 goal, or is "one container, scale up" acceptable at first? This affects sessions, rate limits, and caches. Sessions and rate limits live in the database, so instances share them, and the one cache, the signing keys, is at most a minute stale ([architecture](architecture.md#several-instances)). Decided: several instances are supported with PostgreSQL ([operator guide](guides/operator.md#several-containers)).
 - **Roles in tokens:** the claim format, and whether apps can define their own app-scoped roles.
-- **Passkeys in 0.1** or right after?
+- **Passkeys in 0.1** or right after? Decided: right after. 0.1 already protects accounts with a password plus an authenticator app and recovery codes, which admins can require. Passkeys add their own enrollment, sign-in, recovery and dashboard pages on both runtimes, so they would hold up a release that is otherwise complete. Rejected: passkeys in 0.1, which delays it for a second strong factor when one already exists.
 - **Access token format** for the future data API. See section 4.
-- **Name collisions.** Check `symbolon` on npm, Docker Hub, and GitHub before settling on package scopes and the image name.
+- **Name collisions.** Check `symbolon` on npm, Docker Hub, and GitHub before settling on package scopes and the image name. Decided: the npm scope `@symbolon` and the package `symbolon` are reserved for the project, the repository is `codenhub/symbolon`, and the image is published as `ghcr.io/codenhub/symbolon`, next to the code it is built from. On Docker Hub and as a GitHub account, `symbolon` belongs to unrelated users, so neither carries the project's name; `codenhub/symbolon` is free on Docker Hub if a mirror is ever wanted.
 
 ---
 
