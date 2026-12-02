@@ -10,6 +10,8 @@ import { html } from "./web/html";
 export const RESET_LINK_SECONDS = 3600;
 /** How long a link to confirm an email address works. */
 export const CONFIRM_LINK_SECONDS = 86_400;
+/** How long an invitation works: long enough to reach someone who is away for a weekend. */
+export const INVITATION_LINK_SECONDS = 7 * 86_400;
 
 interface Email {
   readonly subject: string;
@@ -122,6 +124,43 @@ export function emailChangedEmail(t: Translate, context: Context, to: string, ne
     subject: t("mail.changedSubject"),
     paragraphs: [t("mail.changed", { site: site(context), email: newEmail })],
     closing: t("mail.changedHelp", { site: site(context) }),
+  });
+}
+
+/** The email, to someone signing up, with the link that confirms their address and creates the account. */
+export function signUpEmail(t: Translate, context: Context, to: string, url: string): Mail {
+  return compose(t, context, to, {
+    subject: t("mail.signUpSubject", { site: site(context) }),
+    paragraphs: [t("mail.signUp", { site: site(context), hours: hours(CONFIRM_LINK_SECONDS) })],
+    link: { url, label: t("mail.signUpLink") },
+    closing: t("mail.signUpIgnore"),
+  });
+}
+
+/**
+ * The email with an invitation. It names the inviter by their address, not their name: anyone may invite in
+ * invite-only mode, and a name is free text that would go out under the instance's domain.
+ */
+export function invitationEmail(t: Translate, context: Context, to: string, url: string, inviter: string): Mail {
+  return compose(t, context, to, {
+    subject: t("mail.invitationSubject", { site: site(context) }),
+    paragraphs: [t("mail.invitation", { site: site(context), inviter, days: INVITATION_LINK_SECONDS / 86_400 })],
+    link: { url, label: t("mail.invitationLink") },
+    closing: t("mail.invitationIgnore"),
+  });
+}
+
+/** The email, to an address that has an account, that answers a sign-up or an invitation to it. */
+export function alreadyRegisteredEmail(t: Translate, context: Context, to: string, inviter?: string): Mail {
+  return compose(t, context, to, {
+    subject: t("mail.registeredSubject", { site: site(context) }),
+    paragraphs: [
+      inviter === undefined
+        ? t("mail.registeredSignUp", { site: site(context) })
+        : t("mail.registeredInvited", { site: site(context), inviter }),
+    ],
+    link: { url: new URL("/login", context.services.config.issuer).href, label: t("mail.registeredLink") },
+    closing: t("mail.registeredHelp"),
   });
 }
 

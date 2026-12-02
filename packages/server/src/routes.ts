@@ -12,6 +12,7 @@ import { loginRoutes } from "./pages/login";
 import { logoutRoutes } from "./pages/logout";
 import { mfaRoutes } from "./pages/mfa";
 import { passwordRoutes } from "./pages/password";
+import { registerRoutes } from "./pages/register";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
 import { STYLES } from "./web/styles.generated";
@@ -62,6 +63,7 @@ export const ROUTES: readonly AppRoute[] = [
   ...accountRoutes,
   ...passwordRoutes,
   ...emailRoutes,
+  ...registerRoutes,
   ...userRoutes,
   ...settingsRoutes,
   ...roleRoutes,

@@ -5,6 +5,7 @@ import { mailSettings } from "../mail";
 import { isMfaLocked, isMfaRequired } from "../mfa";
 import { createFlow } from "../oidc/flows";
 import { endSession } from "../oidc/logout";
+import { registrationMode } from "../registration";
 import { renewSession, startSession } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
@@ -100,6 +101,8 @@ async function loginPage(
   const { flow } = state;
   // A reset link needs mail, and someone confirming their password is already signed in.
   const canReset = state.isReauth !== true && (await mailSettings(context.services)) !== undefined;
+  // Signing up confirms the address by email, so it is offered only with mail.
+  const canRegister = canReset && (await registrationMode(context.services.store)) === "open";
   return page(context, {
     title: t("login.title"),
     status: state.status,
@@ -163,6 +166,12 @@ async function loginPage(
         canReset &&
         html`
           <p class="text-body"><a href="/password/forgot">${t("login.forgot")}</a></p>
+        `
+      }
+      ${
+        canRegister &&
+        html`
+          <p class="text-body"><a href="/register">${t("login.register")}</a></p>
         `
       }
     `,

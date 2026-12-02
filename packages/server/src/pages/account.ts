@@ -11,6 +11,7 @@ import { auditBy, formatTime, table } from "../admin/layout";
 import { mailSettings } from "../mail";
 import { confirmTotp, isMfaRequired, pendingTotpSecret, recoveryHashes } from "../mfa";
 import { endingSessions } from "../oidc/logout";
+import { registrationMode } from "../registration";
 import type { SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -33,6 +34,7 @@ const NOTICES = [
   "otherSessionsEnded",
   "appRemoved",
   "confirmationSent",
+  "invitationSent",
 ] as const;
 
 const profileForm = searchParams(object({ name: string({ trim: true, max: MAX_NAME_LENGTH }) }));
@@ -75,8 +77,9 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const { store } = context.services;
   const { user, session: current } = me(context);
   const errors = state.errors ?? {};
-  const [settings, factor, isRequired, sessions, consents, apps] = await Promise.all([
+  const [settings, mode, factor, isRequired, sessions, consents, apps] = await Promise.all([
     mailSettings(context.services),
+    registrationMode(store),
     store.mfa.findTotp(user.id),
     isMfaRequired(store, user.id),
     store.sessions.listForUser(user.id),
@@ -159,6 +162,18 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           </div>
         `,
   );
+
+  // In open mode anyone signs up, so there is no one to invite.
+  const invite =
+    settings !== undefined &&
+    mode === "invite_only" &&
+    section(
+      t("account.invite"),
+      html`
+        <p class="text-body">${t("account.inviteIntro")}</p>
+        <div class="cluster"><a class="btn secondary" href="/account/invite">${t("account.inviteSomeone")}</a></div>
+      `,
+    );
 
   const live = sessions.filter((session) => session.expiresAt > context.now && session.level === "full");
   const others = live.filter((session) => session.id !== current.id);
@@ -246,7 +261,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         `
       }
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${password} ${mfa}
-      ${sessionList} ${appList}
+      ${invite} ${sessionList} ${appList}
     `,
   });
 }
