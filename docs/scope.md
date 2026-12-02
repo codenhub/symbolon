@@ -123,8 +123,8 @@ From the dashboard, admins can:
 
 - Discovery, JWKS, authorization, token, and userinfo, all through `@codenhub/oidc/provider` with Symbolon's store adapters.
 - **Signing key rotation:** a new key is published in JWKS before it starts signing, and old keys stay published until the tokens they signed have expired. Admins trigger rotation from the dashboard; scheduled rotation is a candidate.
-- **Logout:** usable SSO needs at least RP-initiated logout, and back-channel logout is strongly preferred. `oidc` 0.1.0 provides both. Treat them as part of Symbolon 0.1.
-- **The OpenID conformance suite** (Basic OP and Config OP plans) runs against a deployed Symbolon instance. This doubles as `@codenhub/oidc`'s 0.1 gate.
+- **Logout:** RP-initiated logout and back-channel logout, both through `@codenhub/oidc/provider`. The provider keeps no sessions, so Symbolon tracks which clients each session signed in to and sends their back-channel logout requests.
+- **The OpenID conformance suite** (Basic OP and Config OP plans) runs against a deployed Symbolon instance.
 
 ### User-facing pages
 
