@@ -83,6 +83,14 @@ To build the image from a checkout, from the repository root:
 docker build -f apps/node/Dockerfile -t symbolon .
 ```
 
+### Several containers
+
+Several containers can serve one instance behind a load balancer, with PostgreSQL: SQLite is one file on one host. Give every container the same `SYMBOLON_ISSUER`, `SYMBOLON_SECRET` and `SYMBOLON_DATABASE`. Sessions, sign-in limits and everything else live in the database, so any container answers any request, and no sticky sessions are needed.
+
+- **The setup token** appears in the log of the container that served `/setup`. Read every container's log, or start one container until the owner exists.
+- **A rotated signing key** reaches every container within a minute. It only starts signing a day later, so nothing waits on it.
+- **Upgrades** migrate once, even when containers start together; to migrate as a separate step, see [upgrades](#upgrades).
+
 ## Cloudflare Workers
 
 The Worker uses D1 for storage. From a checkout of a release tag:
