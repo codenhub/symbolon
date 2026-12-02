@@ -137,7 +137,7 @@ Check that the library, or your code with it:
 
 PKCE ties the code to the browser that started the sign-in, so a code stolen on the way cannot be redeemed elsewhere. Symbolon requires it from every app by default, and always from a public app.
 
-An administrator may turn **Require PKCE** off for an app with a client secret whose library cannot send a code challenge. Such an app must then send a `nonce`, and check it in the ID token, since without PKCE the `nonce` is what ties the response to its request. A request with neither is refused with `invalid_request`.
+An administrator may turn **Require PKCE** off for an app with a client secret whose library cannot send a code challenge. Such an app must then send a `nonce`, and check it in the ID token, since without PKCE the `nonce` is what ties the response to its request. A request with neither is refused with `invalid_request`, although OpenID Connect makes the `nonce` optional in the code flow, so the OpenID conformance test that sends neither fails against Symbolon by design.
 
 ## Scopes and claims
 
