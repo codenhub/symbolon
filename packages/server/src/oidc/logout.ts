@@ -74,6 +74,30 @@ export async function endSession(context: Context, signedIn: SignedIn, action: s
 }
 
 /**
+ * Makes a change that ends some sessions of a user, such as signing out their other devices, and then tells each
+ * app signed in during one of them, with a logout token for that session.
+ *
+ * @param context - The request.
+ * @param userId - The user.
+ * @param sessionIds - The sessions the change ends.
+ * @param change - The store call that ends them, in one transaction with its audit entry.
+ */
+export async function endingSessions(
+  context: Context,
+  userId: string,
+  sessionIds: readonly string[],
+  change: () => Promise<void>,
+): Promise<void> {
+  const { store } = context.services;
+  // Read first: ending a session deletes the records that name its apps.
+  const ended = await Promise.all(
+    sessionIds.map(async (id) => ({ id, clientIds: await store.oidc.clientsForSession(id) })),
+  );
+  await change();
+  await Promise.all(ended.map(({ id, clientIds }) => notifyLogout(context.services, clientIds, userId, id)));
+}
+
+/**
  * Makes a change that ends every session of a user, such as disabling them, and then tells each app the user
  * signed in to, with a logout token for the user rather than for one session.
  *

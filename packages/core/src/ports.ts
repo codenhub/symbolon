@@ -155,6 +155,12 @@ export interface RoleStore {
     audit: AuditEntry,
   ): Promise<void>;
   /**
+   * Sets whether a role's members must sign in with a second factor. Built-in roles may require it too.
+   *
+   * @throws {StoreError} `not_found`.
+   */
+  setRequiresMfa(id: string, requiresMfa: boolean, at: number, audit: AuditEntry): Promise<void>;
+  /**
    * Deletes a custom role and its memberships.
    *
    * @throws {StoreError} `not_found`, including for a built-in role.

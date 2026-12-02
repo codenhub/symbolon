@@ -188,7 +188,11 @@ async function userPage(
   const canChange = context.permissions.has("users:write") && mayGrant(mine, target.roles);
   const isSelf = user.id === self.id;
   const errors = state.errors ?? {};
-  const [roles, sessions] = await Promise.all([store.roles.list(), store.sessions.listForUser(user.id)]);
+  const [roles, sessions, factor] = await Promise.all([
+    store.roles.list(),
+    store.sessions.listForUser(user.id),
+    store.mfa.findTotp(user.id),
+  ]);
   const now = context.now;
   const liveSessions = sessions.filter((session) => session.expiresAt > now && session.level === "full");
 
@@ -205,6 +209,10 @@ async function userPage(
       <div class="cluster">
         <dt class="text-label">${t("users.lastSignIn")}</dt>
         <dd>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</dd>
+      </div>
+      <div class="cluster">
+        <dt class="text-label">${t("users.mfa")}</dt>
+        <dd>${factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff")}</dd>
       </div>
       <div class="cluster">
         <dt class="text-label">${t("users.id")}</dt>
@@ -303,6 +311,15 @@ async function userPage(
             ${csrfField(context)}
             <button class="btn secondary" type="submit">${t("users.createLink")}</button>
           </form>
+          ${
+            factor !== undefined &&
+            html`
+              <form method="post" action="/admin/users/${user.id}/mfa/remove">
+                ${csrfField(context)}
+                <button class="btn destructive secondary" type="submit">${t("users.removeMfa")}</button>
+              </form>
+            `
+          }
           ${
             !isSelf &&
             html`
@@ -653,6 +670,22 @@ export const userRoutes: readonly AppRoute[] = [
         ),
       );
       return redirect(`/admin/users/${user.id}?done=sessionsEnded`);
+    }),
+  },
+  {
+    method: "POST",
+    path: "/admin/users/:id/mfa/remove",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { user } = target;
+      const { store } = context.services;
+      // For a user who lost their authenticator and their recovery codes: they sign in with the password alone, or
+      // set up a new authenticator at their next sign-in when one is required of them.
+      if ((await store.mfa.findTotp(user.id)) !== undefined) {
+        await store.mfa.removeTotp(user.id, auditBy(context, "user.mfa_reset", { type: "user", id: user.id }));
+      }
+      return redirect(`/admin/users/${user.id}?done=mfaRemoved`);
     }),
   },
   {

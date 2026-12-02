@@ -231,6 +231,12 @@ export const MIGRATIONS: readonly Migration[] = [
     sqlite: ["ALTER TABLE apps ADD COLUMN require_pkce INTEGER NOT NULL DEFAULT 1"],
     postgres: ["ALTER TABLE apps ADD COLUMN require_pkce INTEGER NOT NULL DEFAULT 1"],
   },
+  {
+    // No role requires a second factor until an admin says so, the built-in ones included.
+    id: "0004_role_require_mfa",
+    sqlite: ["ALTER TABLE roles ADD COLUMN require_mfa INTEGER NOT NULL DEFAULT 0"],
+    postgres: ["ALTER TABLE roles ADD COLUMN require_mfa INTEGER NOT NULL DEFAULT 0"],
+  },
 ];
 
 /**

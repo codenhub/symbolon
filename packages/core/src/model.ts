@@ -46,6 +46,8 @@ export interface Role {
   readonly permissions: readonly string[];
   /** Built-in roles cannot be renamed or deleted, and their permissions cannot be edited. */
   readonly isBuiltin: boolean;
+  /** Whether its members must sign in with a second factor. Any role may require it, built-in ones included. */
+  readonly requiresMfa: boolean;
   /** When the role was created. */
   readonly createdAt: number;
   /** When the role last changed. */
@@ -61,7 +63,10 @@ export interface Session {
   readonly id: string;
   /** Whose session it is. */
   readonly userId: string;
-  /** `partial` after the password when a second factor is still due; `full` once the user is signed in. */
+  /**
+   * Always `full` for now: a sign-in that still owes a second factor is a flow, not a session
+   * (docs/architecture.md, "Second factor"). `partial` is kept for a later factor that may need one.
+   */
   readonly level: "partial" | "full";
   /** When the user last authenticated, which the ID token's `auth_time` reports. */
   readonly authTime: number;

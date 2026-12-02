@@ -2,12 +2,14 @@ import { appRoutes } from "./admin/apps";
 import { auditRoutes } from "./admin/audit";
 import { keyRoutes } from "./admin/keys";
 import { roleRoutes } from "./admin/roles";
+import { settingsRoutes } from "./admin/settings";
 import { userRoutes } from "./admin/users";
 import { protocolRoutes } from "./oidc/routes";
+import { accountRoutes } from "./pages/account";
 import { authorizeRoutes } from "./pages/authorize";
-import { homeRoutes } from "./pages/home";
 import { loginRoutes } from "./pages/login";
 import { logoutRoutes } from "./pages/logout";
+import { mfaRoutes } from "./pages/mfa";
 import { passwordRoutes } from "./pages/password";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
@@ -53,11 +55,13 @@ export const ROUTES: readonly AppRoute[] = [
   ...protocolRoutes,
   ...setupRoutes,
   ...loginRoutes,
+  ...mfaRoutes,
   ...logoutRoutes,
   ...authorizeRoutes,
-  ...homeRoutes,
+  ...accountRoutes,
   ...passwordRoutes,
   ...userRoutes,
+  ...settingsRoutes,
   ...roleRoutes,
   ...appRoutes,
   ...keyRoutes,

@@ -2,7 +2,7 @@ import type { Permission } from "@symbolon/core";
 
 /** One part of the dashboard, shown to users whose roles grant its permission. */
 export interface Section {
-  readonly key: "users" | "roles" | "apps" | "keys" | "audit";
+  readonly key: "users" | "roles" | "apps" | "keys" | "audit" | "settings";
   readonly path: string;
   /** The permission that lets a user see the section. */
   readonly permission: Permission;
@@ -15,6 +15,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "apps", path: "/admin/apps", permission: "apps:read" },
   { key: "keys", path: "/admin/keys", permission: "keys:write" },
   { key: "audit", path: "/admin/audit", permission: "audit:read" },
+  { key: "settings", path: "/admin/settings", permission: "settings:write" },
 ];
 
 /**

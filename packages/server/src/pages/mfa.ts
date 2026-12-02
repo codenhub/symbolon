@@ -1,0 +1,317 @@
+import { object, searchParams, string } from "@codenhub/validation";
+import { randomId, totpUri, type User } from "@symbolon/core";
+import { encode } from "uqr";
+
+import { checkSecondFactor, confirmTotp, countMfaFailure, isMfaLocked, pendingTotpSecret } from "../mfa";
+import { deleteFlow, findFlow, type SignInFlow } from "../oidc/flows";
+import type { AppRoute, Context } from "../web/context";
+import { html, type Html } from "../web/html";
+import { redirect } from "../web/responses";
+import { loginFlow } from "./authorize";
+import { csrfField, field, formAlert } from "./forms";
+import { errorPage, page } from "./layout";
+import { afterSignIn, signInAs } from "./login";
+
+/** The longest code accepted: a recovery code typed with spaces fits. */
+const MAX_CODE_LENGTH = 64;
+
+const codeForm = searchParams(
+  object({
+    sign_in: string({ max: 128 }),
+    code: string({ trim: true, max: MAX_CODE_LENGTH }),
+  }),
+);
+
+/**
+ * Draws a QR code as inline SVG, black on white whatever the page's colours, so a phone's camera reads it.
+ *
+ * @param text - What it encodes.
+ * @param label - What it is, for screen readers.
+ * @returns The markup.
+ */
+export function qrCode(text: string, label: string): Html {
+  const { data, size } = encode(text, { ecc: "M", border: 4 });
+  let path = "";
+  for (const [y, row] of data.entries()) {
+    for (const [x, isDark] of row.entries()) {
+      if (isDark) {
+        path += `M${x} ${y}h1v1h-1z`;
+      }
+    }
+  }
+  return html`
+    <svg
+      class="qr"
+      role="img"
+      aria-label="${label}"
+      viewBox="0 0 ${size} ${size}"
+      width="${size * 5}"
+      height="${size * 5}"
+      shape-rendering="crispEdges"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <rect width="${size}" height="${size}" fill="#fff" />
+      <path d="${path}" fill="#000" />
+    </svg>
+  `;
+}
+
+/**
+ * The steps of adding an authenticator: the QR code, the key to type instead, and the field for its first code.
+ *
+ * @param context - The request.
+ * @param options - Whose authenticator, its secret, where the form posts, and the hidden fields it carries.
+ * @returns The markup.
+ */
+export function totpSetup(
+  context: Context,
+  options: {
+    readonly user: User;
+    readonly secret: string;
+    readonly action: string;
+    readonly hidden?: Html | undefined;
+    readonly error?: string | undefined;
+  },
+): Html {
+  const { t } = context;
+  const uri = totpUri({
+    issuer: new URL(context.services.config.issuer).host,
+    account: options.user.email,
+    secret: options.secret,
+  });
+  const key = options.secret.match(/.{1,4}/g)?.join(" ") ?? options.secret;
+  return html`
+    <ol class="stack">
+      <li class="stack">
+        <p class="text-body">${t("mfa.scan")}</p>
+        ${qrCode(uri, t("mfa.qrLabel"))}
+        <p class="text-body hint">
+          ${t("mfa.typeKey")}
+          <code class="code" id="totp-key">${key}</code>
+        </p>
+        <p class="text-body hint"><a href="${uri}">${t("mfa.openApp")}</a></p>
+      </li>
+      <li class="stack">
+        <form class="stack" method="post" action="${options.action}" novalidate>
+          ${csrfField(context)} ${options.hidden}
+          ${field({
+            name: "code",
+            label: t("mfa.firstCode"),
+            type: "text",
+            autocomplete: "one-time-code",
+            error: options.error,
+            maxLength: MAX_CODE_LENGTH,
+            hasFocus: options.error !== undefined,
+          })}
+          <div class="cluster"><button class="btn primary" type="submit">${t("mfa.turnOn")}</button></div>
+        </form>
+      </li>
+    </ol>
+  `;
+}
+
+/**
+ * Recovery codes, shown once: the page that shows them must not be cached.
+ *
+ * @param context - The request.
+ * @param codes - The codes.
+ * @returns The markup.
+ */
+export function recoveryCodeList(context: Context, codes: readonly string[]): Html {
+  const { t } = context;
+  return html`
+    <p class="text-body">${t("mfa.recoveryIntro")}</p>
+    <ul class="card stack tight" id="recovery-codes">
+      ${codes.map(
+        (code) => html`
+          <li><code class="code">${code}</code></li>
+        `,
+      )}
+    </ul>
+    <p class="text-body hint">${t("mfa.recoveryOnce")}</p>
+  `;
+}
+
+/** A sign-in waiting for its second step, with the user it is for, when they may still sign in. */
+interface PendingSignIn {
+  readonly id: string;
+  readonly flow: SignInFlow;
+  readonly user: User;
+  /** Where the forms of an authorization flow may end: the app's redirect URI. */
+  readonly formTargets: readonly string[] | undefined;
+  readonly appName: string | undefined;
+}
+
+async function findSignIn(
+  context: Context,
+  id: string | null,
+  stage: SignInFlow["stage"],
+): Promise<PendingSignIn | undefined> {
+  const found = await findFlow(context, id);
+  if (id === null || found === undefined || found.flow.kind !== "sign_in" || found.flow.stage !== stage) {
+    return undefined;
+  }
+  const user = (await context.services.store.users.findById(found.flow.userId))?.user;
+  if (user === undefined || user.status !== "active") {
+    return undefined;
+  }
+  const authorize = await loginFlow(context, found.flow.authorizeFlow ?? null);
+  return {
+    id,
+    flow: found.flow,
+    user,
+    formTargets: authorize === undefined ? undefined : [authorize.flow.interaction.redirectUri],
+    appName: authorize?.appName,
+  };
+}
+
+function expired(context: Context): Response {
+  return errorPage(context, 400, context.t("mfa.expired"));
+}
+
+function signInField(signIn: PendingSignIn): Html {
+  return html`
+    <input type="hidden" name="sign_in" value="${signIn.id}" />
+  `;
+}
+
+function codePage(context: Context, signIn: PendingSignIn, error?: string, status?: number): Response {
+  const { t } = context;
+  return page(context, {
+    title: t("mfa.codeTitle"),
+    status,
+    formTargets: signIn.formTargets,
+    body: html`
+      ${
+        signIn.appName !== undefined &&
+        html`
+          <p class="text-body">${t("authorize.loginFor", { app: signIn.appName })}</p>
+        `
+      }
+      <p class="text-body">${t("mfa.codeIntro")}</p>
+      ${formAlert(error)}
+      <form class="stack" method="post" action="/login/code" novalidate>
+        ${csrfField(context)} ${signInField(signIn)}
+        ${field({
+          name: "code",
+          label: t("mfa.code"),
+          type: "text",
+          autocomplete: "one-time-code",
+          hint: t("mfa.codeHint"),
+          maxLength: MAX_CODE_LENGTH,
+          hasFocus: true,
+        })}
+        <div class="cluster"><button class="btn primary" type="submit">${t("login.submit")}</button></div>
+      </form>
+    `,
+  });
+}
+
+function setupPage(context: Context, signIn: PendingSignIn, secret: string, error?: string): Response {
+  const { t } = context;
+  return page(context, {
+    title: t("mfa.setupTitle"),
+    status: error === undefined ? undefined : 400,
+    formTargets: signIn.formTargets,
+    body: html`
+      <p class="text-body">${t("mfa.requiredIntro")}</p>
+      ${totpSetup(context, { user: signIn.user, secret, action: "/login/setup", hidden: signInField(signIn), error })}
+    `,
+  });
+}
+
+// Too many wrong codes: the sign-in ends, and the password must be typed again.
+function tooMany(context: Context): Response {
+  return errorPage(context, 429, context.t("mfa.locked"));
+}
+
+/** `/login/code` and `/login/setup`: the second step of a sign-in, after the password. */
+export const mfaRoutes: readonly AppRoute[] = [
+  {
+    method: "GET",
+    path: "/login/code",
+    access: "public",
+    async handle(context) {
+      const signIn = await findSignIn(context, context.url.searchParams.get("sign_in"), "verify");
+      return signIn === undefined ? expired(context) : codePage(context, signIn);
+    },
+  },
+  {
+    method: "POST",
+    path: "/login/code",
+    access: "public",
+    async handle(context) {
+      const parsed = codeForm(context.form);
+      const signIn = parsed.ok ? await findSignIn(context, parsed.value.sign_in, "verify") : undefined;
+      if (!parsed.ok || signIn === undefined) {
+        return expired(context);
+      }
+      const { user, flow } = signIn;
+      if (await isMfaLocked(context, user.id)) {
+        await deleteFlow(context, signIn.id);
+        return tooMany(context);
+      }
+      const amr = await checkSecondFactor(context, user.id, parsed.value.code);
+      if (amr === undefined) {
+        if (!(await countMfaFailure(context, user.id, signIn.id))) {
+          await deleteFlow(context, signIn.id);
+          return tooMany(context);
+        }
+        return codePage(context, signIn, context.t("mfa.wrongCode"), 401);
+      }
+      await deleteFlow(context, signIn.id);
+      await signInAs(context, user, amr, flow.authorizeFlow);
+      return redirect(afterSignIn(flow.next, flow.authorizeFlow));
+    },
+  },
+  {
+    method: "GET",
+    path: "/login/setup",
+    access: "public",
+    async handle(context) {
+      const signIn = await findSignIn(context, context.url.searchParams.get("sign_in"), "enroll");
+      const secret = signIn === undefined ? undefined : await pendingTotpSecret(context, signIn.user.id);
+      return signIn === undefined || secret === undefined ? expired(context) : setupPage(context, signIn, secret);
+    },
+  },
+  {
+    method: "POST",
+    path: "/login/setup",
+    access: "public",
+    async handle(context) {
+      const { t } = context;
+      const parsed = codeForm(context.form);
+      const signIn = parsed.ok ? await findSignIn(context, parsed.value.sign_in, "enroll") : undefined;
+      if (!parsed.ok || signIn === undefined) {
+        return expired(context);
+      }
+      const { user, flow } = signIn;
+      const codes = await confirmTotp(context, user.id, parsed.value.code, {
+        id: randomId(),
+        at: context.now,
+        action: "user.mfa_enabled",
+        actor: { type: "user", id: user.id },
+        targetType: "user",
+        targetId: user.id,
+        ip: context.ip,
+      });
+      if (codes === undefined) {
+        const secret = await pendingTotpSecret(context, user.id);
+        return secret === undefined ? expired(context) : setupPage(context, signIn, secret, t("mfa.wrongCode"));
+      }
+      await deleteFlow(context, signIn.id);
+      await signInAs(context, user, ["pwd", "otp", "mfa"], flow.authorizeFlow);
+      const response = page(context, {
+        title: t("mfa.recoveryTitle"),
+        body: html`
+          ${recoveryCodeList(context, codes)}
+          <div class="cluster">
+            <a class="btn primary" href="${afterSignIn(flow.next, flow.authorizeFlow)}">${t("mfa.continue")}</a>
+          </div>
+        `,
+      });
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    },
+  },
+];

@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import {
   addUser,
   Browser,
+  codeAt,
   csrfOf,
+  enroll,
+  enterCode,
   instance,
   ISSUER,
   PASSWORD,
@@ -331,6 +334,7 @@ describe("authorization", () => {
       description: "",
       permissions: [],
       isBuiltin: false,
+      requiresMfa: false,
       createdAt: START,
       updatedAt: START,
     };
@@ -385,6 +389,7 @@ describe("authorization", () => {
       description: "",
       permissions: [],
       isBuiltin: false,
+      requiresMfa: false,
       createdAt: START,
       updatedAt: START,
     };
@@ -425,6 +430,40 @@ describe("authorization", () => {
       targetId: CLIENT_ID,
       details: { reason: "code_replayed" },
     });
+  });
+});
+
+describe("second factor", () => {
+  it("shouldAskForTheCodeInsideTheFlowAndReportItInTheIdToken", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const first = new Browser(app.handler);
+    await signIn(first, "member@example.com");
+    const { secret } = await enroll(app, first);
+    const browser = new Browser(app.handler);
+    const { url, verifier } = await request();
+
+    const login = await follow(browser, await browser.get(url));
+    const flow = /name="flow" value="([^"]+)"/.exec(await login.text())?.[1] ?? "";
+    const form = await browser.get(`/login?flow=${flow}`);
+    const password = await browser.post("/login", {
+      csrf: csrfOf(await form.text()),
+      email: "member@example.com",
+      password: PASSWORD,
+      flow,
+    });
+    const location = password.headers.get("Location") ?? "";
+    expect(location.startsWith("/login/code?sign_in=")).toBe(true);
+    const codePage = await browser.get(location);
+    expect(codePage.headers.get("Content-Security-Policy")).toContain("form-action 'self' https://notes.example;");
+    expect(await codePage.text()).toContain("Sign in to continue to Notes.");
+    const done = await enterCode(browser, location, await codeAt(app, secret));
+    expect(done.headers.get("Location")).toBe(`/authorize/continue?flow=${flow}`);
+    const code = atApp(await follow(browser, done)).get("code") ?? "";
+    const tokens = (await (await exchange(app, code, verifier)).json()) as Tokens;
+
+    expect(await verifyIdToken(app, tokens.id_token)).toMatchObject({ amr: ["pwd", "otp", "mfa"] });
   });
 });
 
@@ -558,6 +597,33 @@ describe("logout", () => {
     expect(response.headers.get("Location")).toBe("/login");
     expect(app.sent).toHaveLength(1);
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
+  });
+});
+
+describe("account page", () => {
+  it("shouldTellTheAppsOfADeviceTheUserSignsOut", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    await addApp(app, { isFirstParty: true, backchannelLogoutUri: BACKCHANNEL_URI });
+    const browser = new Browser(app.handler);
+    const other = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    await signIn(other, "member@example.com");
+    await signInToApp(app, other);
+    const sessions = await app.store.sessions.listForUser(user.id);
+    const [otherSession] = await Promise.all(
+      sessions.map(async (session) =>
+        (await app.store.oidc.clientsForSession(session.id)).length > 0 ? session : undefined,
+      ),
+    ).then((found) => found.filter((session) => session !== undefined));
+
+    const response = await browser.submit("/", {}, "/account/sessions/end-others");
+
+    expect(response.headers.get("Location")).toBe("/?done=otherSessionsEnded");
+    expect(app.sent.map((sent) => sent.url)).toEqual([BACKCHANNEL_URI]);
+    const logoutToken = new URLSearchParams(await app.sent[0]?.text()).get("logout_token") ?? "";
+    const payload: unknown = JSON.parse(new TextDecoder().decode(decodeBase64Url(logoutToken.split(".")[1] ?? "")));
+    expect(payload).toMatchObject({ sub: user.id, sid: otherSession?.id, aud: CLIENT_ID });
   });
 });
 

@@ -3,7 +3,18 @@ import { hashClientSecret } from "@codenhub/oidc/provider";
 import { randomId, type Role, type User } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
-import { addUser, Browser, csrfOf, instance, type Instance, PASSWORD, signIn, START } from "../../tests/browser";
+import {
+  addUser,
+  Browser,
+  csrfOf,
+  enroll,
+  instance,
+  type Instance,
+  PASSWORD,
+  signIn,
+  START,
+} from "../../tests/browser";
+import { MFA_REQUIRED_SETTING } from "../mfa";
 import { RECENT_AUTH_SECONDS } from "../sessions";
 import { isAcceptableRedirectUri, isHttpsUrl } from "./urls";
 
@@ -31,6 +42,7 @@ async function addRole(app: Instance, name: string, permissions: readonly string
     description: "",
     permissions,
     isBuiltin: false,
+    requiresMfa: false,
     createdAt: START,
     updatedAt: START,
   };
@@ -457,5 +469,56 @@ describe("isAcceptableRedirectUri", () => {
     expect(refused.filter((value) => isAcceptableRedirectUri(value))).toEqual([]);
     expect(isHttpsUrl("https://app.example/logout")).toBe(true);
     expect(isHttpsUrl("http://localhost/logout")).toBe(false);
+  });
+});
+
+describe("second factor", () => {
+  it("shouldRemoveAUsersAuthenticatorForAnAdminWhoMayChangeThem", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const { user: member, browser: memberBrowser } = await signedIn(app, "member@example.com", []);
+    await enroll(app, memberBrowser);
+
+    const page = await (await browser.get(`/admin/users/${member.id}`)).text();
+    const response = await browser.post(`/admin/users/${member.id}/mfa/remove`, { csrf: csrfOf(page) });
+
+    expect(page).toContain(`action="/admin/users/${member.id}/mfa/remove"`);
+    expect(response.headers.get("Location")).toBe(`/admin/users/${member.id}?done=mfaRemoved`);
+    expect(await app.store.mfa.findTotp(member.id)).toBeUndefined();
+    const entries = await app.store.audit.list({ action: "user.mfa_reset", limit: 10, offset: 0 });
+    expect(entries.items.map((entry) => entry.targetId)).toEqual([member.id]);
+  });
+
+  it("shouldLetOnlyAnAdminHoldingWhatARoleGrantsRequireItOfItsMembers", async () => {
+    const app = await instance();
+    const editor = await addRole(app, "Role editor", ["roles:read", "roles:write"]);
+    const { browser: limited } = await signedIn(app, "editor@example.com", [editor.id]);
+    const { browser: owner } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const refused = await limited.submit("/admin/roles/admin", { require: "1" }, "/admin/roles/admin/mfa");
+    const page = await (await owner.get("/admin/roles/admin")).text();
+    const allowed = await owner.post("/admin/roles/admin/mfa", { csrf: csrfOf(page), require: "1" });
+
+    expect(refused.status).toBe(403);
+    expect(page).toContain('action="/admin/roles/admin/mfa"');
+    expect(allowed.headers.get("Location")).toBe("/admin/roles/admin?done=saved");
+    expect((await app.store.roles.find("admin"))?.requiresMfa).toBe(true);
+    expect(await (await owner.get("/admin/roles/admin")).text()).toContain("Stop requiring it");
+  });
+
+  it("shouldRequireItOfEveryoneFromTheSettingsPage", async () => {
+    const app = await instance();
+    const { browser: owner } = await signedIn(app, "owner@example.com", ["owner"]);
+    const { browser: member } = await signedIn(app, "member@example.com", []);
+
+    const on = await owner.submit("/admin/settings", { mfa_required: "on" });
+    const isOn = await app.store.settings.get(MFA_REQUIRED_SETTING);
+    const off = await owner.submit("/admin/settings", {});
+
+    expect(on.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(isOn).toBe(true);
+    expect(off.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(await app.store.settings.get(MFA_REQUIRED_SETTING)).toBe(false);
+    expect((await member.get("/admin/settings")).status).toBe(403);
   });
 });

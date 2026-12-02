@@ -4,7 +4,16 @@ import type { Role } from "./model";
 import { PERMISSIONS, permissionsOf } from "./permissions";
 
 function role(id: string, permissions: readonly string[] = []): Role {
-  return { id, name: id, description: "", permissions, isBuiltin: false, createdAt: 0, updatedAt: 0 };
+  return {
+    id,
+    name: id,
+    description: "",
+    permissions,
+    isBuiltin: false,
+    requiresMfa: false,
+    createdAt: 0,
+    updatedAt: 0,
+  };
 }
 
 describe("permissionsOf", () => {

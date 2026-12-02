@@ -1,0 +1,229 @@
+import { createSecretBox, randomId, type Role } from "@symbolon/core";
+import { describe, expect, it } from "vitest";
+
+import {
+  addUser,
+  Browser,
+  codeAt,
+  csrfOf,
+  enroll,
+  enterCode,
+  instance,
+  ISSUER,
+  PASSWORD,
+  recoveryCodesOf,
+  signIn,
+  START,
+  type Instance,
+} from "../../tests/browser";
+import { MFA_FAILURE_WINDOW_SECONDS, MFA_REQUIRED_SETTING } from "../mfa";
+import { RECENT_AUTH_SECONDS } from "../sessions";
+import { SESSION_COOKIE } from "../web/cookies";
+
+const audit = (action: string) => ({ id: randomId(), at: START, action, actor: { type: "system" as const } });
+
+/** A user with an authenticator, set up from another browser, and a fresh browser that has not signed in. */
+async function enrolledUser(app: Instance) {
+  const user = await addUser(app);
+  const first = new Browser(app.handler);
+  await signIn(first, user.email);
+  const { secret, codes } = await enroll(app, first);
+  return { user, secret, codes, browser: new Browser(app.handler) };
+}
+
+/** Types the password and returns where the instance sent the browser. */
+async function passwordStep(browser: Browser, email = "member@example.com"): Promise<string> {
+  const response = await signIn(browser, email);
+  expect(response.status).toBe(303);
+  return response.headers.get("Location") ?? "";
+}
+
+async function requiringRole(app: Instance): Promise<Role> {
+  const role: Role = {
+    id: randomId(),
+    name: "Staff",
+    description: "",
+    permissions: [],
+    isBuiltin: false,
+    requiresMfa: true,
+    createdAt: START,
+    updatedAt: START,
+  };
+  await app.store.roles.create(role, audit("role.created"));
+  return role;
+}
+
+describe("second step", () => {
+  it("shouldAskForACodeAfterThePasswordAndStartTheSessionOnlyThen", async () => {
+    const app = await instance();
+    const { user, secret, browser } = await enrolledUser(app);
+
+    const location = await passwordStep(browser);
+
+    expect(location).toMatch(/^\/login\/code\?sign_in=/);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    expect((await browser.get("/")).headers.get("Location")).toBe("/login?next=%2F");
+    const done = await enterCode(browser, location, await codeAt(app, secret));
+    expect(done.status).toBe(303);
+    expect(done.headers.get("Location")).toBe("/");
+    expect((await browser.get("/")).status).toBe(200);
+    const sessions = await app.store.sessions.listForUser(user.id);
+    expect(sessions.map((session) => session.amr)).toContainEqual(["pwd", "otp", "mfa"]);
+  });
+
+  it("shouldRefuseACodeAlreadyUsed", async () => {
+    const app = await instance();
+    const { secret, browser } = await enrolledUser(app);
+    const code = await codeAt(app, secret);
+    await enterCode(browser, await passwordStep(browser), code);
+
+    const other = new Browser(app.handler);
+    const response = await enterCode(other, await passwordStep(other), code);
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toContain("That code is wrong or was already used.");
+    expect(other.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("shouldTakeEachRecoveryCodeOnce", async () => {
+    const app = await instance();
+    const { user, codes, browser } = await enrolledUser(app);
+    const [code = ""] = codes;
+
+    expect(codes).toHaveLength(10);
+    const first = await enterCode(browser, await passwordStep(browser), code.toUpperCase().replace("-", " "));
+    expect(first.status).toBe(303);
+    expect((await app.store.sessions.listForUser(user.id)).map((session) => session.amr)).toContainEqual([
+      "pwd",
+      "mfa",
+    ]);
+    expect(await app.store.mfa.countRecoveryCodes(user.id)).toBe(9);
+    const used = await app.store.audit.list({ action: "user.recovery_code_used", limit: 10, offset: 0 });
+    expect(used.items.map((entry) => entry.targetId)).toEqual([user.id]);
+    const other = new Browser(app.handler);
+    expect((await enterCode(other, await passwordStep(other), code)).status).toBe(401);
+  });
+
+  it("shouldEndTheSignInAfterFiveWrongCodes", async () => {
+    const app = await instance();
+    const { user, secret, browser } = await enrolledUser(app);
+    const location = await passwordStep(browser);
+
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each attempt counts after the previous one.
+      statuses.push((await enterCode(browser, location, "000000")).status);
+    }
+
+    expect(statuses).toEqual([401, 401, 401, 401, 429]);
+    // The sign-in is over: even the right code is refused, and its page is gone.
+    const csrf = csrfOf(await (await browser.get("/login")).text());
+    const signInId = new URL(location, ISSUER).searchParams.get("sign_in") ?? "";
+    const late = await browser.post("/login/code", { csrf, sign_in: signInId, code: await codeAt(app, secret) });
+    expect(late.status).toBe(400);
+    const failed = await app.store.audit.list({ action: "user.mfa_failed", limit: 10, offset: 0 });
+    expect(failed.items.map((entry) => entry.targetId)).toEqual(Array.from({ length: 5 }, () => user.id));
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("shouldStopAUsersSignInsForAWhileAfterTenWrongCodes", async () => {
+    const app = await instance();
+    const { secret, browser } = await enrolledUser(app);
+    for (let round = 0; round < 2; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one sign-in after the other.
+      const location = await passwordStep(browser);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- each attempt counts after the previous one.
+        await enterCode(browser, location, "000000");
+      }
+    }
+
+    const locked = await signIn(browser, "member@example.com");
+    expect(locked.status).toBe(429);
+    expect(await locked.text()).toContain("Too many wrong codes.");
+    app.clock.now += MFA_FAILURE_WINDOW_SECONDS + 1;
+    const done = await enterCode(browser, await passwordStep(browser), await codeAt(app, secret));
+    expect(done.status).toBe(303);
+  });
+
+  it("shouldAskForTheCodeAgainWhenAPageNeedsARecentSignIn", async () => {
+    const app = await instance();
+    const { secret, browser } = await enrolledUser(app);
+    await enterCode(browser, await passwordStep(browser), await codeAt(app, secret));
+    app.clock.now += RECENT_AUTH_SECONDS + 60;
+
+    const page = await browser.get("/account/password");
+    expect(page.headers.get("Location")).toBe("/login?reauth=1&next=%2Faccount%2Fpassword");
+    const reauth = await browser.submit(
+      "/login?reauth=1&next=%2Faccount%2Fpassword",
+      { email: "member@example.com", password: PASSWORD, next: "/account/password", reauth: "1" },
+      "/login",
+    );
+    const location = reauth.headers.get("Location") ?? "";
+
+    expect(location).toMatch(/^\/login\/code\?sign_in=/);
+    const done = await enterCode(browser, location, await codeAt(app, secret));
+    expect(done.headers.get("Location")).toBe("/account/password");
+    expect((await browser.get("/account/password")).status).toBe(200);
+  });
+});
+
+describe("required second factor", () => {
+  it("shouldHaveAMemberOfARoleThatRequiresItSetUpAnAuthenticatorBeforeTheSession", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    await app.store.users.setRoles(user.id, [(await requiringRole(app)).id], audit("user.roles_changed"));
+    const browser = new Browser(app.handler);
+
+    const location = await passwordStep(browser);
+
+    expect(location).toMatch(/^\/login\/setup\?sign_in=/);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    const setup = await (await browser.get(location)).text();
+    expect(setup).toContain("<svg");
+    expect(setup).toContain('href="otpauth://totp/');
+    const secret = /id="totp-key">([^<]+)</.exec(setup)?.[1]?.replaceAll(" ", "") ?? "";
+    expect((await enterCode(browser, location, "000000")).status).toBe(400);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    const done = await enterCode(browser, location, await codeAt(app, secret));
+    expect(done.status).toBe(200);
+    expect(done.headers.get("Cache-Control")).toBe("no-store");
+    expect(recoveryCodesOf(await done.text())).toHaveLength(10);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(true);
+    expect((await app.store.mfa.findTotp(user.id))?.isConfirmed).toBe(true);
+  });
+
+  it("shouldHaveEveryoneSetOneUpWhenTheInstanceRequiresIt", async () => {
+    const app = await instance();
+    await addUser(app);
+    await app.store.settings.set(MFA_REQUIRED_SETTING, true);
+
+    expect(await passwordStep(new Browser(app.handler))).toMatch(/^\/login\/setup\?sign_in=/);
+  });
+
+  it("shouldLetAUserWithoutARequirementSignInWithThePasswordAlone", async () => {
+    const app = await instance();
+    await addUser(app);
+
+    expect(await passwordStep(new Browser(app.handler))).toBe("/");
+  });
+});
+
+describe("second factor storage", () => {
+  it("shouldSealTheSecretAndKeepRecoveryCodesAndBothOutOfTheAuditLog", async () => {
+    const app = await instance();
+    const { user, secret, codes } = await enrolledUser(app);
+
+    const stored = await app.store.mfa.findTotp(user.id);
+    expect(stored?.encryptedSecret).not.toContain(secret);
+    // Sealed under the master secret, for this user only.
+    const box = await createSecretBox("s".repeat(44));
+    expect(await box.open(stored?.encryptedSecret ?? "", `totp:${user.id}`)).toBe(secret);
+    await expect(box.open(stored?.encryptedSecret ?? "", "totp:someone-else")).rejects.toThrow(DOMException);
+    const entries = JSON.stringify(await app.store.audit.list({ limit: 100, offset: 0 }));
+    expect(entries).toContain("user.mfa_enabled");
+    for (const value of [secret, ...codes, ...codes.map((code) => code.replace("-", ""))]) {
+      expect(entries).not.toContain(value);
+    }
+  });
+});

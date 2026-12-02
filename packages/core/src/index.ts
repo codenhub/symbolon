@@ -30,3 +30,17 @@ export {
 export { isPermission, PERMISSIONS, permissionsOf, type Permission } from "./permissions";
 export type * from "./ports";
 export { STORE_ERROR_CODES, StoreError, type StoreErrorCode } from "./store-error";
+export {
+  fromBase32,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  matchTotp,
+  RECOVERY_CODE_COUNT,
+  toBase32,
+  totpCode,
+  totpStep,
+  totpUri,
+  TOTP_DIGITS,
+  TOTP_PERIOD,
+} from "./totp";

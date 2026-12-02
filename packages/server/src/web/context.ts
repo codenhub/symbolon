@@ -1,5 +1,5 @@
 import type { Provider } from "@codenhub/oidc/provider";
-import type { Config, Logger, PasswordHasher, Permission, Signer, Store } from "@symbolon/core";
+import type { Config, Logger, PasswordHasher, Permission, SecretBox, Signer, Store } from "@symbolon/core";
 
 import type { Locale, Translate } from "../i18n";
 import type { SignedIn } from "../sessions";
@@ -14,6 +14,8 @@ export interface Services {
   readonly hasher: PasswordHasher;
   /** Signs and checks CSRF tokens. */
   readonly csrf: Signer;
+  /** Encrypts what the server must read back, such as authenticators' secrets, under the master secret. */
+  readonly box: SecretBox;
   /** Shows the operator a message meant for them alone, such as a setup token. */
   readonly announce: (message: string) => void;
   /**
