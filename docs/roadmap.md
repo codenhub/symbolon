@@ -38,6 +38,6 @@ Everything else in [section 3 of the scope](scope.md#3-scope-for-01), in roughly
 
 These open questions from the scope are decided when the code that needs them is written, and recorded in [the architecture](architecture.md):
 
-- Whether 0.1 supports several Node.js instances: sessions, rate limits and every other request state are shared through the database, and the one cache, the signing keys, is at most a minute stale ([architecture](architecture.md#several-instances)). Whether to say so to operators is still to decide.
+- Whether 0.1 supports several Node.js instances: sessions, rate limits and every other request state are shared through the database, and the one cache, the signing keys, is at most a minute stale ([architecture](architecture.md#several-instances)). Decided: supported with PostgreSQL, as [the operator guide](guides/operator.md#several-containers) says.
 
 Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing](architecture.md#users-and-sessions), and [rate limits in the database](architecture.md#brute-force-limits). Its CPU time on Workers was measured by `@codenhub/crypto` on a deployed Worker and with Symbolon on local workerd; a measurement of Symbolon's own Worker on a paid plan is still owed.
