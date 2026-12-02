@@ -1,16 +1,21 @@
 import { createI18n } from "@codenhub/i18n";
 
 import { en } from "./en";
+import { ptBR } from "./pt-br";
 
 /** The languages pages are written in. */
-export const LOCALES = ["en"] as const;
+export const LOCALES = ["en", "pt-BR"] as const;
 /** One of {@link LOCALES}. */
 export type Locale = (typeof LOCALES)[number];
 
-const DICTIONARIES = { en } as const;
+const DICTIONARIES = { en, "pt-BR": ptBR } as const;
 
 function makeI18n() {
-  return createI18n({ locales: LOCALES, defaultLocale: "en", loadLocale: (locale: Locale) => DICTIONARIES[locale] });
+  return createI18n({
+    locales: LOCALES,
+    defaultLocale: "en",
+    loadLocale: (locale: Locale) => DICTIONARIES[locale],
+  });
 }
 
 /** Translates a key of the dictionaries, with its values. The result is text, which templates escape. */

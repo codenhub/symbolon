@@ -383,11 +383,21 @@ describe("pages", () => {
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
   });
 
-  it("shouldServeTheLoginPageInEnglishWhateverTheBrowserAsks", async () => {
+  it("shouldServeTheLoginPageInBrazilianPortugueseToAPortugueseBrowser", async () => {
     const app = await instance();
 
     const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "pt-BR, fr;q=0.5" })).text();
 
+    expect(page).toContain('<html lang="pt-BR" dir="ltr">');
+    expect(page).toContain(">Senha<");
+  });
+
+  it("shouldServeTheLoginPageInEnglishToABrowserAskingForAnotherLanguage", async () => {
+    const app = await instance();
+
+    const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "fr, de;q=0.5" })).text();
+
     expect(page).toContain('<html lang="en" dir="ltr">');
+    expect(page).toContain(">Password<");
   });
 });
