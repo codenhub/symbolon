@@ -608,3 +608,10 @@ export const en = {
 
 /** The shape every dictionary has. */
 export type Messages = typeof en;
+
+type Shape<T> = {
+  readonly [K in keyof T]: T[K] extends string ? string : Shape<T[K]>;
+};
+
+/** What a translation must hold: every key of English, each with its own text. */
+export type Translation = Shape<Messages>;
