@@ -25,6 +25,7 @@ import type {
   UserPatch,
   UserStatus,
 } from "@symbolon/core";
+import { randomId } from "@symbolon/core";
 
 import { OIDC_TOKEN_TABLES } from "./migrations";
 import {
@@ -500,11 +501,17 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
           ),
         );
       },
-      async consume(hash, purpose, now) {
-        const row = await first(
-          sql`DELETE FROM one_time_tokens WHERE hash = ${hash} AND purpose = ${purpose} AND expires_at > ${now}
-              RETURNING *`,
-        );
+      async consume(hash, purpose, now, audit) {
+        const live = sql`hash = ${hash} AND purpose = ${purpose} AND expires_at > ${now}`;
+        // The entry is written first, on the condition the delete is about to meet: in one batch, nothing comes
+        // between the two.
+        const results = await batch([
+          ...(audit === undefined
+            ? []
+            : [auditInsertIf(audit, sql`EXISTS (SELECT 1 FROM one_time_tokens WHERE ${frag(live)})`)]),
+          sql`DELETE FROM one_time_tokens WHERE ${frag(live)} RETURNING *`,
+        ]);
+        const row = results.at(-1)?.[0];
         return row === undefined ? undefined : toOneTimeToken(row);
       },
       async hasLive(purpose, now) {
@@ -681,10 +688,22 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         return consume<RefreshTokenRecord>("oidc_refresh_tokens", key, true);
       },
       async revokeGrant(grantId) {
-        await all(
-          sql`INSERT INTO oidc_revoked_grants (grant_id, revoked_at) VALUES (${grantId}, ${nowSeconds()})
+        const at = nowSeconds();
+        // `@codenhub/oidc` revokes a grant on its own when a code or refresh token is replayed, and gives no
+        // reason: the entry says only that it was revoked, once, and the server's entry from `onDiagnostic` says why.
+        const entry: AuditEntry = {
+          id: randomId(),
+          at,
+          action: "oidc.grant_revoked",
+          actor: { type: "system" },
+          targetType: "grant",
+          targetId: grantId,
+        };
+        await batch([
+          auditInsertIf(entry, sql`NOT EXISTS (SELECT 1 FROM oidc_revoked_grants WHERE grant_id = ${grantId})`),
+          sql`INSERT INTO oidc_revoked_grants (grant_id, revoked_at) VALUES (${grantId}, ${at})
               ON CONFLICT (grant_id) DO NOTHING`,
-        );
+        ]);
       },
       async clientsForSession(sessionId) {
         return clientsWhere(sql`session_id = ${sessionId}`);

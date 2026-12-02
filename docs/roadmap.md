@@ -38,8 +38,8 @@ Everything else in [section 3 of the scope](scope.md#3-scope-for-01), in roughly
 
 These open questions from the scope are decided when the code that needs them is written, and recorded in [the architecture](architecture.md):
 
-- Rate limiting per runtime, and whether 0.1 supports several Node.js instances: with brute-force protection.
+- Whether 0.1 supports several Node.js instances: sessions and rate limits are shared through the database; the caches are still to check.
 
-Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing](architecture.md#users-and-sessions). Its CPU time on Workers was measured by `@codenhub/crypto` on a deployed Worker and with Symbolon on local workerd; a measurement of Symbolon's own Worker on a paid plan is still owed.
+Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing](architecture.md#users-and-sessions), and [rate limits in the database](architecture.md#brute-force-limits). Its CPU time on Workers was measured by `@codenhub/crypto` on a deployed Worker and with Symbolon on local workerd; a measurement of Symbolon's own Worker on a paid plan is still owed.
 
 - An opt-out for automatic migrations, and the command that runs them by hand: before the first release that has a second migration.

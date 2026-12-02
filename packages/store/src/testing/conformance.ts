@@ -654,6 +654,22 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "consuming a one-time token records its audit entry only when the token is consumed",
+    async run(store) {
+      const token = { hash: id("token"), purpose: "invitation" as const, createdAt: NOW, expiresAt: NOW + 60 };
+      await store.oneTimeTokens.create(token, undefined);
+      const revoked = audit("user.invitation_revoked");
+      check((await store.oneTimeTokens.consume(token.hash, "setup", NOW, revoked)) === undefined, "wrong purpose");
+      same((await store.audit.list({ action: revoked.action, limit: 10, offset: 0 })).total, 0, "no entry");
+      same(await store.oneTimeTokens.consume(token.hash, "invitation", NOW, revoked), token, "consumed");
+      check(
+        (await store.oneTimeTokens.consume(token.hash, "invitation", NOW, audit(revoked.action))) === undefined,
+        "only once",
+      );
+      same((await store.audit.list({ action: revoked.action, limit: 10, offset: 0 })).items, [revoked], "one entry");
+    },
+  },
+  {
     name: "20 concurrent consumptions of one one-time token yield exactly one token",
     async run(store) {
       const token = { hash: id("token"), purpose: "setup" as const, createdAt: NOW, expiresAt: NOW + 60 };
@@ -766,6 +782,21 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       await issueTokens(store, { subject: "u2", clientId: "d", sessionId: "s3" });
       same(await store.oidc.clientsForSession("s1"), ["a", "b"], "by session");
       same(await store.oidc.clientsForSubject("u1"), ["a", "b", "c"], "by subject");
+    },
+  },
+  {
+    name: "revoking a grant records one audit entry naming it, however often it is revoked",
+    async run(store) {
+      const tokens = await issueTokens(store, { subject: "u1", clientId: "a" });
+      await store.oidc.revokeGrant(tokens.grantId);
+      await store.oidc.revokeGrant(tokens.grantId);
+      const entries = (await store.audit.list({ action: "oidc.grant_revoked", limit: 10, offset: 0 })).items;
+      same(
+        entries.map(({ actor, targetType, targetId }) => ({ actor, targetType, targetId })),
+        [{ actor: { type: "system" }, targetType: "grant", targetId: tokens.grantId }],
+        "one entry",
+      );
+      check(await isRevoked(store, tokens.accessKey), "revoked");
     },
   },
   {

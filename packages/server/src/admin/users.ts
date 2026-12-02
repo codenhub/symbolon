@@ -2,9 +2,11 @@ import { email, object, optional, pipe, searchParams, string } from "@codenhub/v
 import { randomId, randomToken, sha256, type Role, type User, type UserStatus } from "@symbolon/core";
 
 import { INVITATION_LINK_SECONDS } from "../emails";
+import { mayInvite } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors } from "../pages/forms";
+import { errorPage } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
 import { mailAccountLink, pendingInvitations } from "../registration";
 import type { AppRoute, Context } from "../web/context";
@@ -689,6 +691,9 @@ export const userRoutes: readonly AppRoute[] = [
         return forbidden(context);
       }
       const { user } = admin(context);
+      if (!(await mayInvite(context, user.id, true))) {
+        return errorPage(context, 429, context.t("invite.tooMany"));
+      }
       const request = {
         email: parsed.value.email,
         roles: chosen.map((role) => role.id),
@@ -715,10 +720,12 @@ export const userRoutes: readonly AppRoute[] = [
       if (!mayGrant(await actorRoles(context), granted)) {
         return forbidden(context);
       }
-      // Spending a token takes no audit entry, so the entry follows it.
-      if ((await store.oneTimeTokens.consume(found.token.hash, "invitation", context.now)) !== undefined) {
-        await store.audit.record(auditBy(context, "user.invitation_revoked", { type: "invitation", id }));
-      }
+      await store.oneTimeTokens.consume(
+        found.token.hash,
+        "invitation",
+        context.now,
+        auditBy(context, "user.invitation_revoked", { type: "invitation", id }),
+      );
       return redirect("/admin/users?done=invitationRevoked");
     },
   },

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: Test categories, where each lives, the conformance and security suites, and coverage expectations.
 ---
 
@@ -78,7 +78,7 @@ Planned: `packages/server/tests/security/` does not exist yet, and `pnpm test` r
 - user enumeration: same responses and comparable timing for existing and missing accounts
 - CSRF on every state-changing route, found by walking the route table
 - a permission declared on every admin route, found the same way
-- brute-force limits on login, MFA, reset and the token endpoint
+- brute-force limits on login, MFA, reset and the token endpoint, tested today in `packages/server/src/pages/limits.test.ts` and `packages/server/src/pages/mfa.test.ts`
 - known secrets absent from logs, errors, responses and audit entries
 - clickjacking headers and the CSP on every HTML response
 

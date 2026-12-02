@@ -57,7 +57,7 @@ The image runs as a non-root user, keeps its data in the `/data` volume, and has
 
 ### The client address
 
-Symbolon records the client's address in the audit log. Behind a reverse proxy, every request seems to come from the proxy, so set `SYMBOLON_TRUSTED_PROXIES` to the number of proxies in front of the server: `1` for a single Caddy, nginx or Traefik, `2` for a CDN in front of that. Symbolon then reads the client's address from `X-Forwarded-For`, that many entries from the right. Set it no higher than the real count: a client can write anything into the left of `X-Forwarded-For`, and a count too high reads what it wrote. On Workers, the address comes from Cloudflare and needs no setting.
+Symbolon records the client's address in the audit log. Behind a reverse proxy, every request seems to come from the proxy, so set `SYMBOLON_TRUSTED_PROXIES` to the number of proxies in front of the server: `1` for a single Caddy, nginx or Traefik, `2` for a CDN in front of that. Symbolon then reads the client's address from `X-Forwarded-For`, that many entries from the right. Set it no higher than the real count: a client can write anything into the left of `X-Forwarded-For`, and a count too high reads what it wrote. Set it no lower either: left at `0` behind a proxy, every client seems to be the proxy, so the [limits](#brute-force-limits) on one client's attempts apply to everyone together, and a single attacker blocks sign-in for all. On Workers, the address comes from Cloudflare and needs no setting.
 
 ### HTTPS
 
@@ -127,6 +127,17 @@ A new instance is closed: only administrators add users. To let others in, sign 
 - **Anyone can sign up.** The sign-in page gets a **Create an account** link. Each address is confirmed by email before its account exists, so this needs [mail](#mail).
 
 With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
+
+## Brute-force limits
+
+Symbolon limits guessing and email abuse on its own, in the database, so the limits hold across every container sharing it:
+
+- **Sign-in** is refused for a while after 10 wrong passwords for one address from one network in 15 minutes, 50 from one network in 15 minutes, or 100 for one address from anywhere in an hour. From the fourth wrong password, each answer waits one to eight seconds. The right password clears the first count.
+- **Emails** a visitor or a user asks for, such as a reset link: at most 3 an hour to one address and 20 an hour from one network. Past that, nothing is sent, and the page looks the same.
+- **Invitations:** 10 a day from a user's account page, 100 a day from the dashboard.
+- **The token endpoint** answers `429` for the rest of the minute after 60 failed requests from one network.
+
+A network is one IPv4 address or one IPv6 /64. Each limit reached shows once in the audit log as `rate_limit.reached`.
 
 ## Outbound requests
 

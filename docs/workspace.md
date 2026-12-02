@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 scope: The root script names and what each guarantees, the shared tool configurations, the pinned toolchain, install rules, and how dependency versions are declared.
 ---
 
@@ -94,7 +94,7 @@ CI reads those same files rather than repeating a version: `pnpm/action-setup` t
 - `blockExoticSubdeps: true` refuses a transitive dependency that resolves to a git repository or a tarball URL instead of the registry. A direct dependency's source is written in `package.json`, where a reviewer sees it; a transitive one would arrive through another package's manifest unseen.
 - `trustPolicy: no-downgrade` refuses a version whose publish-time trust evidence, such as provenance or trusted publishing, is weaker than that of an earlier version of the same package. A release that drops its provenance is a common sign of a compromised publish.
 - `allowBuilds` lists the only dependencies whose install scripts run: `esbuild` and `workerd`, which fetch their binaries on install. A dependency that needs a script gets an entry in the same change, with the reason.
-- pnpm's default `minimumReleaseAge` prefers a version published at least a day ago, so a compromised release is usually caught and pulled before it is chosen here. It is not a hard gate: the workspace does not set `minimumReleaseAge`, so pnpm's default non-strict mode applies, and when the only version that matches a range or an exact pin is younger than a day, pnpm installs it anyway. Setting `minimumReleaseAge` explicitly, in `pnpm-workspace.yaml` or in a contributor's own pnpm configuration, makes it strict, so such an install fails instead; a version needed sooner then goes in `minimumReleaseAgeExclude`, by exact version, and leaves it once it is old enough.
+- pnpm's default `minimumReleaseAge` refuses a version published less than a day ago, so a compromised release is usually caught and pulled before it reaches here. It is a hard gate in CI and in the Docker build: `pnpm install --frozen-lockfile` fails with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` when the lockfile names a younger version, as it did for `@codenhub/crypto` 0.1.0 on the day it was published. A change that needs a version sooner, such as a first-party codenhub release, adds it to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, by exact version and with the reason, and the entry leaves once the version is a day old. A local `pnpm install` sometimes adds such an entry on its own; one nobody chose is not committed.
 
 ## Git hooks
 

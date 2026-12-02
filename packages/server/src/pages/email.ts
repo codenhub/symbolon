@@ -10,6 +10,7 @@ import {
   instanceLink,
   recipientLanguage,
 } from "../emails";
+import { mayMailAddress } from "../limits";
 import { afterResponse, mailSettings, sendMail } from "../mail";
 import type { SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
@@ -111,6 +112,9 @@ export const emailRoutes: readonly AppRoute[] = [
       if (settings === undefined) {
         return errorPage(context, 409, context.t("emailChange.unavailable"));
       }
+      if (!(await mayMailAddress(context, user.email))) {
+        return redirect("/?done=confirmationSent");
+      }
       const token = randomToken();
       await store.oneTimeTokens.create(
         {
@@ -172,9 +176,10 @@ export const emailRoutes: readonly AppRoute[] = [
         return changePage(context, { email: address, errors: { email: t("emailChange.same") }, status: 400 });
       }
       // Whether another account has the address is not shown: the link goes only to a free address, after the
-      // response, which reads the same either way.
+      // response, which reads the same either way, as it does when the address got too many emails lately.
+      const mayMail = await mayMailAddress(context, address);
       afterResponse(context, "email_change_failed", async () => {
-        if ((await store.users.findByEmail(address)) !== undefined) {
+        if (!mayMail || (await store.users.findByEmail(address)) !== undefined) {
           return;
         }
         const token = randomToken();

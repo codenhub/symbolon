@@ -1,6 +1,7 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type User } from "@symbolon/core";
 
+import { countSignInFailure, forgetSignInFailures, maySignIn } from "../limits";
 import { mailSettings } from "../mail";
 import { isMfaLocked, isMfaRequired } from "../mfa";
 import { createFlow } from "../oidc/flows";
@@ -219,6 +220,10 @@ export const loginRoutes: readonly AppRoute[] = [
         return loginPage(context, { next, flow, alert: t("login.failed"), status: 400 });
       }
       const { email, password } = parsed.value;
+      // Refused before the password is checked, the same whether or not the address has an account (invariant 3).
+      if (!(await maySignIn(context, email))) {
+        return loginPage(context, { email, next, flow, isReauth, alert: t("login.tooMany"), status: 429 });
+      }
       const found = await store.users.findByEmail(email);
       // A missing account, or one without a password yet, is checked against a dummy hash, so the response
       // takes as long as a wrong password does and says the same (invariant 3).
@@ -235,9 +240,11 @@ export const loginRoutes: readonly AppRoute[] = [
           ip: context.ip,
           details: { reason: found === undefined ? "unknown_account" : "wrong_password" },
         });
+        await countSignInFailure(context, email);
         return loginPage(context, { email, next, flow, isReauth, alert: t("login.failed"), status: 401 });
       }
       const { user } = found;
+      await forgetSignInFailures(context, email);
       if (user.status !== "active") {
         // Said only to someone who knows the password: it reveals nothing to anyone else.
         const alert = user.status === "disabled" ? t("login.disabled") : t("login.failed");

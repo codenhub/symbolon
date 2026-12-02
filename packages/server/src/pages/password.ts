@@ -9,6 +9,7 @@ import {
 } from "@symbolon/core";
 
 import { emailedTo, instanceLink, passwordResetEmail, recipientLanguage, RESET_LINK_SECONDS } from "../emails";
+import { mayMailAddress } from "../limits";
 import { afterResponse, mailSettings, sendMail } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import type { AppRoute, Context } from "../web/context";
@@ -154,8 +155,13 @@ export const passwordRoutes: readonly AppRoute[] = [
         });
       }
       const address = parsed.value.email;
-      // Looked up after the response, which is the same whether or not the account exists (invariant 3).
+      // Looked up after the response, which is the same whether or not the account exists, or the address got
+      // too many emails lately (invariant 3).
+      const mayMail = await mayMailAddress(context, address);
       afterResponse(context, "password_reset_failed", async () => {
+        if (!mayMail) {
+          return;
+        }
         const found = await store.users.findByEmail(address);
         if (found === undefined || found.user.status !== "active") {
           return;
