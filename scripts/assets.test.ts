@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ASSETS, WORDMARK, animatedMark, generate } from "./assets.ts";
-import { MARKS, lockup, markPath, parseWordmark } from "./logo.ts";
+import { MARKS, lockup, markPath, parseWordmark, translatePath } from "./logo.ts";
 
 const files = generate(readFileSync(WORDMARK, "utf8"));
 
@@ -66,5 +66,11 @@ describe("animatedMark", () => {
 
   it("stops moving when reduced motion is requested", () => {
     expect(animatedMark("loop", "#000")).toContain("@media (prefers-reduced-motion:reduce)");
+  });
+});
+
+describe("translatePath", () => {
+  it("moves every number, including those written without a leading zero or with a trailing dot", () => {
+    expect(translatePath("M.5 -.5L1. 2Z", 1, 10)).toBe("M1.5 9.5L2 12Z");
   });
 });

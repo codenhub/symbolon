@@ -11,9 +11,9 @@ export interface Logo {
 
 /** The mark's construction: the disc and the squared S that splits it. All values are grid units. */
 export interface MarkGeometry {
-  /** Distance from the disc's top to the centre line of the S's upper bar. */
+  /** The y of the centre line of the S's upper bar on the 48-unit grid; the disc's top is at 2. */
   bar: number;
-  /** Distance from the disc's left edge to the centre line of the S's left upright. */
+  /** The x of the centre line of the S's left upright on the 48-unit grid; the disc's left edge is at 2. */
   upright: number;
   /** Width of the gap the S cuts. */
   gap: number;
@@ -152,7 +152,7 @@ export function parseWordmark(svg: string): Wordmark {
  */
 export function translatePath(d: string, dx: number, dy: number): string {
   let index = 0;
-  return d.replace(/-?\d+(?:\.\d+)?/g, (n) => String(round(Number(n) + (index++ % 2 === 0 ? dx : dy))));
+  return d.replace(/-?(?:\d+(?:\.\d*)?|\.\d+)/g, (n) => String(round(Number(n) + (index++ % 2 === 0 ? dx : dy))));
 }
 
 /**
