@@ -47,8 +47,3 @@ allowBuilds:
 # mismatch surfaces before it turns into a failure no one can reproduce (docs/workspace.md, "Toolchain"). It
 # lives here because pnpm ignores `engine-strict` in .npmrc: checked with pnpm 11.7.
 engineStrict: true
-# Versions installed before they are a day old, each by exact version, with the reason; an entry leaves once its
-# version is old enough. @codenhub/crypto 0.1.0 is first-party and published by the maintainer; it leaves after
-# 2026-12-03.
-minimumReleaseAgeExclude:
-  - "@codenhub/crypto@0.1.0"
