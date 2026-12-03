@@ -57,10 +57,11 @@ export function qrCode(text: string, label: string): Html {
 }
 
 /**
- * The steps of adding an authenticator: the QR code, the key to type instead, and the field for its first code.
+ * The form that adds an authenticator: the QR code, the key to type instead, and the field for its first code.
  *
  * @param context - The request.
- * @param options - Whose authenticator, its secret, where the form posts, and the hidden fields it carries.
+ * @param options - Whose authenticator, its secret, where the form posts, the hidden fields it carries, whether it
+ *   sits in a panel of the app rather than in a sheet, and buttons after "Turn on", such as "Cancel".
  * @returns The markup.
  */
 export function totpSetup(
@@ -71,6 +72,8 @@ export function totpSetup(
     readonly action: string;
     readonly hidden?: Html | undefined;
     readonly error?: string | undefined;
+    readonly isPanel?: boolean | undefined;
+    readonly actions?: Html | undefined;
   },
 ): Html {
   const { t } = context;
@@ -81,37 +84,42 @@ export function totpSetup(
   });
   const key = options.secret.match(/.{1,4}/g)?.join(" ") ?? options.secret;
   return html`
-    <ol class="stack">
-      <li class="stack">
+    <form
+      class="${options.isPanel === true ? "form-panel" : "stack"}"
+      method="post"
+      action="${options.action}"
+      novalidate
+    >
+      ${csrfField(context)} ${options.hidden}
+      <div class="stack tight">
         <p class="text-body">${t("mfa.scan")}</p>
         ${qrCode(uri, t("mfa.qrLabel"))}
-        <p class="text-body hint">
-          ${t("mfa.typeKey")}
-          <code class="code" id="totp-key">${key}</code>
-        </p>
+      </div>
+      <div class="stack tight">
+        <p class="text-body hint">${t("mfa.typeKey")}</p>
+        <p><code class="code" id="totp-key">${key}</code></p>
         <p class="text-body hint"><a href="${uri}">${t("mfa.openApp")}</a></p>
-      </li>
-      <li class="stack">
-        <form class="stack" method="post" action="${options.action}" novalidate>
-          ${csrfField(context)} ${options.hidden}
-          ${field({
-            name: "code",
-            label: t("mfa.firstCode"),
-            type: "text",
-            autocomplete: "one-time-code",
-            error: options.error,
-            maxLength: MAX_CODE_LENGTH,
-            hasFocus: options.error !== undefined,
-          })}
-          <div class="cluster"><button class="btn primary" type="submit">${t("mfa.turnOn")}</button></div>
-        </form>
-      </li>
-    </ol>
+      </div>
+      ${field({
+        name: "code",
+        label: t("mfa.firstCode"),
+        type: "text",
+        autocomplete: "one-time-code",
+        error: options.error,
+        maxLength: MAX_CODE_LENGTH,
+        hasFocus: options.error !== undefined,
+      })}
+      <div class="form-actions">
+        <button class="btn primary" type="submit">${t("mfa.turnOn")}</button>
+        ${options.actions}
+      </div>
+    </form>
   `;
 }
 
 /**
- * Recovery codes, shown once: the page that shows them must not be cached.
+ * Recovery codes, shown once: the page that shows them must not be cached. The page's description says what they
+ * are for, with `mfa.recoveryIntro`.
  *
  * @param context - The request.
  * @param codes - The codes.
@@ -120,8 +128,7 @@ export function totpSetup(
 export function recoveryCodeList(context: Context, codes: readonly string[]): Html {
   const { t } = context;
   return html`
-    <p class="text-body">${t("mfa.recoveryIntro")}</p>
-    <ul class="card stack tight" id="recovery-codes">
+    <ul class="code-list" id="recovery-codes">
       ${codes.map(
         (code) => html`
           <li><code class="code">${code}</code></li>
@@ -179,16 +186,14 @@ function codePage(context: Context, signIn: PendingSignIn, error?: string, statu
   const { t } = context;
   return page(context, {
     title: t("mfa.codeTitle"),
+    description:
+      signIn.appName === undefined
+        ? t("mfa.codeIntro")
+        : `${t("authorize.loginFor", { app: signIn.appName })} ${t("mfa.codeIntro")}`,
     status,
+    isFocused: true,
     formTargets: signIn.formTargets,
     body: html`
-      ${
-        signIn.appName !== undefined &&
-        html`
-          <p class="text-body">${t("authorize.loginFor", { app: signIn.appName })}</p>
-        `
-      }
-      <p class="text-body">${t("mfa.codeIntro")}</p>
       ${formAlert(error)}
       <form class="stack" method="post" action="/login/code" novalidate>
         ${csrfField(context)} ${signInField(signIn)}
@@ -201,7 +206,7 @@ function codePage(context: Context, signIn: PendingSignIn, error?: string, statu
           maxLength: MAX_CODE_LENGTH,
           hasFocus: true,
         })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("login.submit")}</button></div>
+        <div class="form-actions"><button class="btn primary" type="submit">${t("login.submit")}</button></div>
       </form>
     `,
   });
@@ -211,10 +216,11 @@ function setupPage(context: Context, signIn: PendingSignIn, secret: string, erro
   const { t } = context;
   return page(context, {
     title: t("mfa.setupTitle"),
+    description: t("mfa.requiredIntro"),
     status: error === undefined ? undefined : 400,
+    isFocused: true,
     formTargets: signIn.formTargets,
     body: html`
-      <p class="text-body">${t("mfa.requiredIntro")}</p>
       ${totpSetup(context, { user: signIn.user, secret, action: "/login/setup", hidden: signInField(signIn), error })}
     `,
   });
@@ -303,9 +309,11 @@ export const mfaRoutes: readonly AppRoute[] = [
       await signInAs(context, user, ["pwd", "otp", "mfa"], flow.authorizeFlow);
       const response = page(context, {
         title: t("mfa.recoveryTitle"),
+        description: t("mfa.recoveryIntro"),
+        isFocused: true,
         body: html`
           ${recoveryCodeList(context, codes)}
-          <div class="cluster">
+          <div class="form-actions block">
             <a class="btn primary" href="${afterSignIn(flow.next, flow.authorizeFlow)}">${t("mfa.continue")}</a>
           </div>
         `,

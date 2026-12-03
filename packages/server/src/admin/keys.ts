@@ -38,11 +38,22 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
   });
   return adminPage(context, {
     title: t("keys.title"),
+    description: t("keys.intro", { hours: KEY_PREPUBLISH_SECONDS / 3600 }),
     section: "keys",
     status: state.status,
     alert: state.alert,
+    actions: isRotating
+      ? undefined
+      : html`
+          <form method="post" action="/admin/keys/rotate">
+            ${csrfField(context)}
+            <button class="btn secondary" type="submit">
+              <i class="ic-phosphor-arrows-clockwise" aria-hidden="true"></i>
+              ${t("keys.rotate")}
+            </button>
+          </form>
+        `,
     body: html`
-      <p class="text-body">${t("keys.intro", { hours: KEY_PREPUBLISH_SECONDS / 3600 })}</p>
       ${table(
         t("keys.title"),
         [t("keys.kid"), t("keys.alg"), t("keys.stateLabel"), t("keys.created"), t("keys.next")],
@@ -50,16 +61,10 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
         t("keys.none"),
       )}
       ${
-        isRotating
-          ? html`
-              <p class="text-body hint">${t("keys.rotating")}</p>
-            `
-          : html`
-              <form method="post" action="/admin/keys/rotate">
-                ${csrfField(context)}
-                <button class="btn secondary" type="submit">${t("keys.rotate")}</button>
-              </form>
-            `
+        isRotating &&
+        html`
+          <p class="text-body hint">${t("keys.rotating")}</p>
+        `
       }
     `,
   });

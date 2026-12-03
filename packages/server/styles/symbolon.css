@@ -1,40 +1,112 @@
-/* Symbolon's own rules, appended after the @codenhub/styles rules its pages use. Colors and radii come from the
-   package's tokens, so light and dark themes follow the browser's preference. */
+/* Symbolon's own rules, appended after the @codenhub/styles rules its pages use. They are unlayered, so they win
+   over the package's layered rules; colors and radii are the package's tokens, set here, so the light and dark
+   themes follow the browser's preference.
 
-/* Links are text on the page, so they take the strong shade, which an accent color keeps readable there. */
-a {
+   Two layouts share them. The app (`.app`): the chrome, a sidebar of sections on the window's ground, and the
+   frame, a raised sheet holding the page. The focused layout (`.focused`): one task, such as signing in, in a
+   sheet at the center of the window. Each boundary is drawn once, by a background step and its hairline. */
+
+:root {
+  color-scheme: light dark;
+
+  /* The window's ground, the frame on it, and what sits on the frame. */
+  --chrome: light-dark(#f3f3f3, #0a0a0a);
+  --frame: light-dark(#ffffff, #121212);
+  --panel: light-dark(#fbfbfb, #171717);
+  --line: light-dark(#e6e6e6, #232323);
+  --line-strong: light-dark(#d2d2d2, #313131);
+  --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 5%));
+  --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+  --muted: light-dark(#5c5c5c, #a3a3a3);
+  /* The faintest text that still reads at 4.5:1, on the chrome and on the frame. */
+  --faint: light-dark(#696969, #8c8c8c);
+
+  /* The package's neutrals, on the same greys. */
+  --color-background: light-dark(#fafafa, #0a0a0a);
+  --color-foreground: var(--panel);
+  --color-surface: light-dark(#ececec, #262626);
+  --color-text: light-dark(#0a0a0a, #f5f5f5);
+  --color-text-strong: light-dark(#171717, #fafafa);
+  --color-text-secondary: var(--muted);
+  --color-text-hover: light-dark(#404040, #e5e5e5);
+  /* A quiet action: a raised neutral button with a hairline, text in the page's color. */
+  --color-accent: light-dark(#ffffff, #1f1f1f);
+  --color-accent-contrast: var(--color-text);
+  --color-accent-hover: light-dark(#f5f5f5, #282828);
+  --color-accent-subtle: var(--hover);
+  --color-accent-strong: var(--color-text);
+
+  /* The default accent, verdigris (docs/guidelines/brand.md#the-default-instance-accent): #06726e with white text
+     on light grounds, #51cec7 with ink text on dark ones. An instance's own accent replaces the five, from
+     /branding/<rrggbb>.css, linked after this stylesheet. The shades are accentPalette's for each color. */
+  --color-primary: light-dark(#06726e, #51cec7);
+  --color-primary-contrast: light-dark(#ffffff, #0a0a0a);
+  --color-primary-hover: light-dark(#05615e, #6bd5cf);
+  --color-primary-subtle: light-dark(#d5e6e5, #1c3b39);
+  --color-primary-strong: light-dark(#066c69, #51cec7);
+
+  --font-default: "Inter", "Segoe UI", system-ui, sans-serif;
+  --radius-small: 0.25rem;
+  --radius-control: 0.4375rem;
+  --radius-surface: 0.625rem;
+  --control-height: 2.25rem;
+  --layout-gap: 1rem;
+  /* Components draw their edges with the hairline; fields keep the stronger control border people find them by. */
+  --ui-ink: var(--line);
+  --ui-rule-ink: var(--line);
+  --table-cell-padding: 0.625rem 0.875rem;
+  --sidebar-width: 15rem;
+  /* Red text and outlines that read on the frame in both themes; the package's strong shade is near black in light. */
+  --danger-ink: light-dark(var(--color-rose-700), var(--color-rose-300));
+}
+
+html {
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--chrome);
+  color: var(--color-text);
+  font-family: var(--font-default);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-feature-settings: "cv11", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Text links, not links styled as buttons or navigation, which carry a class. */
+a:not([class]) {
   color: var(--color-primary-strong);
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
 }
 
-a:hover {
-  text-decoration-thickness: 2px;
+a:not([class]):hover {
+  text-decoration-color: currentColor;
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--color-text-strong);
-  text-decoration: none;
+::selection {
+  background: color-mix(in oklab, var(--color-primary) 35%, transparent);
 }
 
-.brand-logo {
-  display: block;
-  height: 2rem;
-  width: auto;
-  max-width: 10rem;
-  object-fit: contain;
+/* Icons sit on the text's line, at its size, in its color. */
+[class^="ic-"],
+[class*=" ic-"] {
+  flex: none;
 }
 
 .skip-link {
   position: absolute;
+  z-index: 10;
   inset-inline-start: 1rem;
   top: -4rem;
   padding: 0.5rem 1rem;
   border-radius: var(--radius-control);
-  background: var(--color-surface);
+  background: var(--frame);
   color: var(--color-text-strong);
 }
 
@@ -42,9 +114,829 @@ a:hover {
   top: 1rem;
 }
 
-.site-header {
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--color-border);
+/* Workaround for codenhub/codenhub#759: the package has no compact density for app interfaces, so the Type,
+   Controls and Surfaces sections below retune its components. Delete them when the package ships one. */
+
+/* ---- Type ---------------------------------------------------------------------------------------------------- */
+
+.text-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  color: var(--color-text-strong);
+}
+
+.text-title-sm {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  color: var(--color-text-strong);
+}
+
+.text-body,
+.text-label {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+.text-label {
+  font-weight: 500;
+}
+
+.label {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-text-strong);
+}
+
+.hint {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  letter-spacing: 0;
+}
+
+.text-body.hint {
+  font-size: 0.875rem;
+}
+
+.stack.tight > .hint {
+  margin-top: -0.125rem;
+}
+
+.code {
+  font-size: 0.8125em;
+  padding: 0.0625rem 0.3125rem;
+  letter-spacing: 0;
+  word-break: break-all;
+}
+
+/* ---- Controls ------------------------------------------------------------------------------------------------ */
+
+.btn {
+  min-height: var(--control-height);
+  padding-inline: 0.875rem;
+  gap: 0.4375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.btn.sm {
+  --control-height: 1.875rem;
+  padding-inline: 0.625rem;
+  font-size: 0.8125rem;
+}
+
+/* The quiet action has a hairline; a ghost one has none until the pointer is on it. */
+.btn.secondary:not(.ghost, .destructive) {
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 1px 0 light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 30%));
+}
+
+.btn.secondary.ghost:not(.destructive) {
+  color: var(--muted);
+}
+
+.btn.secondary.ghost:not(.destructive):hover {
+  color: var(--color-text);
+  background: var(--hover);
+}
+
+/* A destructive action that is not the page's point reads as quiet, in the destructive color. */
+.btn.destructive.secondary {
+  border: 1px solid color-mix(in oklab, var(--danger-ink) 35%, var(--line-strong));
+  background: var(--color-accent);
+  color: var(--danger-ink);
+}
+
+.btn.destructive.secondary:hover {
+  background: color-mix(in oklab, var(--color-destructive) 10%, var(--color-accent));
+}
+
+.ipt,
+.select,
+.textarea {
+  min-height: var(--control-height);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  background-color: light-dark(#ffffff, #0e0e0e);
+}
+
+.textarea {
+  font-family: var(--font-default);
+  line-height: 1.5;
+}
+
+.field {
+  gap: 0.375rem;
+}
+
+fieldset {
+  min-width: 0;
+}
+
+/* ---- Surfaces ------------------------------------------------------------------------------------------------ */
+
+.card {
+  padding: 1.25rem;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.badge {
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.alert {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  letter-spacing: 0;
+  border-radius: var(--radius-control);
+}
+
+.alert > [class^="ic-"] {
+  margin-top: 0.1875rem;
+}
+
+/* Tables sit in a panel with the hairline; the heading row is small and quiet, and a row lights under the pointer. */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.data-table {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+}
+
+.data-table th {
+  padding-block: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.data-table td {
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child > td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover > td {
+  background: var(--hover);
+}
+
+.data-table td > form {
+  display: inline;
+}
+
+/* A cell read as one token, such as a time or an action name, that wrapping would break apart. */
+.cell-nowrap {
+  white-space: nowrap;
+}
+
+/* An identifier in a table is one token; links in a table underline only under the pointer, so a column of them
+   stays quiet. */
+.data-table .code {
+  white-space: nowrap;
+}
+
+.data-table a:not([class]) {
+  text-decoration: none;
+}
+
+.data-table a:not([class]):hover {
+  text-decoration: underline;
+}
+
+.cell-actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Two lines in one cell: the thing, then what describes it. */
+.cell-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cell-main > :first-child {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.cell-main > .hint {
+  max-width: 32rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.row-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-surface);
+}
+
+.empty > [class^="ic-"] {
+  --ic-size: 1.5rem;
+  color: var(--faint);
+}
+
+/* ---- Settings rows: a group of labelled rows, each with its value or control at the end ------------------------ */
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-inline: 0.125rem;
+}
+
+.rows {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.875rem 1rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row-text {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.row-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.row-text > .hint {
+  font-size: 0.8125rem;
+}
+
+.row-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row-end > form {
+  display: contents;
+}
+
+/* A form laid out in a panel: its fields, then its actions under a hairline. */
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.form-panel > .form-actions {
+  margin: 0.25rem -1.25rem -1.25rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- Brand --------------------------------------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-strong);
+  text-decoration: none;
+}
+
+.brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-logo {
+  display: block;
+  height: 2rem;
+  width: auto;
+  max-width: 9rem;
+  object-fit: contain;
+}
+
+/* Symbolon's logo, in its dark version on a light ground and its light one on a dark ground, whatever the accent
+   (docs/guidelines/brand.md#versions). At 2rem its disc is 25 px, above the 24 px the regular mark keeps to. */
+.brand-logotype {
+  display: block;
+  height: 2rem;
+  width: auto;
+  fill: light-dark(#0a0a0a, #fafafa);
+}
+
+.brand-logotype-mark {
+  fill: light-dark(#06726e, #51cec7);
+}
+
+/* An instance with a name and no logo: its initial on the accent. */
+.brand-initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 0.375rem;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+/* ---- The app layout ------------------------------------------------------------------------------------------ */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  height: 100dvh;
+  padding: 0.875rem 0.625rem 0.75rem;
+  overflow-y: auto;
+}
+
+.sidebar > .brand {
+  padding: 0.25rem 0.5rem;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-heading {
+  padding: 0 0.625rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.nav-item {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.3125rem 0.625rem;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.nav-item > [class^="ic-"] {
+  --ic-size: 1.0625rem;
+}
+
+.nav-item:hover {
+  color: var(--color-text);
+  background: var(--hover);
+}
+
+.nav-item[aria-current] {
+  color: var(--color-text-strong);
+  background: var(--selected);
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+
+.me {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  padding: 0.375rem 0.625rem;
+  min-width: 0;
+}
+
+.me-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25rem;
+}
+
+.me-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-text > :first-child {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.me-text > :last-child:not(:first-child) {
+  font-size: 0.75rem;
+  color: var(--faint);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+}
+
+.frame {
+  min-width: 0;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  background: var(--frame);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.frame-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: 2.75rem clamp(1rem, 4vw, 3rem) 4rem;
+}
+
+.frame-content.narrow {
+  max-width: 46rem;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.page-header-text > .hint {
+  font-size: 0.875rem;
+  max-width: 42rem;
+}
+
+.crumb {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-bottom: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.crumb:hover {
+  color: var(--color-text);
+}
+
+.page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* A toolbar above a listing: filters at the start, the count at the end. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.toolbar > .ipt {
+  flex: 1 1 14rem;
+  max-width: 20rem;
+}
+
+.toolbar > .select {
+  width: auto;
+}
+
+.toolbar > .field {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.toolbar .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A narrow window: the sidebar becomes a bar above the frame, its sections a row that scrolls sideways. */
+@media (width < 48rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    flex-flow: row wrap;
+    gap: 0.5rem;
+    align-items: center;
+    height: auto;
+    padding: 0.75rem 0.75rem 0.25rem;
+    overflow: visible;
+  }
+
+  .sidebar > .brand {
+    flex: 1;
+  }
+
+  .sidebar-footer {
+    order: 2;
+    margin: 0;
+  }
+
+  .sidebar-footer .me {
+    display: none;
+  }
+
+  .nav {
+    order: 3;
+    flex-direction: row;
+    gap: 0.125rem;
+    width: 100%;
+    margin-inline: -0.75rem;
+    padding: 0.25rem 0.75rem;
+    width: calc(100% + 1.5rem);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-group {
+    flex-direction: row;
+    gap: 0.125rem;
+  }
+
+  .nav-heading {
+    display: none;
+  }
+
+  .nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .frame {
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
+
+  .frame-content {
+    gap: 1.5rem;
+    padding-top: 1.75rem;
+  }
+
+  .text-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+}
+
+/* ---- The focused layout -------------------------------------------------------------------------------------- */
+
+.focus {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  align-items: center;
+  min-height: 100dvh;
+  padding: clamp(2rem, 10vh, 6rem) 1rem 3rem;
+}
+
+.focus > .brand {
+  font-size: 1rem;
+}
+
+.focus .brand-logotype {
+  height: 2.5rem;
+}
+
+.focus .brand-initial {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.focus .brand-logo {
+  height: 2.5rem;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 26rem;
+  padding: 2rem;
+  background: var(--frame);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 40%));
+}
+
+.sheet.wide {
+  max-width: 34rem;
+}
+
+.sheet .text-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+.sheet .page-header-text > .hint {
+  font-size: 0.875rem;
+}
+
+.sheet .page-body {
+  gap: 1.25rem;
+}
+
+/* In the sheet a form's main action spans its width. */
+.sheet form > .form-actions:last-child > .btn.primary:only-child,
+.sheet .form-actions.block > .btn {
+  flex: 1;
+}
+
+.sheet .card {
+  padding: 1rem;
+}
+
+/* Links under the sheet, such as "Forgot your password?". */
+.focus-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  justify-content: center;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.focus-signout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* An email is one word; a long one breaks anywhere rather than push the button off a narrow screen. */
+.focus-signout > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 30rem) {
+  .focus {
+    padding-top: 1.5rem;
+    gap: 1.25rem;
+  }
+
+  .sheet {
+    padding: 1.5rem 1.25rem;
+  }
 }
 
 /* A QR code keeps its white quiet zone in a dark theme too, so a camera reads it; it shrinks on narrow screens. */
@@ -53,4 +945,33 @@ a:hover {
   max-width: 100%;
   height: auto;
   border-radius: var(--radius-control);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item,
+  .btn,
+  .data-table td {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+}
+
+/* Codes to write down, such as recovery codes: a grid of them, large enough to copy by hand. */
+.code-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 1rem 1.125rem;
+  list-style: none;
+  background: var(--hover);
+  border-radius: var(--radius-control);
+}
+
+.code-list .code {
+  padding: 0;
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+  background: transparent;
 }

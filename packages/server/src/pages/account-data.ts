@@ -117,11 +117,13 @@ function deletePage(context: Context, errors: FieldErrors = {}, status?: number,
   const { user } = me(context);
   return page(context, {
     title: t("deleteAccount.title"),
+    description: t("deleteAccount.intro"),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     status,
     body: html`
       ${formAlert(alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined))}
-      <p class="text-body">${t("deleteAccount.intro")}</p>
-      <form class="stack" method="post" action="/account/delete" novalidate>
+      <form class="form-panel" method="post" action="/account/delete" novalidate>
         ${csrfField(context)}
         ${field({
           name: "confirm",
@@ -143,7 +145,7 @@ function deletePage(context: Context, errors: FieldErrors = {}, status?: number,
           maxLength: MAX_PASSWORD_UNITS,
           isRequired: true,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn destructive" type="submit">${t("deleteAccount.submit")}</button>
           <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
         </div>
@@ -243,6 +245,7 @@ export const accountDataRoutes: readonly AppRoute[] = [
           title: t("deleteAccount.doneTitle"),
           body: html`
             <p class="text-body">${t("deleteAccount.done")}</p>
+            <div class="form-actions block"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
           `,
         },
       );

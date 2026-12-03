@@ -117,17 +117,19 @@ async function passwordLinkPage(context: Context, user: User, title: string): Pr
   return adminPage(context, {
     title,
     section: "users",
+    back: { href: `/admin/users/${user.id}`, label: user.email },
+    isWide: false,
     body: html`
-      <div class="card stack">
+      <div class="form-panel">
         <p class="text-body">${t("users.linkIntro", { email: user.email, days: PASSWORD_LINK_SECONDS / 86_400 })}</p>
         <div class="field">
           <label class="label" for="field-link">${t("users.link")}</label>
           <input class="ipt" id="field-link" type="text" value="${link}" readonly autocomplete="off" />
           <p class="hint">${t("users.linkOnce")}</p>
         </div>
-      </div>
-      <div class="cluster">
-        <a class="btn secondary" href="/admin/users/${user.id}">${t("users.back")}</a>
+        <div class="form-actions">
+          <a class="btn secondary" href="/admin/users/${user.id}">${t("users.back")}</a>
+        </div>
       </div>
     `,
   });
@@ -149,10 +151,12 @@ function newUserPage(
   return adminPage(context, {
     title: t("users.newTitle"),
     section: "users",
+    back: { href: "/admin/users", label: t("users.title") },
+    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      <form class="card stack" method="post" action="/admin/users/new" novalidate>
+      <form class="form-panel" method="post" action="/admin/users/new" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -176,7 +180,7 @@ function newUserPage(
         })}
         ${roleChoices(context, roles, state.chosen ?? [], mine)}
         <p class="text-body hint">${t("users.newHint")}</p>
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("users.create")}</button>
           <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
         </div>
@@ -196,10 +200,12 @@ function invitePage(
   return adminPage(context, {
     title: t("users.inviteTitle"),
     section: "users",
+    back: { href: "/admin/users", label: t("users.title") },
+    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      <form class="card stack" method="post" action="/admin/users/invite" novalidate>
+      <form class="form-panel" method="post" action="/admin/users/invite" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -213,7 +219,7 @@ function invitePage(
         })}
         ${roleChoices(context, roles, state.chosen ?? [], mine)}
         <p class="text-body hint">${t("users.inviteHint", { days: INVITATION_LINK_SECONDS / 86_400 })}</p>
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("users.inviteSubmit")}</button>
           <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
         </div>
@@ -226,6 +232,8 @@ function inviteNeedsMail(context: Context): Response {
   return adminPage(context, {
     title: context.t("users.inviteTitle"),
     section: "users",
+    back: { href: "/admin/users", label: context.t("users.title") },
+    isWide: false,
     status: 409,
     body: html`
       <p class="text-body">${context.t("users.inviteNeedsMail")}</p>
@@ -270,8 +278,8 @@ async function invitationList(context: Context): Promise<Html | false> {
     `;
   });
   return html`
-    <section class="stack">
-      <h2 class="text-title-sm">${t("users.invitations")}</h2>
+    <section class="group" aria-labelledby="user-invitations">
+      <h2 class="text-title-sm group-heading" id="user-invitations">${t("users.invitations")}</h2>
       ${table(
         t("users.invitations"),
         [
@@ -311,25 +319,42 @@ async function userPage(
   const liveSessions = sessions.filter((session) => isSessionLive(session, lifetimes, now) && session.level === "full");
 
   const facts = html`
-    <dl class="stack tight text-body">
-      <div class="cluster">
-        <dt class="text-label">${t("users.statusLabel")}</dt>
+    <dl class="rows">
+      <div class="row">
+        <dt class="row-title">${t("users.statusLabel")}</dt>
         <dd>${statusBadge(context, user.status)}</dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.created")}</dt>
+      ${
+        !canChange &&
+        html`
+          <div class="row">
+            <dt class="row-title">${t("common.email")}</dt>
+            <dd>
+              ${user.email}
+              ${
+                user.isEmailVerified &&
+                html`
+                  <span class="badge success">${t("users.verified")}</span>
+                `
+              }
+            </dd>
+          </div>
+        `
+      }
+      <div class="row">
+        <dt class="row-title">${t("users.created")}</dt>
         <dd>${formatTime(context, user.createdAt)}</dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.lastSignIn")}</dt>
+      <div class="row">
+        <dt class="row-title">${t("users.lastSignIn")}</dt>
         <dd>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.mfa")}</dt>
+      <div class="row">
+        <dt class="row-title">${t("users.mfa")}</dt>
         <dd>${factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff")}</dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.id")}</dt>
+      <div class="row">
+        <dt class="row-title">${t("users.id")}</dt>
         <dd><code class="code">${user.id}</code></dd>
       </div>
     </dl>
@@ -337,112 +362,115 @@ async function userPage(
 
   const profile = canChange
     ? html`
-        <form class="card stack" method="post" action="/admin/users/${user.id}" novalidate>
-          <h2 class="text-title-sm">${t("users.profile")}</h2>
-          ${csrfField(context)}
-          ${field({
-            name: "email",
-            label: t("common.email"),
-            type: "email",
-            autocomplete: "off",
-            value: state.values?.email ?? user.email,
-            error: errors["email"],
-            maxLength: MAX_EMAIL_LENGTH,
-          })}
-          ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
-          ${field({
-            name: "name",
-            label: t("common.name"),
-            type: "text",
-            autocomplete: "off",
-            value: state.values?.name ?? user.name,
-            error: errors["name"],
-            maxLength: MAX_NAME_LENGTH,
-            isRequired: false,
-          })}
-          <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-        </form>
+        <section class="group" aria-labelledby="user-profile">
+          <h2 class="text-title-sm group-heading" id="user-profile">${t("users.profile")}</h2>
+          <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
+            ${csrfField(context)}
+            ${field({
+              name: "email",
+              label: t("common.email"),
+              type: "email",
+              autocomplete: "off",
+              value: state.values?.email ?? user.email,
+              error: errors["email"],
+              maxLength: MAX_EMAIL_LENGTH,
+            })}
+            ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
+            ${field({
+              name: "name",
+              label: t("common.name"),
+              type: "text",
+              autocomplete: "off",
+              value: state.values?.name ?? user.name,
+              error: errors["name"],
+              maxLength: MAX_NAME_LENGTH,
+              isRequired: false,
+            })}
+            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          </form>
+        </section>
       `
-    : html`
-        <div class="card stack">
-          <h2 class="text-title-sm">${t("users.profile")}</h2>
-          <p class="text-body">${user.email}${user.isEmailVerified ? ` · ${t("users.verified")}` : ""}</p>
-          ${
-            user.name !== "" &&
-            html`
-              <p class="text-body">${user.name}</p>
-            `
-          }
-        </div>
-      `;
+    : false;
 
-  const roleSection = canChange
-    ? html`
-        <form class="card stack" method="post" action="/admin/users/${user.id}/roles">
-          ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
-          <div class="cluster"><button class="btn primary" type="submit">${t("users.saveRoles")}</button></div>
-        </form>
-      `
-    : html`
-        <div class="card stack">
-          <h2 class="text-title-sm">${t("users.roles")}</h2>
-          <p class="text-body">
-            ${target.roles.length === 0 ? t("users.noRoles") : target.roles.map((role) => role.name).join(", ")}
-          </p>
-        </div>
-      `;
+  const roleSection = html`
+    <section class="group" aria-labelledby="user-roles">
+      <h2 class="text-title-sm group-heading" id="user-roles">${t("users.roles")}</h2>
+      ${
+        canChange
+          ? html`
+              <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
+                ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
+                <div class="form-actions">
+                  <button class="btn primary" type="submit">${t("users.saveRoles")}</button>
+                </div>
+              </form>
+            `
+          : html`
+              <div class="rows">
+                <p class="row text-body">
+                  ${target.roles.length === 0 ? t("users.noRoles") : target.roles.map((role) => role.name).join(", ")}
+                </p>
+              </div>
+            `
+      }
+    </section>
+  `;
 
   const actions =
     canChange &&
     html`
-      <div class="card stack">
-        <h2 class="text-title-sm">${t("users.access")}</h2>
-        <div class="cluster">
-          ${
-            !isSelf &&
-            html`
-              <form method="post" action="/admin/users/${user.id}/status">
+      <section class="group" aria-labelledby="user-access">
+        <h2 class="text-title-sm group-heading" id="user-access">${t("users.access")}</h2>
+        <div class="rows">
+          <div class="row">
+            <p class="row-text hint">${t("users.accessHint")}</p>
+            <div class="row-end">
+              ${
+                !isSelf &&
+                html`
+                  <form method="post" action="/admin/users/${user.id}/status">
+                    ${csrfField(context)}
+                    ${
+                      user.status === "active"
+                        ? html`
+                            <input type="hidden" name="status" value="disabled" />
+                            <button class="btn destructive secondary" type="submit">${t("users.disable")}</button>
+                          `
+                        : html`
+                            <input type="hidden" name="status" value="active" />
+                            <button class="btn secondary" type="submit">${t("users.enable")}</button>
+                          `
+                    }
+                  </form>
+                `
+              }
+              <form method="post" action="/admin/users/${user.id}/sessions/end">
                 ${csrfField(context)}
-                ${
-                  user.status === "active"
-                    ? html`
-                        <input type="hidden" name="status" value="disabled" />
-                        <button class="btn destructive secondary" type="submit">${t("users.disable")}</button>
-                      `
-                    : html`
-                        <input type="hidden" name="status" value="active" />
-                        <button class="btn secondary" type="submit">${t("users.enable")}</button>
-                      `
-                }
+                <button class="btn secondary" type="submit">${t("users.endSessions")}</button>
               </form>
-            `
-          }
-          <form method="post" action="/admin/users/${user.id}/sessions/end">
-            ${csrfField(context)}
-            <button class="btn secondary" type="submit">${t("users.endSessions")}</button>
-          </form>
-          <form method="post" action="/admin/users/${user.id}/password-link">
-            ${csrfField(context)}
-            <button class="btn secondary" type="submit">${t("users.createLink")}</button>
-          </form>
-          ${
-            factor !== undefined &&
-            html`
-              <form method="post" action="/admin/users/${user.id}/mfa/remove">
+              <form method="post" action="/admin/users/${user.id}/password-link">
                 ${csrfField(context)}
-                <button class="btn destructive secondary" type="submit">${t("users.removeMfa")}</button>
+                <button class="btn secondary" type="submit">${t("users.createLink")}</button>
               </form>
-            `
-          }
-          ${
-            !isSelf &&
-            html`
-              <a class="btn destructive ghost" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
-            `
-          }
+              ${
+                factor !== undefined &&
+                html`
+                  <form method="post" action="/admin/users/${user.id}/mfa/remove">
+                    ${csrfField(context)}
+                    <button class="btn destructive secondary" type="submit">${t("users.removeMfa")}</button>
+                  </form>
+                `
+              }
+              ${
+                !isSelf &&
+                html`
+                  <a class="btn destructive ghost" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
+                `
+              }
+            </div>
+          </div>
         </div>
-        <p class="text-body hint">${t("users.accessHint")}</p>
-      </div>
+      </section>
     `;
 
   const sessionRows = liveSessions.map(
@@ -458,13 +486,24 @@ async function userPage(
 
   return adminPage(context, {
     title: user.name === "" ? user.email : user.name,
+    description: user.name === "" ? undefined : user.email,
+    back: { href: "/admin/users", label: t("users.title") },
+    actions: context.permissions.has("audit:read")
+      ? html`
+          <a class="btn secondary" href="/admin/audit?subject=${user.id}">
+            <i class="ic-phosphor-scroll" aria-hidden="true"></i>
+            ${t("users.auditLink")}
+          </a>
+        `
+      : undefined,
     section: "users",
+    isWide: false,
     status: state.status,
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
     body: html`
       ${facts} ${profile} ${roleSection} ${actions}
-      <section class="stack">
-        <h2 class="text-title-sm">${t("users.sessions")}</h2>
+      <section class="group" aria-labelledby="user-sessions">
+        <h2 class="text-title-sm group-heading" id="user-sessions">${t("users.sessions")}</h2>
         ${table(
           t("users.sessions"),
           [t("users.sessionStarted"), t("users.sessionSeen"), t("users.sessionIp"), t("users.sessionBrowser")],
@@ -472,12 +511,6 @@ async function userPage(
           t("users.noSessions"),
         )}
       </section>
-      ${
-        context.permissions.has("audit:read") &&
-        html`
-          <p class="text-body"><a href="/admin/audit?subject=${user.id}">${t("users.auditLink")}</a></p>
-        `
-      }
     `,
   });
 }
@@ -514,13 +547,15 @@ export const userRoutes: readonly AppRoute[] = [
         (user) => html`
           <tr>
             <td>
-              <a href="/admin/users/${user.id}">${user.email}</a>
-              ${
-                user.name !== "" &&
-                html`
-                  <span class="hint">${user.name}</span>
-                `
-              }
+              <div class="cell-main">
+                <a class="row-link" href="/admin/users/${user.id}">${user.email}</a>
+                ${
+                  user.name !== "" &&
+                  html`
+                    <span class="hint">${user.name}</span>
+                  `
+                }
+              </div>
             </td>
             <td>${statusBadge(context, user.status)}</td>
             <td>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</td>
@@ -530,55 +565,54 @@ export const userRoutes: readonly AppRoute[] = [
       return adminPage(context, {
         title: t("users.title"),
         section: "users",
+        description: t("users.summary"),
+        actions: html`
+          ${
+            canInvite &&
+            html`
+              <a class="btn secondary" href="/admin/users/invite">${t("users.invite")}</a>
+            `
+          }
+          ${
+            context.permissions.has("users:write") &&
+            html`
+              <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
+            `
+          }
+        `,
         body: html`
-          <div class="cluster between">
-            <form class="cluster" method="get" action="/admin/users" role="search">
-              <label class="visually-hidden" for="field-q">${t("users.search")}</label>
-              <input
-                class="ipt"
-                id="field-q"
-                name="q"
-                type="search"
-                value="${search}"
-                maxlength="${MAX_SEARCH_LENGTH}"
-                placeholder="${t("users.search")}"
-              />
-              <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
-              <select class="select" id="field-role" name="role">
-                <option value="">${t("users.anyRole")}</option>
-                ${roles.map(
-                  (role) => html`
-                    <option
-                      value="${role.id}"
-                      ${
-                        role.id === roleId &&
-                        html`
-                          selected
-                        `
-                      }
-                    >
-                      ${role.name}
-                    </option>
-                  `,
-                )}
-              </select>
-              <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
-            </form>
-            <div class="cluster">
-              ${
-                canInvite &&
-                html`
-                  <a class="btn secondary" href="/admin/users/invite">${t("users.invite")}</a>
-                `
-              }
-              ${
-                context.permissions.has("users:write") &&
-                html`
-                  <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
-                `
-              }
-            </div>
-          </div>
+          <form class="toolbar" method="get" action="/admin/users" role="search">
+            <label class="visually-hidden" for="field-q">${t("users.search")}</label>
+            <input
+              class="ipt"
+              id="field-q"
+              name="q"
+              type="search"
+              value="${search}"
+              maxlength="${MAX_SEARCH_LENGTH}"
+              placeholder="${t("users.search")}"
+            />
+            <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
+            <select class="select" id="field-role" name="role">
+              <option value="">${t("users.anyRole")}</option>
+              ${roles.map(
+                (role) => html`
+                  <option
+                    value="${role.id}"
+                    ${
+                      role.id === roleId &&
+                      html`
+                        selected
+                      `
+                    }
+                  >
+                    ${role.name}
+                  </option>
+                `,
+              )}
+            </select>
+            <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
+          </form>
           ${table(
             t("users.title"),
             [t("common.email"), t("users.statusLabel"), t("users.lastSignIn")],
@@ -909,9 +943,11 @@ export const userRoutes: readonly AppRoute[] = [
       return adminPage(context, {
         title: t("users.deleteTitle", { email: user.email }),
         section: "users",
+        back: { href: `/admin/users/${user.id}`, label: user.email },
+        isWide: false,
         body: html`
           <p class="text-body">${t("users.deleteIntro")}</p>
-          <form class="cluster" method="post" action="/admin/users/${user.id}/delete">
+          <form class="form-actions" method="post" action="/admin/users/${user.id}/delete">
             ${csrfField(context)}
             <button class="btn destructive" type="submit">${t("users.delete")}</button>
             <a class="btn secondary ghost" href="/admin/users/${user.id}">${t("common.cancel")}</a>

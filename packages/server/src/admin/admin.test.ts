@@ -82,6 +82,35 @@ describe("dashboard access", () => {
     expect((await browser.get("/admin/apps")).status).toBe(403);
   });
 
+  it("shouldMarkTheCurrentPageApartFromTheSectionItBelongsTo", async () => {
+    const app = await instance();
+    const manager = await addRole(app, "Manager", ["users:read", "users:write"]);
+    const { browser } = await signedIn(app, "manager@example.com", [manager.id]);
+
+    const list = await (await browser.get("/admin/users")).text();
+    const form = await (await browser.get("/admin/users/new")).text();
+
+    expect(list).toMatch(/href="\/admin\/users"\s+aria-current="page"/);
+    // The form belongs to the section, but the link opens the list, so it is not the current page.
+    expect(form).toMatch(/href="\/admin\/users"\s+aria-current="true"/);
+    expect(form).not.toContain('aria-current="page"');
+  });
+
+  it("shouldShowWhetherTheEmailIsVerifiedToSomeoneWhoMayOnlyReadTheUser", async () => {
+    const app = await instance();
+    const reader = await addRole(app, "Reader", ["users:read"]);
+    const { browser } = await signedIn(app, "reader@example.com", [reader.id]);
+    const verified = await addUser(app, { email: "verified@example.com" });
+    const unverified = await addUser(app, { email: "unverified@example.com", isEmailVerified: false });
+
+    const shown = await (await browser.get(`/admin/users/${verified.id}`)).text();
+    const hidden = await (await browser.get(`/admin/users/${unverified.id}`)).text();
+
+    expect(shown).toMatch(/verified@example\.com\s*<span class="badge success">Email verified<\/span>/);
+    expect(hidden).toContain("unverified@example.com");
+    expect(hidden).not.toContain("Email verified");
+  });
+
   // Every dashboard route needs a sign-in from the last hour, so a session left open elsewhere cannot use it.
   it("shouldAskForThePasswordAgainAfterAnHour", async () => {
     const app = await instance();

@@ -123,11 +123,12 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   return page(context, {
     title: t("authorize.noAccessTitle"),
+    description: t("authorize.noAccess", { app: app.name }),
     status: 403,
+    isFocused: true,
     formTargets: [found.flow.interaction.redirectUri],
     body: html`
-      <p class="text-body">${t("authorize.noAccess", { app: app.name })}</p>
-      <form class="cluster" method="post" action="/consent">
+      <form class="form-actions block" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">
@@ -149,25 +150,26 @@ function consentPage(context: Context, found: Found, app: App, email: string): R
   const host = redirectUri.host === "" ? redirectUri.protocol : redirectUri.host;
   return page(context, {
     title: t("authorize.title", { app: app.name }),
+    description: t("authorize.signedInAs", { email }),
+    isFocused: true,
     formTargets: [interaction.redirectUri],
     body: html`
-      <div class="card stack">
-        <p class="text-body">${t("authorize.wants", { app: app.name })}</p>
-        <ul class="stack">
+      <div class="stack tight">
+        <p class="text-label">${t("authorize.wants", { app: app.name })}</p>
+        <ul class="rows">
           ${scopes.map(
             (text) => html`
-              <li class="text-body">${text}</li>
+              <li class="row text-body">${text}</li>
             `,
           )}
         </ul>
-        <p class="text-body hint">${t("authorize.signedInAs", { email })}</p>
-        <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
       </div>
-      <form class="cluster" method="post" action="/consent">
+      <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
+      <form class="form-actions block" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
-        <button class="btn primary" type="submit" name="decision" value="allow">${t("authorize.allow")}</button>
         <button class="btn secondary" type="submit" name="decision" value="deny">${t("authorize.deny")}</button>
+        <button class="btn primary" type="submit" name="decision" value="allow">${t("authorize.allow")}</button>
       </form>
     `,
   });

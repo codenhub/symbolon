@@ -9,7 +9,8 @@ export const en = {
     problems: "Check the fields below.",
     cancel: "Cancel",
     save: "Save",
-    dashboard: "Dashboard",
+    navigation: "Navigation",
+    moreLinks: "Other options",
   },
   password: {
     tooShort: "Use at least {min, plural, one {# character} other {# characters}}.",
@@ -205,7 +206,7 @@ export const en = {
     done: "Your password is set. Any session that was open on your account has ended.",
   },
   admin: {
-    nav: "Dashboard",
+    nav: "Administration",
     section: {
       users: "Users",
       roles: "Roles",
@@ -238,6 +239,7 @@ export const en = {
   },
   users: {
     title: "Users",
+    summary: "Everyone who can sign in to this instance, and what they can do.",
     new: "Add a user",
     newTitle: "Add a user",
     invite: "Invite a user",
@@ -348,6 +350,7 @@ export const en = {
   },
   apps: {
     title: "Apps",
+    summary: "The applications that sign people in with this instance.",
     new: "Register an app",
     newTitle: "Register an app",
     create: "Register the app",
@@ -446,6 +449,7 @@ export const en = {
   },
   audit: {
     title: "Audit log",
+    summary: "What happened on this instance, newest first.",
     action: "Action",
     actionPlaceholder: "Action, such as user.created",
     subject: "ID",
@@ -466,6 +470,7 @@ export const en = {
   },
   settings: {
     title: "Settings",
+    summary: "How this instance looks, signs people up and sends email.",
     signIn: "Sign-in",
     mfaRequired: "Require two-step sign-in of everyone",
     mfaRequiredHint:
@@ -510,14 +515,15 @@ export const en = {
     mailNeededByOpen: "Anyone can sign up, which needs email. Choose another registration mode first.",
     branding: "Branding",
     instanceName: "Name",
-    instanceNameHint: "Shown in the header and the browser tab. Empty uses {name}.",
+    instanceNameHint: "Shown in the sidebar, on the sign-in page and in the browser tab. Empty uses {name}.",
     accent: "Accent color",
     accentHint:
-      "A color such as #0f766e, for buttons and links. Text on it stays readable whatever you pick. Empty keeps black and white.",
+      "A color such as #0f766e, for buttons and links. Text on it stays readable whatever you pick. Empty uses Symbolon's default, a verdigris green.",
     accentInvalid: "Enter a color as # and six hexadecimal digits, such as #0f766e.",
     logo: "Logo",
     logoFile: "Image",
-    logoHint: "A PNG, JPEG or WebP image of up to {kb} KB, shown next to the name. It shows at 32 pixels high.",
+    logoHint:
+      "A PNG, JPEG or WebP image of up to {kb} KB, shown next to the name, 32 pixels high, or 40 above the sign-in form.",
     logoUpload: "Upload",
     logoRemove: "Remove the logo",
     logoTooLarge: "Choose an image of up to {kb} KB.",
@@ -535,8 +541,9 @@ export const en = {
   },
   account: {
     title: "Your account",
+    summary: "Your profile, how you sign in, and where you are signed in.",
     profile: "Profile",
-    email: "Email: {email}",
+    security: "Sign-in and security",
     emailUnconfirmed: "Not confirmed",
     sendConfirmation: "Send a confirmation link",
     changeEmail: "Change email",
@@ -556,8 +563,7 @@ export const en = {
     removeMfa: "Turn off",
     mfaRequired: "Your administrator requires two-step sign-in for your account, so it cannot be turned off.",
     sessions: "Where you are signed in",
-    sessionBrowser: "Browser",
-    sessionIp: "IP address",
+    sessionDevice: "Device",
     sessionStarted: "Signed in",
     sessionSeen: "Last active",
     sessionAction: "Action",
@@ -573,7 +579,10 @@ export const en = {
     noApps: "No app has access to your account.",
     back: "Back to your account",
     data: "Your data",
-    dataIntro: "Download what this service keeps about you, or delete your account.",
+    exportTitle: "Download your data",
+    exportIntro: "A copy of what this service keeps about you.",
+    deleteTitle: "Delete your account",
+    deleteIntro: "Your account and every app's access to it end at once, for good.",
     download: "Download my data",
     deleteAccount: "Delete my account",
     notice: {
@@ -603,6 +612,7 @@ export const en = {
     forbidden: "You are not allowed to do this.",
     notFound: "There is nothing here.",
     title: "Something went wrong",
+    home: "Go to the start page",
   },
 } as const;
 

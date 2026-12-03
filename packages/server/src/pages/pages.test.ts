@@ -377,6 +377,24 @@ describe("pages", () => {
     expect((await browser.get("/assets/styles-0000.css")).status).toBe(404);
   });
 
+  it("shouldServeTheInterfaceFontTheStylesheetNamesForGood", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+    const page = await (await browser.get("/login")).text();
+    const stylesheet = /href="(\/assets\/styles-[\w-]+\.css)"/.exec(page)?.[1] ?? "";
+    const css = await (await browser.get(stylesheet)).text();
+    const path = /url\((\/assets\/inter-[\da-f]{16}\.woff2)\)/.exec(css)?.[1] ?? "";
+
+    const font = await browser.get(path);
+    const bytes = new Uint8Array(await font.arrayBuffer());
+
+    expect(font.status).toBe(200);
+    expect(font.headers.get("Content-Type")).toBe("font/woff2");
+    expect(font.headers.get("Cache-Control")).toContain("immutable");
+    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("wOF2");
+    expect((await browser.get("/assets/inter-0000000000000000.woff2")).status).toBe(404);
+  });
+
   it("shouldMakeEveryPageNoStoreAndSetTheCsrfCookieOnPagesOnly", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);

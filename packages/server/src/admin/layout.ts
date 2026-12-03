@@ -1,11 +1,11 @@
 import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core";
 
 import { formAlert } from "../pages/forms";
-import { errorPage, page } from "../pages/layout";
+import { errorPage, page, type PageOptions } from "../pages/layout";
 import type { SignedIn } from "../sessions";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
-import { SECTIONS, type Section } from "./sections";
+import type { Section } from "./sections";
 
 /** How many rows a listing shows at a time. */
 export const PAGE_SIZE = 50;
@@ -33,9 +33,20 @@ export type Notice = (typeof NOTICES)[number];
 /** A dashboard page's parts. */
 export interface AdminPageOptions {
   readonly title: string;
+  /** A sentence under the heading that says what the page is for. */
+  readonly description?: string | undefined;
   /** The section the page belongs to, marked in the navigation. */
   readonly section: Section["key"];
   readonly body: Html;
+  /** Buttons at the end of the heading, such as a listing's "Add". */
+  readonly actions?: Html | undefined;
+  /** A link above the heading to the page this one belongs to. */
+  readonly back?: PageOptions["back"];
+  /**
+   * Whether the content takes the frame's width, as listings need. Defaults to true, so a page of forms passes
+   * false for the narrower reading column.
+   */
+  readonly isWide?: boolean | undefined;
   readonly status?: number | undefined;
   /** An error about the whole form, above it. */
   readonly alert?: string | undefined;
@@ -82,8 +93,8 @@ export function auditBy(
 }
 
 /**
- * Renders a dashboard page: the navigation of the sections the user may see, the notice a change left, and the
- * content, as wide as the page.
+ * Renders a dashboard page in the app's frame, with its section marked in the sidebar and the notice a change left
+ * above the content.
  *
  * @param context - The request.
  * @param options - The page.
@@ -93,36 +104,24 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
   const { t } = context;
   const done = context.url.searchParams.get("done");
   const notice = NOTICES.find((key) => key === done);
-  const nav = html`
-    <nav class="cluster" aria-label="${t("admin.nav")}">
-      ${SECTIONS.filter((section) => context.permissions.has(section.permission)).map(
-        (section) => html`
-          <a
-            class="btn sm ${section.key === options.section ? "primary soft" : "secondary ghost"}"
-            href="${section.path}"
-            ${
-              section.key === options.section &&
-              html`
-                aria-current="page"
-              `
-            }
-          >
-            ${t(`admin.section.${section.key}`)}
-          </a>
-        `,
-      )}
-    </nav>
-  `;
   return page(context, {
     title: options.title,
+    description: options.description,
+    actions: options.actions,
+    back: options.back,
     status: options.status,
-    nav,
-    isWide: true,
+    place: options.section,
+    isWide: options.isWide ?? true,
     body: html`
       ${
         notice !== undefined &&
         html`
-          <div role="status"><p class="alert success">${t(`notice.${notice}`)}</p></div>
+          <div role="status">
+            <p class="alert success">
+              <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
+              ${t(`notice.${notice}`)}
+            </p>
+          </div>
         `
       }
       ${formAlert(options.alert)} ${options.body}
@@ -209,7 +208,10 @@ export function pager(context: Context, total: number): Html {
 export function table(caption: string, headers: readonly string[], rows: readonly Html[], empty: string): Html {
   if (rows.length === 0) {
     return html`
-      <p class="text-body hint">${empty}</p>
+      <div class="empty">
+        <i class="ic-phosphor-tray" aria-hidden="true"></i>
+        <p class="text-body">${empty}</p>
+      </div>
     `;
   }
   return html`

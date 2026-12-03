@@ -21,7 +21,9 @@
     "uqr": "catalog:"
   },
   "devDependencies": {
+    "@codenhub/icons": "catalog:",
     "@codenhub/styles": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
     "@symbolon/store-sqlite": "workspace:*",
     "@types/node": "catalog:",
     "vitest": "catalog:"

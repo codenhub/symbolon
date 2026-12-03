@@ -41,10 +41,14 @@ function registerPage(
   const { t } = context;
   return page(context, {
     title: t("register.title"),
+    description: t("register.intro"),
     status: state.status,
+    isFocused: true,
+    links: html`
+      <a href="/login">${t("register.signIn")}</a>
+    `,
     body: html`
       ${formAlert(state.errors === undefined ? undefined : t("common.problems"))}
-      <p class="text-body">${t("register.intro")}</p>
       <form class="stack" method="post" action="/register" novalidate>
         ${csrfField(context)}
         ${field({
@@ -57,9 +61,8 @@ function registerPage(
           maxLength: MAX_EMAIL_LENGTH,
           hasFocus: true,
         })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("register.submit")}</button></div>
+        <div class="form-actions"><button class="btn primary" type="submit">${t("register.submit")}</button></div>
       </form>
-      <p class="text-body"><a href="/login">${t("register.signIn")}</a></p>
     `,
   });
 }
@@ -79,12 +82,11 @@ function joinPage(
   const errors = state.errors ?? {};
   return page(context, {
     title: t("join.title"),
+    description: state.email === undefined ? t("join.intro") : t("join.introFor", { email: state.email }),
     status: state.status,
+    isFocused: true,
     body: html`
       ${formAlert(state.alert)}
-      <p class="text-body">
-        ${state.email === undefined ? t("join.intro") : t("join.introFor", { email: state.email })}
-      </p>
       <form class="stack" method="post" action="/join" novalidate>
         ${csrfField(context)}
         <input type="hidden" name="token" value="${state.token}" />
@@ -114,7 +116,7 @@ function joinPage(
           autocomplete: "new-password",
           error: errors["confirm"],
         })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("join.submit")}</button></div>
+        <div class="form-actions"><button class="btn primary" type="submit">${t("join.submit")}</button></div>
       </form>
     `,
   });
@@ -127,11 +129,13 @@ function invitePage(
   const { t } = context;
   return page(context, {
     title: t("invite.title"),
+    description: t("invite.intro", { days: INVITATION_LINK_SECONDS / 86_400 }),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     status: state.status,
     body: html`
       ${formAlert(state.errors === undefined ? undefined : t("common.problems"))}
-      <p class="text-body">${t("invite.intro", { days: INVITATION_LINK_SECONDS / 86_400 })}</p>
-      <form class="stack" method="post" action="/account/invite" novalidate>
+      <form class="form-panel" method="post" action="/account/invite" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -143,9 +147,9 @@ function invitePage(
           maxLength: MAX_EMAIL_LENGTH,
           hasFocus: true,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("invite.submit")}</button>
-          <a class="btn secondary" href="/">${t("account.back")}</a>
+          <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
         </div>
       </form>
     `,
@@ -163,9 +167,10 @@ function messagePage(context: Context, title: string, message: string, status = 
   return page(context, {
     title,
     status,
+    isFocused: true,
     body: html`
       <p class="text-body">${message}</p>
-      <div class="cluster"><a class="btn primary" href="/login">${context.t("join.signIn")}</a></div>
+      <div class="form-actions block"><a class="btn primary" href="/login">${context.t("join.signIn")}</a></div>
     `,
   });
 }
@@ -278,6 +283,7 @@ export const registerRoutes: readonly AppRoute[] = [
       }
       return page(context, {
         title: t("register.sentTitle"),
+        isFocused: true,
         body: html`
           <p class="text-body">${t("register.sent", { email: address, hours: CONFIRM_LINK_SECONDS / 3600 })}</p>
         `,

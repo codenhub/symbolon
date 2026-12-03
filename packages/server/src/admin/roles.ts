@@ -2,6 +2,7 @@ import { object, searchParams, string } from "@codenhub/validation";
 import { isPermission, permissionsOf, PERMISSIONS, randomId, type Permission, type Role } from "@symbolon/core";
 
 import { checkboxes, csrfField, field, fieldErrors, textarea, type FieldErrors } from "../pages/forms";
+import { group } from "../pages/layout";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -45,26 +46,33 @@ function permissionList(context: Context, role: Role): string {
 }
 
 // Whether the role's members must sign in with a second factor, and the switch for an admin who may change it.
-function mfaCard(context: Context, role: Role, canChange: boolean): Html {
+function mfaGroup(context: Context, role: Role, canChange: boolean): Html {
   const { t } = context;
-  return html`
-    <section class="card stack">
-      <h2 class="text-title-sm">${t("roles.mfa")}</h2>
-      <p class="text-body">${role.requiresMfa ? t("roles.mfaRequired") : t("roles.mfaNotRequired")}</p>
-      ${
-        canChange &&
-        html`
-          <form method="post" action="/admin/roles/${role.id}/mfa">
-            ${csrfField(context)}
-            <input type="hidden" name="require" value="${role.requiresMfa ? "0" : "1"}" />
-            <button class="btn secondary" type="submit">
-              ${role.requiresMfa ? t("roles.stopRequiringMfa") : t("roles.requireMfa")}
-            </button>
-          </form>
-        `
-      }
-    </section>
-  `;
+  return group(
+    "role-mfa",
+    t("roles.mfa"),
+    html`
+      <div class="rows">
+        <div class="row">
+          <p class="row-text">${role.requiresMfa ? t("roles.mfaRequired") : t("roles.mfaNotRequired")}</p>
+          ${
+            canChange &&
+            html`
+              <div class="row-end">
+                <form method="post" action="/admin/roles/${role.id}/mfa">
+                  ${csrfField(context)}
+                  <input type="hidden" name="require" value="${role.requiresMfa ? "0" : "1"}" />
+                  <button class="btn secondary" type="submit">
+                    ${role.requiresMfa ? t("roles.stopRequiringMfa") : t("roles.requireMfa")}
+                  </button>
+                </form>
+              </div>
+            `
+          }
+        </div>
+      </div>
+    `,
+  );
 }
 
 function roleFormPage(
@@ -85,10 +93,12 @@ function roleFormPage(
   return adminPage(context, {
     title: role === undefined ? t("roles.newTitle") : role.name,
     section: "roles",
+    back: { href: "/admin/roles", label: t("roles.title") },
+    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      <form class="card stack" method="post" action="${action}" novalidate>
+      <form class="form-panel" method="post" action="${action}" novalidate>
         ${csrfField(context)}
         ${field({
           name: "name",
@@ -122,7 +132,7 @@ function roleFormPage(
             isDisabled: !state.held.has(permission),
           })),
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">
             ${role === undefined ? t("roles.create") : t("common.save")}
           </button>
@@ -135,50 +145,48 @@ function roleFormPage(
           }
         </div>
       </form>
-      ${role !== undefined && mfaCard(context, role, true)}
+      ${role !== undefined && mfaGroup(context, role, true)}
     `,
   });
 }
 
 function roleView(context: Context, role: Role, members: number, canChangeMfa: boolean): Response {
   const { t } = context;
+  const count = t("roles.memberCount", { count: members });
   return adminPage(context, {
     title: role.name,
+    description: role.description === "" ? undefined : role.description,
     section: "roles",
+    back: { href: "/admin/roles", label: t("roles.title") },
+    isWide: false,
     body: html`
-      <div class="card stack">
-        ${
-          role.description !== "" &&
-          html`
-            <p class="text-body">${role.description}</p>
-          `
-        }
-        <p class="text-body">
-          <span class="text-label">${t("roles.permissions")}</span>
-          ${permissionList(context, role)}
-        </p>
-        ${
-          role.isBuiltin &&
-          html`
-            <p class="text-body hint">${t("roles.builtinHint")}</p>
-          `
-        }
-      </div>
-      ${mfaCard(context, role, canChangeMfa)} ${membersLink(context, role, members)}
+      <dl class="rows">
+        <div class="row">
+          <dt class="row-title">${t("roles.permissions")}</dt>
+          <dd>${permissionList(context, role)}</dd>
+        </div>
+        <div class="row">
+          <dt class="row-title">${t("roles.members")}</dt>
+          <dd>
+            ${
+              context.permissions.has("users:read")
+                ? html`
+                    <a href="/admin/users?role=${role.id}">${count}</a>
+                  `
+                : count
+            }
+          </dd>
+        </div>
+      </dl>
+      ${
+        role.isBuiltin &&
+        html`
+          <p class="text-body hint">${t("roles.builtinHint")}</p>
+        `
+      }
+      ${mfaGroup(context, role, canChangeMfa)}
     `,
   });
-}
-
-function membersLink(context: Context, role: Role, members: number) {
-  const { t } = context;
-  const count = t("roles.memberCount", { count: members });
-  return context.permissions.has("users:read")
-    ? html`
-        <p class="text-body"><a href="/admin/users?role=${role.id}">${count}</a></p>
-      `
-    : html`
-        <p class="text-body">${count}</p>
-      `;
 }
 
 /**
@@ -214,15 +222,24 @@ export const roleRoutes: readonly AppRoute[] = [
         (role) => html`
           <tr>
             <td>
-              <a href="/admin/roles/${role.id}">${role.name}</a>
-              ${
-                role.isBuiltin &&
-                html`
-                  <span class="badge">${t("roles.builtin")}</span>
-                `
-              }
+              <div class="cell-main">
+                <span>
+                  <a class="row-link" href="/admin/roles/${role.id}">${role.name}</a>
+                  ${
+                    role.isBuiltin &&
+                    html`
+                      <span class="badge">${t("roles.builtin")}</span>
+                    `
+                  }
+                </span>
+                ${
+                  role.description !== "" &&
+                  html`
+                    <span class="hint">${role.description}</span>
+                  `
+                }
+              </div>
             </td>
-            <td>${role.description}</td>
             <td>${permissionList(context, role)}</td>
             <td>${counts.get(role.id) ?? 0}</td>
           </tr>
@@ -230,22 +247,22 @@ export const roleRoutes: readonly AppRoute[] = [
       );
       return adminPage(context, {
         title: t("roles.title"),
+        description: t("roles.intro"),
         section: "roles",
-        body: html`
-          <p class="text-body">${t("roles.intro")}</p>
-          ${
-            context.permissions.has("roles:write") &&
-            html`
-              <div class="cluster"><a class="btn primary" href="/admin/roles/new">${t("roles.new")}</a></div>
+        actions: context.permissions.has("roles:write")
+          ? html`
+              <a class="btn primary" href="/admin/roles/new">
+                <i class="ic-phosphor-plus" aria-hidden="true"></i>
+                ${t("roles.new")}
+              </a>
             `
-          }
-          ${table(
-            t("roles.title"),
-            [t("common.name"), t("roles.description"), t("roles.permissions"), t("roles.members")],
-            rows,
-            t("roles.none"),
-          )}
-        `,
+          : undefined,
+        body: table(
+          t("roles.title"),
+          [t("common.name"), t("roles.permissions"), t("roles.members")],
+          rows,
+          t("roles.none"),
+        ),
       });
     },
   },
@@ -392,9 +409,11 @@ export const roleRoutes: readonly AppRoute[] = [
       return adminPage(context, {
         title: t("roles.deleteTitle", { name: role.name }),
         section: "roles",
+        back: { href: `/admin/roles/${role.id}`, label: role.name },
+        isWide: false,
         body: html`
           <p class="text-body">${t("roles.deleteIntro", { count: members })}</p>
-          <form class="cluster" method="post" action="/admin/roles/${role.id}/delete">
+          <form class="form-actions" method="post" action="/admin/roles/${role.id}/delete">
             ${csrfField(context)}
             <button class="btn destructive" type="submit">${t("roles.delete")}</button>
             <a class="btn secondary ghost" href="/admin/roles/${role.id}">${t("common.cancel")}</a>

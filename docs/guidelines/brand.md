@@ -222,7 +222,7 @@ Never put white text on verdigris-light: it reaches 1.91:1. On ink, use verdigri
 
 ### The default instance accent
 
-An instance with no accent configured uses verdigris as its accent: `#06726e` with white text in the light theme, `#51cec7` with ink text in the dark theme. An instance looks like Symbolon until its operator changes it, and the operator replaces it with one setting. Wiring this into the server, in place of today's neutral default, is part of the interface pass.
+An instance with no accent configured uses verdigris as its accent: `#06726e` with white text in the light theme, `#51cec7` with ink text in the dark theme. An instance looks like Symbolon until its operator changes it, and the operator replaces it with one setting. The server's stylesheet carries it as its primary color family, and an accent an operator sets is linked after it and replaces it.
 
 ### Verdigris is not success
 
@@ -237,7 +237,7 @@ The interface's success color is `emerald-700`, `oklch(50.8% 0.105 165.6)`, a gr
 
 Newsreader is a text serif from Production Type, made for reading on screens, with an optical-size axis that tightens and sharpens it at display sizes. It is not used for interface text, where Inter's tabular figures and plain forms suit forms and tables better. Both are licensed under the SIL Open Font License 1.1; Newsreader's license is in `assets/fonts/newsreader/OFL.txt`.
 
-The interface uses the system font stack today. Whether to bundle Inter, as the family does, is decided in the interface pass, against the bytes it adds to every instance's first page.
+Each instance serves Inter itself: its variable Latin subset, one WOFF2 file of about 48 KB that covers English and Brazilian Portuguese, at a path named after its digest, so a browser downloads it once and keeps it. Text in other scripts falls back to the system font. Rejected: the system font stack, which set the interface in Segoe UI, San Francisco or Roboto depending on the device, so it looked different on each and unlike the rest of the family; and a font CDN, which the content security policy forbids and which would tell a third party who opens a sign-in page.
 
 Rejected: **Familjen Grotesk**, the wordmark of the Two halves direction: a fine grotesque, but it put Symbolon among the category's sans wordmarks.
 
@@ -245,7 +245,7 @@ Rejected: **Familjen Grotesk**, the wordmark of the Two halves direction: a fine
 
 Interface icons are Phosphor at its regular weight, from CodenHub's icon package (`@codenhub/icons/phosphor`). Its even stroke sits with Inter at text sizes; the family's bold weight would outweigh Symbolon's restrained pages. Use one family per layout, at the size of the text beside it, in the text's color. An icon never carries meaning alone: it sits beside its label or has an accessible name.
 
-The interface has no icons today. Adding the package is decided in the interface pass.
+The stylesheet build scans the page templates for `ic-phosphor-*` classes and includes only those icons, so pages load no icon files and the stylesheet carries a few dozen icons, not the family. Navigation, empty states, alerts and a few buttons carry icons; headings and most buttons do not.
 
 ## Graphic element
 
