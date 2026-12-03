@@ -46,11 +46,13 @@ function changePage(
   const { t } = context;
   return page(context, {
     title: t("emailChange.title"),
+    description: t("emailChange.intro"),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     status: state.status,
     body: html`
       ${formAlert(state.errors === undefined ? undefined : t("common.problems"))}
-      <p class="text-body">${t("emailChange.intro")}</p>
-      <form class="stack" method="post" action="/account/email" novalidate>
+      <form class="form-panel" method="post" action="/account/email" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -62,9 +64,9 @@ function changePage(
           maxLength: MAX_EMAIL_LENGTH,
           hasFocus: true,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("emailChange.submit")}</button>
-          <a class="btn secondary" href="/">${t("account.back")}</a>
+          <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
         </div>
       </form>
     `,
@@ -76,19 +78,22 @@ function invalidLinkPage(context: Context): Response {
   return page(context, {
     title: t("confirmEmail.invalidTitle"),
     status: 400,
+    isFocused: true,
     body: html`
       <p class="text-body">${t("confirmEmail.invalid")}</p>
     `,
   });
 }
 
+// The end of a confirmation link, opened from an email by someone who may not be signed in.
 function donePage(context: Context, title: string, message: string, status = 200): Response {
   return page(context, {
     title,
     status,
+    isFocused: true,
     body: html`
       <p class="text-body">${message}</p>
-      <div class="cluster"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
+      <div class="form-actions block"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
     `,
   });
 }
@@ -201,11 +206,17 @@ export const emailRoutes: readonly AppRoute[] = [
           changeEmail(language, context, address, instanceLink(context, "/email/confirm", token)),
         );
       });
-      return donePage(
-        context,
-        t("emailChange.sentTitle"),
-        t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 }),
-      );
+      return page(context, {
+        title: t("emailChange.sentTitle"),
+        place: "account",
+        back: { href: "/", label: t("account.title") },
+        body: html`
+          <p class="text-body">
+            ${t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 })}
+          </p>
+          <div class="form-actions"><a class="btn primary" href="/">${t("account.back")}</a></div>
+        `,
+      });
     },
   },
   {
@@ -221,12 +232,15 @@ export const emailRoutes: readonly AppRoute[] = [
       // Confirmed by a button, not by opening the link: mail scanners open links.
       return page(context, {
         title: t("confirmEmail.title"),
+        description: t("confirmEmail.intro"),
+        isFocused: true,
         body: html`
-          <p class="text-body">${t("confirmEmail.intro")}</p>
           <form class="stack" method="post" action="/email/confirm">
             ${csrfField(context)}
             <input type="hidden" name="token" value="${token}" />
-            <div class="cluster"><button class="btn primary" type="submit">${t("confirmEmail.submit")}</button></div>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">${t("confirmEmail.submit")}</button>
+            </div>
           </form>
         `,
       });

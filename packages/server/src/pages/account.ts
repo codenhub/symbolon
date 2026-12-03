@@ -17,7 +17,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, page } from "./layout";
+import { errorPage, group, page, row } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
@@ -54,15 +54,6 @@ function me(context: Context): SignedIn {
   return context.signedIn;
 }
 
-function section(title: string, body: Html): Html {
-  return html`
-    <section class="card stack">
-      <h2 class="text-title-sm">${title}</h2>
-      ${body}
-    </section>
-  `;
-}
-
 function postButton(context: Context, action: string, label: string, kind = "secondary"): Html {
   return html`
     <form method="post" action="${action}">
@@ -92,10 +83,11 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const done = context.url.searchParams.get("done");
   const notice = NOTICES.find((key) => key === done);
 
-  const profile = section(
+  const profile = group(
+    "account-profile",
     t("account.profile"),
     html`
-      <form class="stack" method="post" action="/account/profile" novalidate>
+      <form class="form-panel" method="post" action="/account/profile" novalidate>
         ${csrfField(context)}
         ${field({
           name: "name",
@@ -106,93 +98,107 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           error: errors["name"],
           maxLength: MAX_NAME_LENGTH,
         })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+        <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
       </form>
-      <p class="text-body">
-        ${t("account.email", { email: user.email })}
-        ${
-          !user.isEmailVerified &&
-          html`
-            <span class="badge">${t("account.emailUnconfirmed")}</span>
-          `
-        }
-      </p>
-      ${
-        settings !== undefined &&
-        html`
-          <div class="cluster">
-            ${!user.isEmailVerified && postButton(context, "/account/email/confirm", t("account.sendConfirmation"))}
-            <a class="btn secondary" href="/account/email">${t("account.changeEmail")}</a>
-          </div>
-        `
-      }
     `,
-  );
-
-  const password = section(
-    t("account.password"),
-    html`
-      <p class="text-body">${t("account.passwordIntro")}</p>
-      <div class="cluster">
-        <a class="btn secondary" href="/account/password">${t("account.changePassword")}</a>
-      </div>
-    `,
-  );
-
-  const mfa = section(
-    t("account.mfa"),
-    hasMfa
-      ? html`
-          <p class="text-body"><span class="badge">${t("account.mfaOn")}</span></p>
-          <p class="text-body hint">${t("account.codesLeft", { count: codesLeft })}</p>
-          <div class="cluster">
-            ${postButton(context, "/account/mfa/recovery-codes", t("account.newCodes"))}
-            ${!isRequired && postButton(context, "/account/mfa/remove", t("account.removeMfa"), "destructive secondary")}
-          </div>
-          ${
-            isRequired &&
-            html`
-              <p class="text-body hint">${t("account.mfaRequired")}</p>
-            `
-          }
-        `
-      : html`
-          <p class="text-body">${t("account.mfaOff")}</p>
-          <div class="cluster">
-            <a class="btn secondary" href="/account/mfa/setup">${t("account.setUpMfa")}</a>
-          </div>
-        `,
   );
 
   // In open mode anyone signs up, so there is no one to invite.
-  const invite =
-    settings !== undefined &&
-    mode === "invite_only" &&
-    section(
-      t("account.invite"),
-      html`
-        <p class="text-body">${t("account.inviteIntro")}</p>
-        <div class="cluster"><a class="btn secondary" href="/account/invite">${t("account.inviteSomeone")}</a></div>
-      `,
-    );
+  const canInvite = settings !== undefined && mode === "invite_only";
+  const security = group(
+    "account-security",
+    t("account.security"),
+    html`
+      <div class="rows">
+        ${row(
+          html`
+            ${t("common.email")}
+            ${
+              !user.isEmailVerified &&
+              html`
+                <span class="badge warning">${t("account.emailUnconfirmed")}</span>
+              `
+            }
+          `,
+          user.email,
+          settings !== undefined &&
+            html`
+              ${!user.isEmailVerified && postButton(context, "/account/email/confirm", t("account.sendConfirmation"))}
+              <a class="btn secondary" href="/account/email">${t("account.changeEmail")}</a>
+            `,
+        )}
+        ${row(
+          t("account.password"),
+          t("account.passwordIntro"),
+          html`
+            <a class="btn secondary" href="/account/password">${t("account.changePassword")}</a>
+          `,
+        )}
+        ${
+          hasMfa
+            ? row(
+                html`
+                  ${t("account.mfa")}
+                  <span class="badge success">${t("account.mfaOn")}</span>
+                `,
+                html`
+                  ${t("account.codesLeft", { count: codesLeft })}
+                  ${
+                    isRequired &&
+                    html`
+                      <br />
+                      ${t("account.mfaRequired")}
+                    `
+                  }
+                `,
+                html`
+                  ${postButton(context, "/account/mfa/recovery-codes", t("account.newCodes"))}
+                  ${!isRequired && postButton(context, "/account/mfa/remove", t("account.removeMfa"), "destructive secondary")}
+                `,
+              )
+            : row(
+                t("account.mfa"),
+                t("account.mfaOff"),
+                html`
+                  <a class="btn secondary" href="/account/mfa/setup">${t("account.setUpMfa")}</a>
+                `,
+              )
+        }
+        ${
+          canInvite &&
+          row(
+            t("account.invite"),
+            t("account.inviteIntro"),
+            html`
+              <a class="btn secondary" href="/account/invite">${t("account.inviteSomeone")}</a>
+            `,
+          )
+        }
+      </div>
+    `,
+  );
 
   const live = sessions.filter((session) => isSessionLive(session, lifetimes, context.now) && session.level === "full");
   const others = live.filter((session) => session.id !== current.id);
   const sessionRow = (session: Session): Html => html`
     <tr>
       <td>
-        ${session.userAgent ?? "—"}
-        ${
-          session.id === current.id &&
-          html`
-            <span class="badge">${t("account.thisDevice")}</span>
-          `
-        }
+        <div class="cell-main">
+          <span>
+            ${session.ip ?? "—"}
+            ${
+              session.id === current.id &&
+              html`
+                <span class="badge success">${t("account.thisDevice")}</span>
+              `
+            }
+          </span>
+          <span class="hint" title="${session.userAgent ?? ""}">${session.userAgent ?? "—"}</span>
+        </div>
       </td>
-      <td>${session.ip ?? "—"}</td>
       <td>${formatTime(context, session.createdAt)}</td>
       <td>${formatTime(context, session.lastSeenAt)}</td>
-      <td>
+      <td class="cell-actions">
         ${
           session.id !== current.id &&
           postButton(context, `/account/sessions/${session.id}/end`, t("account.endSession"), "secondary sm")
@@ -200,32 +206,21 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
       </td>
     </tr>
   `;
-  const sessionList = section(
+  const sessionList = group(
+    "account-sessions",
     t("account.sessions"),
-    html`
-      ${table(
-        t("account.sessions"),
-        [
-          t("account.sessionBrowser"),
-          t("account.sessionIp"),
-          t("account.sessionStarted"),
-          t("account.sessionSeen"),
-          t("account.sessionAction"),
-        ],
-        live.map((session) => sessionRow(session)),
-        t("account.noSessions"),
-      )}
-      ${
-        others.length > 0 &&
-        html`
-          <div class="cluster">${postButton(context, "/account/sessions/end-others", t("account.endOthers"))}</div>
-        `
-      }
-    `,
+    table(
+      t("account.sessions"),
+      [t("account.sessionDevice"), t("account.sessionStarted"), t("account.sessionSeen"), t("account.sessionAction")],
+      live.map((session) => sessionRow(session)),
+      t("account.noSessions"),
+    ),
+    others.length > 0 && postButton(context, "/account/sessions/end-others", t("account.endOthers"), "secondary sm"),
   );
 
   const names = new Map(apps.map((app) => [app.clientId, app.name]));
-  const appList = section(
+  const appList = group(
+    "account-apps",
     t("account.apps"),
     table(
       t("account.apps"),
@@ -235,7 +230,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           <tr>
             <td>${names.get(consent.clientId) ?? consent.clientId}</td>
             <td>${formatTime(context, consent.createdAt)}</td>
-            <td>
+            <td class="cell-actions">
               ${postButton(
                 context,
                 `/account/apps/${consent.clientId}/remove`,
@@ -250,30 +245,51 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     ),
   );
 
-  const data = section(
+  const data = group(
+    "account-data",
     t("account.data"),
     html`
-      <p class="text-body">${t("account.dataIntro")}</p>
-      <div class="cluster">
-        <a class="btn secondary" href="/account/export">${t("account.download")}</a>
-        <a class="btn destructive secondary" href="/account/delete">${t("account.deleteAccount")}</a>
+      <div class="rows">
+        ${row(
+          t("account.exportTitle"),
+          t("account.exportIntro"),
+          html`
+            <a class="btn secondary" href="/account/export">
+              <i class="ic-phosphor-download-simple" aria-hidden="true"></i>
+              ${t("account.download")}
+            </a>
+          `,
+        )}
+        ${row(
+          t("account.deleteTitle"),
+          t("account.deleteIntro"),
+          html`
+            <a class="btn destructive secondary" href="/account/delete">${t("account.deleteAccount")}</a>
+          `,
+        )}
       </div>
     `,
   );
 
   return page(context, {
     title: t("account.title"),
+    description: t("account.summary"),
+    place: "account",
     status: state.status,
-    isWide: true,
     body: html`
       ${
         notice !== undefined &&
         html`
-          <div role="status"><p class="alert success">${t(`account.notice.${notice}`)}</p></div>
+          <div role="status">
+            <p class="alert success">
+              <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
+              ${t(`account.notice.${notice}`)}
+            </p>
+          </div>
         `
       }
-      ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${password} ${mfa}
-      ${invite} ${sessionList} ${appList} ${data}
+      ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${security}
+      ${sessionList} ${appList} ${data}
     `,
   });
 }
@@ -282,11 +298,13 @@ function passwordPage(context: Context, errors: FieldErrors = {}, status?: numbe
   const { t } = context;
   return page(context, {
     title: t("account.changePassword"),
+    description: t("account.passwordOthers"),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     status,
     body: html`
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
-      <p class="text-body">${t("account.passwordOthers")}</p>
-      <form class="stack" method="post" action="/account/password" novalidate>
+      <form class="form-panel" method="post" action="/account/password" novalidate>
         ${csrfField(context)}
         <input type="hidden" name="username" value="${me(context).user.email}" autocomplete="username" />
         ${field({
@@ -309,7 +327,7 @@ function passwordPage(context: Context, errors: FieldErrors = {}, status?: numbe
           maxLength: MAX_PASSWORD_UNITS,
           isRequired: true,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("account.changePassword")}</button>
           <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
         </div>
@@ -322,11 +340,19 @@ function setupPage(context: Context, secret: string, error?: string): Response {
   const { t } = context;
   return page(context, {
     title: t("mfa.setupTitle"),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     status: error === undefined ? undefined : 400,
-    body: html`
-      ${totpSetup(context, { user: me(context).user, secret, action: "/account/mfa/setup", error })}
-      <div class="cluster"><a class="btn secondary ghost" href="/">${t("common.cancel")}</a></div>
-    `,
+    body: totpSetup(context, {
+      user: me(context).user,
+      secret,
+      action: "/account/mfa/setup",
+      error,
+      isPanel: true,
+      actions: html`
+        <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
+      `,
+    }),
   });
 }
 
@@ -334,9 +360,14 @@ function codesPage(context: Context, codes: readonly string[]): Response {
   const { t } = context;
   const response = page(context, {
     title: t("mfa.recoveryTitle"),
+    description: t("mfa.recoveryIntro"),
+    place: "account",
+    back: { href: "/", label: t("account.title") },
     body: html`
-      ${recoveryCodeList(context, codes)}
-      <div class="cluster"><a class="btn primary" href="/">${t("account.back")}</a></div>
+      <div class="form-panel">
+        ${recoveryCodeList(context, codes)}
+        <div class="form-actions"><a class="btn primary" href="/">${t("account.back")}</a></div>
+      </div>
     `,
   });
   // Shown once: neither the browser nor anything between may keep them.

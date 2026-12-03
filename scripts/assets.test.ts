@@ -39,6 +39,12 @@ describe("markPath", () => {
       });
     },
   );
+
+  it("matches the small mark the interface draws inline in its sidebar and sign-in pages", () => {
+    const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
+
+    expect(layout).toContain(`"${markPath(MARKS.small, { x: 0, y: 0, size: 44 })}"`);
+  });
 });
 
 describe("lockup", () => {

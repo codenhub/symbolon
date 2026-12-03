@@ -41,9 +41,10 @@ function forgotPage(
   const { t } = context;
   return page(context, {
     title: t("forgot.title"),
+    description: t("forgot.intro"),
     status: state.status,
+    isFocused: true,
     body: html`
-      <p class="text-body">${t("forgot.intro")}</p>
       <form class="stack" method="post" action="/password/forgot" novalidate>
         ${csrfField(context)}
         ${field({
@@ -56,7 +57,7 @@ function forgotPage(
           maxLength: MAX_EMAIL_LENGTH,
           hasFocus: true,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("forgot.submit")}</button>
         </div>
       </form>
@@ -67,6 +68,7 @@ function forgotPage(
 function noMailPage(context: Context): Response {
   return page(context, {
     title: context.t("forgot.title"),
+    isFocused: true,
     body: html`
       <p class="text-body">${context.t("forgot.unavailable")}</p>
     `,
@@ -82,6 +84,7 @@ function passwordPage(
   return page(context, {
     title: t("setPassword.title"),
     status: state.status,
+    isFocused: true,
     body: html`
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/password" novalidate>
@@ -103,7 +106,7 @@ function passwordPage(
           autocomplete: "new-password",
           error: errors["confirm"],
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("setPassword.submit")}</button>
         </div>
       </form>
@@ -116,6 +119,7 @@ function invalidLinkPage(context: Context): Response {
   return page(context, {
     title: t("setPassword.invalidTitle"),
     status: 400,
+    isFocused: true,
     body: html`
       <p class="text-body">${t("setPassword.invalid")}</p>
     `,
@@ -197,9 +201,10 @@ export const passwordRoutes: readonly AppRoute[] = [
       });
       return page(context, {
         title: t("forgot.sentTitle"),
+        isFocused: true,
         body: html`
           <p class="text-body">${t("forgot.sent", { email: address, hours: RESET_LINK_SECONDS / 3600 })}</p>
-          <div class="cluster"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+          <div class="form-actions block"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
         `,
       });
     },
@@ -279,9 +284,10 @@ export const passwordRoutes: readonly AppRoute[] = [
       }
       return page(context, {
         title: t("setPassword.doneTitle"),
+        isFocused: true,
         body: html`
           <p class="text-body">${t("setPassword.done")}</p>
-          <div class="cluster"><a class="btn primary" href="/login">${t("login.submit")}</a></div>
+          <div class="form-actions block"><a class="btn primary" href="/login">${t("login.submit")}</a></div>
         `,
       });
     },

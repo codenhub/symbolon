@@ -11,7 +11,8 @@ export const ptBR = {
     problems: "Confira os campos abaixo.",
     cancel: "Cancelar",
     save: "Salvar",
-    dashboard: "Painel",
+    navigation: "Navegação",
+    moreLinks: "Outras opções",
   },
   password: {
     tooShort: "Use pelo menos {min, plural, one {# caractere} other {# caracteres}}.",
@@ -209,7 +210,7 @@ export const ptBR = {
     done: "Sua senha está definida. Todas as sessões que estavam abertas na sua conta foram encerradas.",
   },
   admin: {
-    nav: "Painel",
+    nav: "Administração",
     section: {
       users: "Usuários",
       roles: "Funções",
@@ -243,6 +244,7 @@ export const ptBR = {
   },
   users: {
     title: "Usuários",
+    summary: "Todas as pessoas que podem entrar nesta instância e o que podem fazer.",
     new: "Adicionar um usuário",
     newTitle: "Adicionar um usuário",
     invite: "Convidar um usuário",
@@ -354,6 +356,7 @@ export const ptBR = {
   },
   apps: {
     title: "Apps",
+    summary: "Os aplicativos que fazem as pessoas entrarem com esta instância.",
     new: "Registrar um app",
     newTitle: "Registrar um app",
     create: "Registrar o app",
@@ -456,6 +459,7 @@ export const ptBR = {
   },
   audit: {
     title: "Registro de auditoria",
+    summary: "O que aconteceu nesta instância, do mais recente ao mais antigo.",
     action: "Ação",
     actionPlaceholder: "Ação, como user.created",
     subject: "ID",
@@ -476,6 +480,7 @@ export const ptBR = {
   },
   settings: {
     title: "Configurações",
+    summary: "Como esta instância aparece, cadastra pessoas e envia e-mails.",
     signIn: "Login",
     mfaRequired: "Exigir verificação em duas etapas de todos",
     mfaRequiredHint:
@@ -520,10 +525,10 @@ export const ptBR = {
     mailNeededByOpen: "Qualquer pessoa pode se cadastrar, o que exige e-mail. Escolha outro modo de cadastro primeiro.",
     branding: "Identidade visual",
     instanceName: "Nome",
-    instanceNameHint: "Mostrado no cabeçalho e na aba do navegador. Vazio usa {name}.",
+    instanceNameHint: "Mostrado na barra lateral, na página de login e na aba do navegador. Vazio usa {name}.",
     accent: "Cor de destaque",
     accentHint:
-      "Uma cor como #0f766e, para botões e links. O texto sobre ela continua legível seja qual for a cor. Vazio mantém preto e branco.",
+      "Uma cor como #0f766e, para botões e links. O texto sobre ela continua legível seja qual for a cor. Vazio usa a cor padrão do Symbolon, um verde verdete.",
     accentInvalid: "Digite uma cor como # seguido de seis dígitos hexadecimais, como #0f766e.",
     logo: "Logo",
     logoFile: "Imagem",
@@ -544,8 +549,9 @@ export const ptBR = {
   },
   account: {
     title: "Sua conta",
+    summary: "Seu perfil, como você entra e onde está conectado.",
     profile: "Perfil",
-    email: "E-mail: {email}",
+    security: "Acesso e segurança",
     emailUnconfirmed: "Não confirmado",
     sendConfirmation: "Enviar um link de confirmação",
     changeEmail: "Alterar e-mail",
@@ -567,8 +573,7 @@ export const ptBR = {
     mfaRequired:
       "Seu administrador exige verificação em duas etapas para a sua conta, então ela não pode ser desativada.",
     sessions: "Onde você está conectado",
-    sessionBrowser: "Navegador",
-    sessionIp: "Endereço IP",
+    sessionDevice: "Dispositivo",
     sessionStarted: "Login",
     sessionSeen: "Última atividade",
     sessionAction: "Ação",
@@ -584,7 +589,10 @@ export const ptBR = {
     noApps: "Nenhum app tem acesso à sua conta.",
     back: "Voltar para a sua conta",
     data: "Seus dados",
-    dataIntro: "Baixe o que este serviço guarda sobre você, ou exclua sua conta.",
+    exportTitle: "Baixar seus dados",
+    exportIntro: "Uma cópia do que este serviço guarda sobre você.",
+    deleteTitle: "Excluir sua conta",
+    deleteIntro: "Sua conta e o acesso de todos os apps a ela terminam de uma vez, para sempre.",
     download: "Baixar meus dados",
     deleteAccount: "Excluir minha conta",
     notice: {
@@ -614,5 +622,6 @@ export const ptBR = {
     forbidden: "Você não tem permissão para fazer isso.",
     notFound: "Não há nada aqui.",
     title: "Algo deu errado",
+    home: "Ir para o início",
   },
 } as const satisfies Translation;

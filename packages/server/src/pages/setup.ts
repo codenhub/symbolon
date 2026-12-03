@@ -58,9 +58,10 @@ function setupPage(
   const errors = state.errors ?? {};
   return page(context, {
     title: t("setup.title"),
+    description: t("setup.intro"),
     status: state.status,
+    isFocused: true,
     body: html`
-      <p class="text-body">${t("setup.intro")}</p>
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/setup" novalidate>
         ${csrfField(context)}
@@ -108,7 +109,7 @@ function setupPage(
           autocomplete: "new-password",
           error: errors["confirm"],
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("setup.submit")}</button>
         </div>
       </form>

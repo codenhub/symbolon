@@ -58,23 +58,20 @@ async function rpLogout(context: Context): Promise<Response> {
   const app = ending.clientId === undefined ? undefined : await context.services.store.apps.find(ending.clientId);
   return page(context, {
     title: t("logout.title"),
+    description:
+      app === undefined
+        ? t("logout.confirm", { instance: context.branding.name })
+        : t("logout.confirmFor", { app: app.name, instance: context.branding.name }),
+    isFocused: true,
+    hasSignOut: false,
     formTargets: location === undefined ? undefined : [location],
     body: html`
-      <p class="text-body">
-        ${
-          app === undefined
-            ? t("logout.confirm", { instance: context.branding.name })
-            : t("logout.confirmFor", { app: app.name, instance: context.branding.name })
-        }
-      </p>
-      <div class="cluster">
-        <form method="post" action="/signout">
-          ${csrfField(context)}
-          <input type="hidden" name="flow" value="${id}" />
-          <button class="btn primary" type="submit">${t("common.signOut")}</button>
-        </form>
+      <form class="form-actions" method="post" action="/signout">
+        ${csrfField(context)}
+        <input type="hidden" name="flow" value="${id}" />
+        <button class="btn primary" type="submit">${t("common.signOut")}</button>
         <a class="btn secondary" href="/">${t("logout.stay")}</a>
-      </div>
+      </form>
     `,
   });
 }

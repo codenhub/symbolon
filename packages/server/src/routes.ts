@@ -1,3 +1,5 @@
+import { fromBase64Url } from "@symbolon/core";
+
 import { appRoutes } from "./admin/apps";
 import { auditRoutes } from "./admin/audit";
 import { keyRoutes } from "./admin/keys";
@@ -17,7 +19,7 @@ import { passwordRoutes } from "./pages/password";
 import { registerRoutes } from "./pages/register";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
-import { STYLES } from "./web/styles.generated";
+import { FONT, FONT_PATH, STYLES } from "./web/styles.generated";
 
 const ONE_YEAR = 365 * 86_400;
 
@@ -38,16 +40,20 @@ const systemRoutes: readonly AppRoute[] = [
     access: "public",
     isPlain: true,
     async handle(context) {
-      if (`/assets/${context.params["file"] ?? ""}` !== context.services.stylesheet) {
-        return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      const path = `/assets/${context.params["file"] ?? ""}`;
+      // Each path names its content, so a browser may keep it for good.
+      const forever = `public, max-age=${ONE_YEAR}, immutable`;
+      if (path === context.services.stylesheet) {
+        return new Response(STYLES, {
+          headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": forever },
+        });
       }
-      // Its path names its content, so a browser may keep it for good.
-      return new Response(STYLES, {
-        headers: {
-          "Content-Type": "text/css; charset=utf-8",
-          "Cache-Control": `public, max-age=${ONE_YEAR}, immutable`,
-        },
-      });
+      if (path === FONT_PATH) {
+        return new Response(fromBase64Url(FONT), {
+          headers: { "Content-Type": "font/woff2", "Cache-Control": forever },
+        });
+      }
+      return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     },
   },
 ];

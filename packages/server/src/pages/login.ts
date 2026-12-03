@@ -106,24 +106,35 @@ async function loginPage(
   const canRegister = canReset && (await registrationMode(context.services.store)) === "open";
   return page(context, {
     title: t("login.title"),
+    description:
+      flow !== undefined
+        ? t("authorize.loginFor", { app: flow.appName })
+        : state.isReauth === true
+          ? t("login.reauth")
+          : undefined,
     status: state.status,
+    // Signing in is one task, also for someone signed in who confirms their password or an app's sign-in.
+    isFocused: true,
     // The sign-in of a flow may end at the app's redirect URI, after the redirects that follow the form.
     formTargets: flow === undefined ? undefined : [flow.flow.interaction.redirectUri],
+    links:
+      canReset || canRegister
+        ? html`
+            ${
+              canReset &&
+              html`
+                <a href="/password/forgot">${t("login.forgot")}</a>
+              `
+            }
+            ${
+              canRegister &&
+              html`
+                <a href="/register">${t("login.register")}</a>
+              `
+            }
+          `
+        : undefined,
     body: html`
-      ${
-        flow === undefined
-          ? ""
-          : html`
-              <p class="text-body">${t("authorize.loginFor", { app: flow.appName })}</p>
-            `
-      }
-      ${
-        state.isReauth === true
-          ? html`
-              <p class="text-body">${t("login.reauth")}</p>
-            `
-          : ""
-      }
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/login">
         ${csrfField(context)}
@@ -159,22 +170,10 @@ async function loginPage(
           autocomplete: "current-password",
           hasFocus: state.email !== undefined,
         })}
-        <div class="cluster">
+        <div class="form-actions">
           <button class="btn primary" type="submit">${t("login.submit")}</button>
         </div>
       </form>
-      ${
-        canReset &&
-        html`
-          <p class="text-body"><a href="/password/forgot">${t("login.forgot")}</a></p>
-        `
-      }
-      ${
-        canRegister &&
-        html`
-          <p class="text-body"><a href="/register">${t("login.register")}</a></p>
-        `
-      }
     `,
   });
 }

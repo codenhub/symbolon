@@ -29,6 +29,7 @@ import {
 } from "../mail";
 import { MFA_REQUIRED_SETTING } from "../mfa";
 import { checkbox, csrfField, field, select, type FieldErrors } from "../pages/forms";
+import { group } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
 import { REGISTRATION_MODES, REGISTRATION_SETTING, registrationMode, type RegistrationMode } from "../registration";
 import { SESSION_LIFETIME_BOUNDS, SESSION_SETTING, sessionLifetimes, type SessionLifetimes } from "../sessions";
@@ -180,225 +181,258 @@ async function settingsPage(
   } as const;
   return adminPage(context, {
     title: t("settings.title"),
+    description: t("settings.summary"),
     section: "settings",
+    isWide: false,
     status: state.status,
     alert: state.alert,
     body: html`
-      <form class="card stack" method="post" action="/admin/settings" novalidate>
-        ${csrfField(context)}
-        <h2 class="text-title-sm">${t("settings.signIn")}</h2>
-        ${checkbox({
-          name: "mfa_required",
-          label: t("settings.mfaRequired"),
-          hint: t("settings.mfaRequiredHint"),
-          isChecked: isMfaRequired,
-        })}
-        ${select({
-          name: "registration",
-          label: t("settings.registration"),
-          hint: t("settings.registrationHint"),
-          error: errors["registration"],
-          choices: REGISTRATION_MODES.map((value) => ({
-            value,
-            label: t(modeLabel[value]),
-            isChosen: mode === value,
-          })),
-        })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-      </form>
-      <form class="card stack" method="post" action="/admin/settings/branding" novalidate>
-        ${csrfField(context)}
-        <h2 class="text-title-sm">${t("settings.branding")}</h2>
-        ${field({
-          name: "name",
-          label: t("settings.instanceName"),
-          type: "text",
-          autocomplete: "off",
-          value: branding.name,
-          hint: t("settings.instanceNameHint", { name: DEFAULT_NAME }),
-          error: errors["name"],
-          maxLength: MAX_INSTANCE_NAME_LENGTH,
-          isRequired: false,
-        })}
-        ${field({
-          name: "accent",
-          label: t("settings.accent"),
-          type: "text",
-          autocomplete: "off",
-          value: branding.accent,
-          hint: t("settings.accentHint"),
-          error: errors["accent"],
-          maxLength: 7,
-          isRequired: false,
-        })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-      </form>
-      <form class="card stack" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
-        ${csrfField(context)}
-        <h2 class="text-title-sm">${t("settings.logo")}</h2>
-        <div class="field">
-          <label class="label" for="field-logo">${t("settings.logoFile")}</label>
-          <input
-            class="ipt"
-            id="field-logo"
-            name="logo"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            required
-            aria-describedby="field-logo-hint${errors["logo"] === undefined ? "" : " field-logo-error"}"
+      ${group(
+        "settings-sign-in",
+        t("settings.signIn"),
+        html`
+          <form class="form-panel" method="post" action="/admin/settings" novalidate>
+            ${csrfField(context)}
+            ${checkbox({
+              name: "mfa_required",
+              label: t("settings.mfaRequired"),
+              hint: t("settings.mfaRequiredHint"),
+              isChecked: isMfaRequired,
+            })}
+            ${select({
+              name: "registration",
+              label: t("settings.registration"),
+              hint: t("settings.registrationHint"),
+              error: errors["registration"],
+              choices: REGISTRATION_MODES.map((value) => ({
+                value,
+                label: t(modeLabel[value]),
+                isChosen: mode === value,
+              })),
+            })}
+            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          </form>
+        `,
+      )}
+      ${group(
+        "settings-branding",
+        t("settings.branding"),
+        html`
+          <form class="form-panel" method="post" action="/admin/settings/branding" novalidate>
+            ${csrfField(context)}
+            ${field({
+              name: "name",
+              label: t("settings.instanceName"),
+              type: "text",
+              autocomplete: "off",
+              value: branding.name,
+              hint: t("settings.instanceNameHint", { name: DEFAULT_NAME }),
+              error: errors["name"],
+              maxLength: MAX_INSTANCE_NAME_LENGTH,
+              isRequired: false,
+            })}
+            ${field({
+              name: "accent",
+              label: t("settings.accent"),
+              type: "text",
+              autocomplete: "off",
+              value: branding.accent,
+              hint: t("settings.accentHint"),
+              error: errors["accent"],
+              maxLength: 7,
+              isRequired: false,
+            })}
+            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          </form>
+        `,
+      )}
+      ${group(
+        "settings-logo",
+        t("settings.logo"),
+        html`
+          <form class="form-panel" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
+            ${csrfField(context)}
+            <div class="field">
+              <label class="label" for="field-logo">${t("settings.logoFile")}</label>
+              <input
+                class="ipt"
+                id="field-logo"
+                name="logo"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                required
+                aria-describedby="field-logo-hint${errors["logo"] === undefined ? "" : " field-logo-error"}"
+                ${
+                  errors["logo"] !== undefined &&
+                  html`
+                    aria-invalid="true"
+                  `
+                }
+              />
+              <p class="hint" id="field-logo-hint">${t("settings.logoHint", { kb: MAX_LOGO_BYTES / 1024 })}</p>
+              ${
+                errors["logo"] !== undefined &&
+                html`
+                  <p class="hint destructive" id="field-logo-error">${errors["logo"]}</p>
+                `
+              }
+            </div>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">${t("settings.logoUpload")}</button>
+            </div>
+          </form>
+        `,
+        brand.logo !== undefined &&
+          html`
+            <form method="post" action="/admin/settings/logo/remove">
+              ${csrfField(context)}
+              <button class="btn destructive secondary sm" type="submit">${t("settings.logoRemove")}</button>
+            </form>
+          `,
+      )}
+      ${group(
+        "settings-sessions",
+        t("settings.sessions"),
+        html`
+          <form class="form-panel" method="post" action="/admin/settings/sessions" novalidate>
+            ${csrfField(context)}
+            <p class="text-body hint">${t("settings.sessionsIntro")}</p>
+            ${field({
+              name: "idle",
+              label: t("settings.sessionIdle"),
+              type: "number",
+              autocomplete: "off",
+              value: sessions.idle,
+              hint: t("settings.sessionIdleHint"),
+              error: errors["idle"],
+              maxLength: 9,
+            })}
+            ${field({
+              name: "absolute",
+              label: t("settings.sessionAbsolute"),
+              type: "number",
+              autocomplete: "off",
+              value: sessions.absolute,
+              hint: t("settings.sessionAbsoluteHint"),
+              error: errors["absolute"],
+              maxLength: 9,
+            })}
+            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          </form>
+        `,
+      )}
+      ${group(
+        "settings-mail",
+        t("settings.mail"),
+        html`
+          <form class="form-panel" method="post" action="/admin/settings/mail" novalidate>
+            ${csrfField(context)}
+            <p class="text-body hint">${t("settings.mailIntro")}</p>
+            ${select({
+              name: "provider",
+              label: t("settings.provider"),
+              error: errors["provider"],
+              choices: [
+                { value: "none", label: t("settings.providerNone"), isChosen: mail.provider === "none" },
+                ...providers.map((provider) => ({
+                  value: provider,
+                  label: t(providerLabel[provider]),
+                  isChosen: mail.provider === provider,
+                })),
+              ],
+            })}
+            ${field({
+              name: "from",
+              label: t("settings.from"),
+              type: "email",
+              autocomplete: "off",
+              value: mail.from,
+              hint: t("settings.fromHint"),
+              error: errors["from"],
+              maxLength: MAX_EMAIL_LENGTH,
+            })}
             ${
-              errors["logo"] !== undefined &&
+              providers.includes("smtp") &&
               html`
-                aria-invalid="true"
+                <fieldset class="stack">
+                  <legend class="text-label">${t("settings.smtp")}</legend>
+                  ${field({
+                    name: "host",
+                    label: t("settings.host"),
+                    type: "text",
+                    autocomplete: "off",
+                    value: mail.host,
+                    error: errors["host"],
+                    maxLength: MAX_HOST_LENGTH,
+                  })}
+                  ${field({
+                    name: "port",
+                    label: t("settings.port"),
+                    type: "number",
+                    autocomplete: "off",
+                    value: mail.port,
+                    error: errors["port"],
+                  })}
+                  ${select({
+                    name: "security",
+                    label: t("settings.security"),
+                    choices: securities.map((security) => ({
+                      value: security,
+                      label: t(securityLabel[security]),
+                      isChosen: mail.security === security,
+                    })),
+                  })}
+                  ${field({
+                    name: "username",
+                    label: t("settings.username"),
+                    type: "text",
+                    autocomplete: "off",
+                    value: mail.username,
+                    hint: t("settings.usernameHint"),
+                    maxLength: MAX_SECRET_LENGTH,
+                  })}
+                  ${field({
+                    name: "password",
+                    label: t("settings.password"),
+                    type: "password",
+                    autocomplete: "new-password",
+                    hint: mail.provider === "smtp" ? keeps : undefined,
+                    error: errors["password"],
+                  })}
+                </fieldset>
               `
             }
-          />
-          <p class="hint" id="field-logo-hint">${t("settings.logoHint", { kb: MAX_LOGO_BYTES / 1024 })}</p>
+            ${field({
+              name: "api_key",
+              label: t("settings.apiKey"),
+              type: "password",
+              autocomplete: "off",
+              hint:
+                mail.provider === "resend" || mail.provider === "postmark"
+                  ? (keeps ?? t("settings.apiKeyHint"))
+                  : t("settings.apiKeyHint"),
+              error: errors["api_key"],
+            })}
+            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          </form>
           ${
-            errors["logo"] !== undefined &&
+            saved !== undefined &&
             html`
-              <p class="hint destructive" id="field-logo-error">${errors["logo"]}</p>
+              <div class="rows">
+                <div class="row">
+                  <p class="row-text hint">${t("settings.testHint", { email: admin(context).user.email })}</p>
+                  <div class="row-end">
+                    <form method="post" action="/admin/settings/mail/test">
+                      ${csrfField(context)}
+                      <button class="btn secondary" type="submit">${t("settings.test")}</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
             `
           }
-        </div>
-        <div class="cluster"><button class="btn primary" type="submit">${t("settings.logoUpload")}</button></div>
-      </form>
-      ${
-        brand.logo !== undefined &&
-        html`
-          <form class="cluster" method="post" action="/admin/settings/logo/remove">
-            ${csrfField(context)}
-            <button class="btn secondary" type="submit">${t("settings.logoRemove")}</button>
-          </form>
-        `
-      }
-      <form class="card stack" method="post" action="/admin/settings/sessions" novalidate>
-        ${csrfField(context)}
-        <h2 class="text-title-sm">${t("settings.sessions")}</h2>
-        <p class="text-body">${t("settings.sessionsIntro")}</p>
-        ${field({
-          name: "idle",
-          label: t("settings.sessionIdle"),
-          type: "number",
-          autocomplete: "off",
-          value: sessions.idle,
-          hint: t("settings.sessionIdleHint"),
-          error: errors["idle"],
-          maxLength: 9,
-        })}
-        ${field({
-          name: "absolute",
-          label: t("settings.sessionAbsolute"),
-          type: "number",
-          autocomplete: "off",
-          value: sessions.absolute,
-          hint: t("settings.sessionAbsoluteHint"),
-          error: errors["absolute"],
-          maxLength: 9,
-        })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-      </form>
-      <form class="card stack" method="post" action="/admin/settings/mail" novalidate>
-        ${csrfField(context)}
-        <h2 class="text-title-sm">${t("settings.mail")}</h2>
-        <p class="text-body">${t("settings.mailIntro")}</p>
-        ${select({
-          name: "provider",
-          label: t("settings.provider"),
-          error: errors["provider"],
-          choices: [
-            { value: "none", label: t("settings.providerNone"), isChosen: mail.provider === "none" },
-            ...providers.map((provider) => ({
-              value: provider,
-              label: t(providerLabel[provider]),
-              isChosen: mail.provider === provider,
-            })),
-          ],
-        })}
-        ${field({
-          name: "from",
-          label: t("settings.from"),
-          type: "email",
-          autocomplete: "off",
-          value: mail.from,
-          hint: t("settings.fromHint"),
-          error: errors["from"],
-          maxLength: MAX_EMAIL_LENGTH,
-        })}
-        ${
-          providers.includes("smtp") &&
-          html`
-            <fieldset class="stack">
-              <legend class="text-title-sm">${t("settings.smtp")}</legend>
-              ${field({
-                name: "host",
-                label: t("settings.host"),
-                type: "text",
-                autocomplete: "off",
-                value: mail.host,
-                error: errors["host"],
-                maxLength: MAX_HOST_LENGTH,
-              })}
-              ${field({
-                name: "port",
-                label: t("settings.port"),
-                type: "number",
-                autocomplete: "off",
-                value: mail.port,
-                error: errors["port"],
-              })}
-              ${select({
-                name: "security",
-                label: t("settings.security"),
-                choices: securities.map((security) => ({
-                  value: security,
-                  label: t(securityLabel[security]),
-                  isChosen: mail.security === security,
-                })),
-              })}
-              ${field({
-                name: "username",
-                label: t("settings.username"),
-                type: "text",
-                autocomplete: "off",
-                value: mail.username,
-                hint: t("settings.usernameHint"),
-                maxLength: MAX_SECRET_LENGTH,
-              })}
-              ${field({
-                name: "password",
-                label: t("settings.password"),
-                type: "password",
-                autocomplete: "new-password",
-                hint: mail.provider === "smtp" ? keeps : undefined,
-                error: errors["password"],
-              })}
-            </fieldset>
-          `
-        }
-        ${field({
-          name: "api_key",
-          label: t("settings.apiKey"),
-          type: "password",
-          autocomplete: "off",
-          hint:
-            mail.provider === "resend" || mail.provider === "postmark"
-              ? (keeps ?? t("settings.apiKeyHint"))
-              : t("settings.apiKeyHint"),
-          error: errors["api_key"],
-        })}
-        <div class="cluster"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-      </form>
-      ${
-        saved !== undefined &&
-        html`
-          <form class="card stack" method="post" action="/admin/settings/mail/test">
-            ${csrfField(context)}
-            <p class="text-body">${t("settings.testHint", { email: admin(context).user.email })}</p>
-            <div class="cluster"><button class="btn secondary" type="submit">${t("settings.test")}</button></div>
-          </form>
-        `
-      }
+        `,
+      )}
     `,
   });
 }

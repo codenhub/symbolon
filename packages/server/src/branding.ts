@@ -19,7 +19,7 @@ export type LogoType = "image/png" | "image/jpeg" | "image/webp";
 export interface Branding {
   /** The name in the header and each page's title. */
   readonly name: string;
-  /** The accent color, as `#rrggbb`; `undefined` keeps the stylesheet's black and white. */
+  /** The accent color, as `#rrggbb`; `undefined` keeps the stylesheet's, Symbolon's verdigris. */
   readonly accent?: string | undefined;
   /** The current logo's version, which its URL carries; `undefined` when there is none. */
   readonly logo?: string | undefined;

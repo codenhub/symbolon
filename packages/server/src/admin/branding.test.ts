@@ -48,7 +48,11 @@ describe("branding", () => {
 
     expect(saved.headers.get("Location")).toBe("/admin/settings?done=saved");
     expect(login).toContain("<title>Sign in · Acme ID</title>");
-    expect(login).toMatch(/<a class="brand text-label" href="\/">\s*Acme ID\s*<\/a>/);
+    // A renamed instance shows its initial, never Symbolon's mark beside another name.
+    expect(login).toMatch(
+      /<a class="brand" href="\/">\s*<span class="brand-initial" aria-hidden="true">A<\/span>\s*<span class="brand-name">Acme ID<\/span>/,
+    );
+    expect(login).not.toContain('class="brand-mark"');
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
       [BRANDING_SETTING, { name: "Acme ID" }],

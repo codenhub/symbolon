@@ -63,8 +63,8 @@ export const auditRoutes: readonly AppRoute[] = [
       const rows = found.items.map(
         (entry) => html`
           <tr>
-            <td>${formatTime(context, entry.at)}</td>
-            <td>
+            <td class="cell-nowrap">${formatTime(context, entry.at)}</td>
+            <td class="cell-nowrap">
               <a href="/admin/audit?action=${entry.action}"><code class="code">${entry.action}</code></a>
             </td>
             <td>${actor(entry)}</td>
@@ -78,17 +78,18 @@ export const auditRoutes: readonly AppRoute[] = [
                     `
               }
             </td>
-            <td>${entry.ip ?? ""}</td>
-            <td>${details(entry)}</td>
+            <td class="hint">${entry.ip ?? ""}</td>
+            <td class="hint">${details(entry)}</td>
           </tr>
         `,
       );
       const isFiltered = action !== undefined || subject !== undefined;
       return adminPage(context, {
         title: t("audit.title"),
+        description: t("audit.summary"),
         section: "audit",
         body: html`
-          <form class="cluster" method="get" action="/admin/audit" role="search">
+          <form class="toolbar" method="get" action="/admin/audit" role="search">
             <label class="visually-hidden" for="field-action">${t("audit.action")}</label>
             <input
               class="ipt"

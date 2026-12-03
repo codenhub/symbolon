@@ -3,6 +3,7 @@ import { randomId, type App, type AppAuthMethod, type AppSecret, type Role } fro
 
 import { ROLES_SCOPE } from "../oidc/provider";
 import { checkbox, checkboxes, csrfField, field, select, textarea, type FieldErrors } from "../pages/forms";
+import { group, row } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -251,7 +252,7 @@ function appForm(
     });
   return html`
     <form
-      class="card stack"
+      class="form-panel"
       method="post"
       action="${isNew ? "/admin/apps/new" : `/admin/apps/${app.clientId}`}"
       novalidate
@@ -279,23 +280,17 @@ function appForm(
           hasFocus: isNew,
         })}
         ${
-          isNew
-            ? select({
-                name: "authMethod",
-                label: t("apps.authMethod"),
-                hint: t("apps.authMethodHint"),
-                choices: AUTH_METHODS.map((method) => ({
-                  value: method,
-                  label: t(`apps.auth.${method}`),
-                  isChosen: method === values.authMethod,
-                })),
-              })
-            : html`
-                <p class="text-body">
-                  <span class="text-label">${t("apps.authMethod")}</span>
-                  ${t(`apps.auth.${app.authMethod}`)}
-                </p>
-              `
+          isNew &&
+          select({
+            name: "authMethod",
+            label: t("apps.authMethod"),
+            hint: t("apps.authMethodHint"),
+            choices: AUTH_METHODS.map((method) => ({
+              value: method,
+              label: t(`apps.auth.${method}`),
+              isChosen: method === values.authMethod,
+            })),
+          })
         }
         ${textarea({
           name: "redirectUris",
@@ -392,16 +387,16 @@ function appForm(
                 </p>
               `
         }
-        ${
-          state.canWrite &&
-          html`
-            <div class="cluster">
-              <button class="btn primary" type="submit">${isNew ? t("apps.create") : t("common.save")}</button>
-              <a class="btn secondary ghost" href="/admin/apps">${t("common.cancel")}</a>
-            </div>
-          `
-        }
       </fieldset>
+      ${
+        state.canWrite &&
+        html`
+          <div class="form-actions">
+            <button class="btn primary" type="submit">${isNew ? t("apps.create") : t("common.save")}</button>
+            <a class="btn secondary ghost" href="/admin/apps">${t("common.cancel")}</a>
+          </div>
+        `
+      }
     </form>
   `;
 }
@@ -433,8 +428,10 @@ async function secretPage(
   return adminPage(context, {
     title,
     section: "apps",
+    back: { href: `/admin/apps/${app.clientId}`, label: app.name },
+    isWide: false,
     body: html`
-      <div class="card stack">
+      <div class="form-panel">
         <p class="text-body">${t("apps.secretIntro", { name: app.name })}</p>
         <div class="field">
           <label class="label" for="field-client-id">${t("apps.clientId")}</label>
@@ -445,10 +442,22 @@ async function secretPage(
           <input class="ipt" id="field-secret" type="text" value="${plain}" readonly autocomplete="off" />
           <p class="hint">${t("apps.secretOnce")}</p>
         </div>
+        <div class="form-actions">
+          <a class="btn secondary" href="/admin/apps/${app.clientId}">${t("apps.back")}</a>
+        </div>
       </div>
-      <div class="cluster"><a class="btn secondary" href="/admin/apps/${app.clientId}">${t("apps.back")}</a></div>
     `,
   });
+}
+
+function enabledBadge(context: Context, app: App): Html {
+  return app.isEnabled
+    ? html`
+        <span class="badge success">${context.t("apps.enabled")}</span>
+      `
+    : html`
+        <span class="badge destructive">${context.t("apps.disabled")}</span>
+      `;
 }
 
 /** Whether the signed-in admin may see who has an account, and so the emails of the users an app lists. */
@@ -484,27 +493,21 @@ async function appPage(
     : [];
 
   const facts = html`
-    <dl class="stack tight text-body">
-      <div class="cluster">
-        <dt class="text-label">${t("apps.clientId")}</dt>
+    <dl class="rows">
+      <div class="row">
+        <dt class="row-title">${t("apps.clientId")}</dt>
         <dd><code class="code">${app.clientId}</code></dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.statusLabel")}</dt>
-        <dd>
-          ${
-            app.isEnabled
-              ? html`
-                  <span class="badge success">${t("apps.enabled")}</span>
-                `
-              : html`
-                  <span class="badge destructive">${t("apps.disabled")}</span>
-                `
-          }
-        </dd>
+      <div class="row">
+        <dt class="row-title">${t("users.statusLabel")}</dt>
+        <dd>${enabledBadge(context, app)}</dd>
       </div>
-      <div class="cluster">
-        <dt class="text-label">${t("users.created")}</dt>
+      <div class="row">
+        <dt class="row-title">${t("apps.authMethod")}</dt>
+        <dd>${t(`apps.auth.${app.authMethod}`)}</dd>
+      </div>
+      <div class="row">
+        <dt class="row-title">${t("users.created")}</dt>
         <dd>${formatTime(context, app.createdAt)}</dd>
       </div>
     </dl>
@@ -512,73 +515,85 @@ async function appPage(
 
   const secrets =
     app.authMethod !== "none" &&
-    html`
-      <section class="card stack">
-        <h2 class="text-title-sm">${t("apps.secrets")}</h2>
+    group(
+      "app-secrets",
+      t("apps.secrets"),
+      html`
         ${
-          app.secrets.length === 0 &&
-          html`
-            <p class="alert warning">${t("apps.noSecret")}</p>
-          `
-        }
-        ${app.secrets.map(
-          (secret) => html`
-            <div class="cluster between">
-              <span class="text-body">
-                <code class="code">…${secret.hint}</code>
-                · ${formatTime(context, secret.createdAt)}
-              </span>
-              ${
-                canWrite &&
-                html`
-                  <form method="post" action="/admin/apps/${app.clientId}/secrets/${secret.id}/delete">
-                    ${csrfField(context)}
-                    <button class="btn destructive ghost sm" type="submit">${t("apps.revokeSecret")}</button>
-                  </form>
-                `
-              }
-            </div>
-          `,
-        )}
-        ${
-          canWrite &&
-          app.secrets.length < MAX_SECRETS &&
-          html`
-            <form method="post" action="/admin/apps/${app.clientId}/secrets">
-              ${csrfField(context)}
-              <button class="btn secondary" type="submit">${t("apps.newSecret")}</button>
-            </form>
-          `
+          app.secrets.length === 0
+            ? html`
+                <p class="alert warning">
+                  <i class="ic-phosphor-warning" aria-hidden="true"></i>
+                  ${t("apps.noSecret")}
+                </p>
+              `
+            : html`
+                <div class="rows">
+                  ${app.secrets.map((secret) =>
+                    row(
+                      html`
+                        <code class="code">…${secret.hint}</code>
+                      `,
+                      formatTime(context, secret.createdAt),
+                      canWrite &&
+                        html`
+                          <form method="post" action="/admin/apps/${app.clientId}/secrets/${secret.id}/delete">
+                            ${csrfField(context)}
+                            <button class="btn destructive secondary sm" type="submit">
+                              ${t("apps.revokeSecret")}
+                            </button>
+                          </form>
+                        `,
+                    ),
+                  )}
+                </div>
+              `
         }
         <p class="text-body hint">${t("apps.secretsHint")}</p>
-      </section>
-    `;
-
-  const actions =
-    canWrite &&
-    html`
-      <section class="card stack">
-        <h2 class="text-title-sm">${t("apps.availability")}</h2>
-        <div class="cluster">
-          <form method="post" action="/admin/apps/${app.clientId}/status">
+      `,
+      canWrite &&
+        app.secrets.length < MAX_SECRETS &&
+        html`
+          <form method="post" action="/admin/apps/${app.clientId}/secrets">
             ${csrfField(context)}
-            ${
-              app.isEnabled
-                ? html`
-                    <input type="hidden" name="enabled" value="0" />
-                    <button class="btn destructive secondary" type="submit">${t("apps.disable")}</button>
-                  `
-                : html`
-                    <input type="hidden" name="enabled" value="1" />
-                    <button class="btn secondary" type="submit">${t("apps.enable")}</button>
-                  `
-            }
+            <button class="btn secondary sm" type="submit">
+              <i class="ic-phosphor-plus" aria-hidden="true"></i>
+              ${t("apps.newSecret")}
+            </button>
           </form>
-          <a class="btn destructive ghost" href="/admin/apps/${app.clientId}/delete">${t("apps.delete")}</a>
+        `,
+    );
+
+  const availability =
+    canWrite &&
+    group(
+      "app-availability",
+      t("apps.availability"),
+      html`
+        <div class="rows">
+          <div class="row">
+            <p class="row-text hint">${t("apps.availabilityHint")}</p>
+            <div class="row-end">
+              <form method="post" action="/admin/apps/${app.clientId}/status">
+                ${csrfField(context)}
+                ${
+                  app.isEnabled
+                    ? html`
+                        <input type="hidden" name="enabled" value="0" />
+                        <button class="btn destructive secondary" type="submit">${t("apps.disable")}</button>
+                      `
+                    : html`
+                        <input type="hidden" name="enabled" value="1" />
+                        <button class="btn secondary" type="submit">${t("apps.enable")}</button>
+                      `
+                }
+              </form>
+              <a class="btn destructive ghost" href="/admin/apps/${app.clientId}/delete">${t("apps.delete")}</a>
+            </div>
+          </div>
         </div>
-        <p class="text-body hint">${t("apps.availabilityHint")}</p>
-      </section>
-    `;
+      `,
+    );
 
   const consentRows = consents.items.map(
     (consent, index) => html`
@@ -594,7 +609,7 @@ async function appPage(
         </td>
         <td>${consent.scopes.join(" ")}</td>
         <td>${formatTime(context, consent.updatedAt)}</td>
-        <td>
+        <td class="cell-actions">
           ${
             canWrite &&
             html`
@@ -612,20 +627,27 @@ async function appPage(
   return adminPage(context, {
     title: app.name,
     section: "apps",
+    back: { href: "/admin/apps", label: t("apps.title") },
+    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      ${facts} ${secrets} ${appForm(context, { app, values, roles, errors, canWrite })} ${actions}
-      <section class="stack">
-        <h2 class="text-title-sm">${t("apps.consents")}</h2>
-        ${table(
-          t("apps.consents"),
-          [seesUsers(context) ? t("common.email") : t("apps.userId"), t("apps.scopes"), t("apps.consentChanged"), ""],
-          consentRows,
-          t("apps.noConsents"),
-        )}
-        ${pager(context, consents.total)}
-      </section>
+      ${facts} ${secrets}
+      ${group("app-settings", t("apps.settings"), appForm(context, { app, values, roles, errors, canWrite }))}
+      ${availability}
+      ${group(
+        "app-consents",
+        t("apps.consents"),
+        html`
+          ${table(
+            t("apps.consents"),
+            [seesUsers(context) ? t("common.email") : t("apps.userId"), t("apps.scopes"), t("apps.consentChanged"), ""],
+            consentRows,
+            t("apps.noConsents"),
+          )}
+          ${pager(context, consents.total)}
+        `,
+      )}
     `,
   });
 }
@@ -650,40 +672,35 @@ export const appRoutes: readonly AppRoute[] = [
       const rows = apps.map(
         (app) => html`
           <tr>
-            <td><a href="/admin/apps/${app.clientId}">${app.name}</a></td>
-            <td><code class="code">${app.clientId}</code></td>
-            <td>${t(`apps.auth.${app.authMethod}`)}</td>
             <td>
-              ${
-                app.isEnabled
-                  ? html`
-                      <span class="badge success">${t("apps.enabled")}</span>
-                    `
-                  : html`
-                      <span class="badge destructive">${t("apps.disabled")}</span>
-                    `
-              }
+              <div class="cell-main">
+                <a class="row-link" href="/admin/apps/${app.clientId}">${app.name}</a>
+                <span class="hint"><code class="code">${app.clientId}</code></span>
+              </div>
             </td>
+            <td>${t(`apps.auth.${app.authMethod}`)}</td>
+            <td>${enabledBadge(context, app)}</td>
           </tr>
         `,
       );
       return adminPage(context, {
         title: t("apps.title"),
+        description: t("apps.summary"),
         section: "apps",
-        body: html`
-          ${
-            context.permissions.has("apps:write") &&
-            html`
-              <div class="cluster"><a class="btn primary" href="/admin/apps/new">${t("apps.new")}</a></div>
+        actions: context.permissions.has("apps:write")
+          ? html`
+              <a class="btn primary" href="/admin/apps/new">
+                <i class="ic-phosphor-plus" aria-hidden="true"></i>
+                ${t("apps.new")}
+              </a>
             `
-          }
-          ${table(
-            t("apps.title"),
-            [t("common.name"), t("apps.clientId"), t("apps.authMethod"), t("users.statusLabel")],
-            rows,
-            t("apps.none"),
-          )}
-        `,
+          : undefined,
+        body: table(
+          t("apps.title"),
+          [t("common.name"), t("apps.authMethod"), t("users.statusLabel")],
+          rows,
+          t("apps.none"),
+        ),
       });
     },
   },
@@ -697,6 +714,8 @@ export const appRoutes: readonly AppRoute[] = [
       return adminPage(context, {
         title: context.t("apps.newTitle"),
         section: "apps",
+        back: { href: "/admin/apps", label: context.t("apps.title") },
+        isWide: false,
         body: appForm(context, { values: NEW_APP, roles, errors: {}, canWrite: true }),
       });
     },
@@ -720,6 +739,8 @@ export const appRoutes: readonly AppRoute[] = [
         return adminPage(context, {
           title: t("apps.newTitle"),
           section: "apps",
+          back: { href: "/admin/apps", label: t("apps.title") },
+          isWide: false,
           status: 400,
           alert: t("common.problems"),
           body: appForm(context, { values, roles, errors: checked.errors, canWrite: true }),
@@ -868,9 +889,11 @@ export const appRoutes: readonly AppRoute[] = [
       return adminPage(context, {
         title: t("apps.deleteTitle", { name: app.name }),
         section: "apps",
+        back: { href: `/admin/apps/${app.clientId}`, label: app.name },
+        isWide: false,
         body: html`
           <p class="text-body">${t("apps.deleteIntro")}</p>
-          <form class="cluster" method="post" action="/admin/apps/${app.clientId}/delete">
+          <form class="form-actions" method="post" action="/admin/apps/${app.clientId}/delete">
             ${csrfField(context)}
             <button class="btn destructive" type="submit">${t("apps.delete")}</button>
             <a class="btn secondary ghost" href="/admin/apps/${app.clientId}">${t("common.cancel")}</a>
