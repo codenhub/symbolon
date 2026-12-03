@@ -7,6 +7,7 @@
   "author": "coden.agency",
   "type": "module",
   "scripts": {
+    "assets": "node scripts/assets.ts",
     "build": "pnpm -r --if-present run build",
     "dev": "pnpm --filter @symbolon/node run dev",
     "format:check": "oxfmt --check && prettier --check --log-level warn \"**/*.md\"",

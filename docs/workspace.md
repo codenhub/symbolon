@@ -32,10 +32,11 @@ Keep these names as they are: CI, the git hooks and the agent instructions call 
 
 Symbolon adds these scripts:
 
-| Script          | Guarantees                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm dev`      | The Node.js server runs, rebuilt and restarted on every change.                                    |
-| `pnpm test:e2e` | The Playwright suites pass in Chromium, Firefox and WebKit against a freshly built Node.js server. |
+| Script          | Guarantees                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`      | The Node.js server runs, rebuilt and restarted on every change.                                                      |
+| `pnpm assets`   | Every generated brand file under `assets/` is rewritten from `scripts/logo.ts` ([brand](guidelines/brand.md#files)). |
+| `pnpm test:e2e` | The Playwright suites pass in Chromium, Firefox and WebKit against a freshly built Node.js server.                   |
 
 ## Configuration
 
@@ -53,7 +54,7 @@ Symbolon adds these scripts:
 | `tsconfig.base.json`             | The compiler settings every project shares ([Tooling](tooling.md#typescript-and-vitest)).                                                                                                                                                                                                                               |
 | `tsconfig.runtime-agnostic.json` | The compiler settings for source that must run on every runtime: no Node.js or Workers types, so a runtime API fails the type check ([architecture](architecture.md#runtime-boundary)).                                                                                                                                 |
 | `tsconfig.node.json`             | The compiler settings for Node.js code and for the tests of every package.                                                                                                                                                                                                                                              |
-| `tsconfig.root.json`             | The compiler settings for the root config files, which Node.js runs directly ([Tooling](tooling.md#typescript-and-vitest)).                                                                                                                                                                                             |
+| `tsconfig.root.json`             | The compiler settings for the root config files and the brand generator in `scripts/`, which Node.js runs directly ([Tooling](tooling.md#typescript-and-vitest)).                                                                                                                                                       |
 | `tsconfig.json`                  | The solution `tsc -b` builds. It lists projects and holds no files.                                                                                                                                                                                                                                                     |
 | `vitest.config.ts`               | The Vitest projects and the coverage settings ([Tooling](tooling.md#typescript-and-vitest)).                                                                                                                                                                                                                            |
 | `.dockerignore`, `deploy/`       | What the Docker build context leaves out, and the Compose examples operators start from.                                                                                                                                                                                                                                |
