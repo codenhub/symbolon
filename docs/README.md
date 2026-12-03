@@ -24,7 +24,7 @@ Every other document in `docs/` is listed here. Adding, moving, or deleting one 
 | Document                                     | Contains                                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [Code](guidelines/code.md)                   | Naming, design, errors, inputs and state, testing practices, the upstream-first rule, and documentation in code.         |
-| [Documentation](guidelines/documentation.md) | Metadata, prompts, status and authority, recording decisions, exceptions, document roles, and layout.                    |
+| [Documentation](guidelines/documentation.md) | Metadata, prompts, status and authority, recording decisions, exceptions, document roles, layout, and the voice.         |
 | [Stack](guidelines/stack.md)                 | The conventions of TypeScript, JavaScript, and Node.js, and the tools that check them.                                   |
 | [Security](guidelines/security.md)           | How the invariants turn into code: secrets, untrusted input, what stays out of logs, and reviewing a change.             |
 | [Brand](guidelines/brand.md)                 | Positioning, voice, tagline, the logo and its files, colors, typefaces, iconography and motion, and why each was chosen. |
@@ -35,7 +35,7 @@ Every other document in `docs/` is listed here. Adding, moving, or deleting one 
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [Workspace](workspace.md) | The root scripts and what each guarantees, the shared tool configurations, the pinned toolchain, installs, and dependency versions. |
 | [Tooling](tooling.md)     | Setup, how the scripts are implemented, the compiler and test runner configuration, narrowing a run, and adding a package.          |
-| [CI](ci.md)               | The verification jobs, the setup action, action pinning, releases, dependency updates, and branch protection.                       |
+| [CI](ci.md)               | The verification jobs, the setup action, action pinning, releases, the Claude review, dependency updates, and branch protection.    |
 
 ## Specifications
 
