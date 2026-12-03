@@ -55,7 +55,7 @@ No mark or color here has been checked against trademark registers. That check i
 
 ## Voice
 
-Symbolon sounds like a calm, competent colleague explaining how sign-in works at your organization: plain words, exact facts, no hype. It follows the [documentation voice](documentation.md) everywhere, including the interface and any marketing copy, with these additions:
+Symbolon sounds like a calm, competent colleague explaining how sign-in works at your organization: plain words, exact facts, no hype. It follows the [documentation voice](documentation.md#voice) everywhere, including the interface and any marketing copy, with these additions:
 
 - **Say what happens to the person.** "You'll use this account for every app at Acme" before "SSO via OpenID Connect".
 - **No fear.** Security is stated as fact, never sold by threat: no "breaches cost millions", no "hackers".

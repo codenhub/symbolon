@@ -188,6 +188,23 @@ A pull request description says what the change does for an operator, an app dev
 
 A pull request that resolves an issue says `Fixes #123` in its description, so merging it closes the issue. Merging is not releasing: a fix reaches operators with the next release. The pull request template's checklist includes the security questions every change answers.
 
+### AI review
+
+CodeRabbit reviews every pull request on its own. Claude runs only from a workflow that answers a mention, and each run draws on the maintainer's Claude subscription, so a Claude review is asked for on the pull requests that need it rather than spent on every push:
+
+| Reviewer   | Runs                                                                   | Draws on                             |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------ |
+| CodeRabbit | On every pull request; ask again with a `@coderabbitai review` comment | its open source plan                 |
+| Claude     | On a `@claude review` comment                                          | the maintainer's Claude subscription |
+
+Ask Claude once the pull request is ready, not while it is a draft, and again only after a change worth a second look. It suits a change the repository's own rules govern: an invariant, a public contract, a specification, CI. It reads `AGENTS.md` and `CONTRIBUTING.md` before the diff, so it checks the change against them. It reads no other comment on the pull request, so put any context it needs from the conversation in the `@claude review` comment.
+
+Ask for it when a missed defect would reach operators before anyone noticed: a change to an invariant, a security property, or the release workflow. When two reviewers disagree, the finding with a concrete failing case wins, whichever one raised it.
+
+An agent asks for a review only when the maintainer tells it to. The allowance is shared by every pull request, and an agent cannot see how much of it is left.
+
+A finding is weighed like any review comment: fix it, or answer why not, and resolve the thread either way.
+
 A pull request that builds on another unmerged one targets that one's branch and names it in its description. Merge them in order, the base first. GitHub then deletes the merged branch, with the setting [CI](docs/ci.md#branch-protection) recommends, and retargets the next pull request to `main`; merged out of order or before that retarget, it lands in the other branch instead of `main`.
 
 ## Releasing
