@@ -43,13 +43,14 @@ describe("markPath", () => {
 
 describe("lockup", () => {
   it("matches the logo the interface draws inline on an instance its operator has not branded", () => {
-    const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
     const logo = lockup(parseWordmark(readFileSync(WORDMARK, "utf8")), { mark: "", text: "" });
     const [mark, letters] = [...logo.body.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
 
-    expect(layout).toContain(`viewBox: "0 0 ${logo.width} ${logo.height}"`);
-    expect(layout).toContain(`"${mark}"`);
-    expect(layout).toContain(`"${letters}"`);
+    // Read from the source: the scripts project cannot import the server's modules, which resolve differently.
+    const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
+    const drawn = /LOGO = \{\s*viewBox: "([^"]+)",\s*mark:\s*"([^"]+)",\s*letters:\s*"([^"]+)",?\s*\}/.exec(layout);
+
+    expect(drawn?.slice(1)).toEqual([`0 0 ${logo.width} ${logo.height}`, mark, letters]);
   });
 
   it("sets the disc from the ascender to the baseline, each passed by the overshoot", () => {
