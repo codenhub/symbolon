@@ -53,7 +53,7 @@ let sequence = 0;
 
 function id(prefix: string): string {
   sequence += 1;
-  return `${prefix}-${sequence}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${sequence}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
 function audit(action: string, targetId?: string): AuditEntry {
