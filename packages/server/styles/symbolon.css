@@ -114,6 +114,9 @@ a:not([class]):hover {
   top: 1rem;
 }
 
+/* Workaround for codenhub/codenhub#759: the package has no compact density for app interfaces, so the Type,
+   Controls and Surfaces sections below retune its components. Delete them when the package ships one. */
+
 /* ---- Type ---------------------------------------------------------------------------------------------------- */
 
 .text-title {
