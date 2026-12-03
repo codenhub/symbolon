@@ -39,15 +39,19 @@ describe("markPath", () => {
       });
     },
   );
-
-  it("matches the small mark the interface draws inline in its sidebar and sign-in pages", () => {
-    const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
-
-    expect(layout).toContain(`"${markPath(MARKS.small, { x: 0, y: 0, size: 44 })}"`);
-  });
 });
 
 describe("lockup", () => {
+  it("matches the logo the interface draws inline on an instance its operator has not branded", () => {
+    const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
+    const logo = lockup(parseWordmark(readFileSync(WORDMARK, "utf8")), { mark: "", text: "" });
+    const [mark, letters] = [...logo.body.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
+
+    expect(layout).toContain(`viewBox: "0 0 ${logo.width} ${logo.height}"`);
+    expect(layout).toContain(`"${mark}"`);
+    expect(layout).toContain(`"${letters}"`);
+  });
+
   it("sets the disc from the ascender to the baseline, each passed by the overshoot", () => {
     const wordmark = parseWordmark('<svg viewBox="0 -74.3 100 97.45"><path d="M0 0Z"/></svg>');
     const logo = lockup(wordmark, { mark: "#000", text: "#111" });

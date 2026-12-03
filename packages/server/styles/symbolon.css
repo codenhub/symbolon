@@ -504,12 +504,17 @@ a.row-link:hover {
   object-fit: contain;
 }
 
-.brand-mark {
+/* Symbolon's logo, in its dark version on a light ground and its light one on a dark ground, whatever the accent
+   (docs/guidelines/brand.md#versions). At 2rem its disc is 25 px, above the 24 px the regular mark keeps to. */
+.brand-logotype {
   display: block;
-  flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: var(--color-primary);
+  height: 2rem;
+  width: auto;
+  fill: light-dark(#0a0a0a, #fafafa);
+}
+
+.brand-logotype-mark {
+  fill: light-dark(#06726e, #51cec7);
 }
 
 /* An instance with a name and no logo: its initial on the accent. */
@@ -841,7 +846,10 @@ a.row-link:hover {
   font-size: 1rem;
 }
 
-.focus .brand-mark,
+.focus .brand-logotype {
+  height: 2.5rem;
+}
+
 .focus .brand-initial {
   width: 1.75rem;
   height: 1.75rem;

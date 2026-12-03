@@ -52,11 +52,27 @@ describe("branding", () => {
     expect(login).toMatch(
       /<a class="brand" href="\/">\s*<span class="brand-initial" aria-hidden="true">A<\/span>\s*<span class="brand-name">Acme ID<\/span>/,
     );
-    expect(login).not.toContain('class="brand-mark"');
+    expect(login).not.toContain('class="brand-logotype"');
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
       [BRANDING_SETTING, { name: "Acme ID" }],
     ]);
+  });
+
+  it("shouldShowSymbolonsLogoOnlyOnAnInstanceItsOperatorHasNotBranded", async () => {
+    const app = await instance();
+    const browser = await owner(app);
+    const before = await (await new Browser(app.handler).get("/login")).text();
+
+    await browser.submit("/admin/settings", { name: "", accent: "#1d4ed8" }, "/admin/settings/branding");
+    const after = await (await new Browser(app.handler).get("/login")).text();
+
+    expect(before).toMatch(/<svg class="brand-logotype" viewBox="[^"]+" role="img" aria-label="Symbolon">/);
+    // An accent is the operator's branding: Symbolon's mark is never drawn in an operator's color.
+    expect(after).not.toContain('class="brand-logotype"');
+    expect(after).toMatch(
+      /<span class="brand-initial" aria-hidden="true">S<\/span>\s*<span class="brand-name">Symbolon<\/span>/,
+    );
   });
 
   it("shouldGoBackToTheDefaultNameWhenItIsCleared", async () => {
