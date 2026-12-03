@@ -120,13 +120,13 @@ The mark is a **disc broken by a squared S**: the two halves of a symbolon, wher
 Its geometry, in units on a 48-unit grid centred on 24, 24:
 
 - The disc has a radius of 22, so the mark is 44 units square.
-- The S's centre lines: the upper bar 13 units below the disc's top, the left upright 16 units from its left edge, the middle bar through the centre. The lower bar and the right upright are the same lines turned 180°.
+- The S's centre lines: the upper bar 11 units below the disc's top, the left upright 14 units from its left edge, the middle bar through the centre. The lower bar and the right upright are the same lines turned 180°.
 - The gap is 4.5 units wide. It runs from the disc's right edge along the upper bar, down the left upright, across the middle, down the right upright and along the lower bar to the left edge.
 - The gap is a real cut-out, not a stroke in a background color, so the mark works on any ground.
 
 `scripts/logo.ts` draws it from these numbers, and `pnpm assets` writes every file.
 
-**Small mark.** At 24 px and below the regular mark's gap falls to about a pixel and the S closes. The small mark moves the bars to 11 units from the edge, the uprights to 14, and widens the gap to 7, so the S stays open at 16 px. Use it for every rendering of 24 px and below, and the regular mark above.
+**Small mark.** At small sizes the regular mark's gap thins to 2.5 px at 24 px and 1.6 px at 16 px, where antialiasing closes the S. The small mark moves the bars to 9 units from the disc's edge, the uprights to 12, and widens the gap to 7, so the S stays open at 16 px. Use it for every rendering of 24 px and below, and the regular mark above.
 
 The squared S can also be read as a 5. At the sizes the mark is used it reads as an S in the wordmark's company and as a split disc on its own; the 5 is accepted as the cost of drawing the initial with the meander's right angles.
 
@@ -218,7 +218,7 @@ Approved pairings. Text needs 4.5:1; the mark, as a graphic, needs 3:1.
 | `#51cec7`  | `#171717`  | 9.39:1   | On `neutral-900`                |
 | `#51cec7`  | `#262626`  | 7.93:1   | On `neutral-800`                |
 
-Never put white text on verdigris-light, or verdigris on ink: both fall under 3:1.
+Never put white text on verdigris-light: it reaches 1.91:1. On ink, use verdigris-light, not verdigris: verdigris reaches 3.43:1, enough for the mark alone but not for text.
 
 ### The default instance accent
 
