@@ -190,18 +190,26 @@ A pull request that resolves an issue says `Fixes #123` in its description, so m
 
 ### AI review
 
-CodeRabbit reviews every pull request on its own. Claude runs only from a workflow that answers a mention, and each run draws on the maintainer's Claude subscription, so a Claude review is asked for on the pull requests that need it rather than spent on every push:
+CodeRabbit reviews every pull request on its own. The others run only when asked: automatic reviews are off in the cubic and Codex dashboards, and Claude runs only from a workflow that answers a mention. Each draws on a limited allowance, so a review is asked for on the pull requests that need it rather than spent on every push:
 
-| Reviewer   | Runs                                                                   | Draws on                             |
-| ---------- | ---------------------------------------------------------------------- | ------------------------------------ |
-| CodeRabbit | On every pull request; ask again with a `@coderabbitai review` comment | its open source plan                 |
-| Claude     | On a `@claude review` comment                                          | the maintainer's Claude subscription |
+| Reviewer   | Runs                                                                   | Draws on                                               |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
+| CodeRabbit | On every pull request; ask again with a `@coderabbitai review` comment | its open source plan, a few reviews an hour per author |
+| cubic      | On a `@cubic-dev-ai review this PR` comment                            | its free plan                                          |
+| Codex      | On a `@codex review` comment                                           | the maintainer's ChatGPT subscription                  |
+| Claude     | On a `@claude review` comment                                          | the maintainer's Claude subscription                   |
 
-Ask Claude once the pull request is ready, not while it is a draft, and again only after a change worth a second look. It suits a change the repository's own rules govern: an invariant, a public contract, a specification, CI. It reads `AGENTS.md` and `CONTRIBUTING.md` before the diff, so it checks the change against them. It reads no other comment on the pull request, so put any context it needs from the conversation in the `@claude review` comment.
+Ask once the pull request is ready, not while it is a draft, and again only after a change worth a second look. A change to what Symbolon ships, CI, or a security property earns a review; a typo or a dependency bump does not.
 
-Ask for it when a missed defect would reach operators before anyone noticed: a change to an invariant, a security property, or the release workflow. When two reviewers disagree, the finding with a concrete failing case wins, whichever one raised it.
+CodeRabbit's review is the default. Ask for another by what the change risks:
 
-An agent asks for a review only when the maintainer tells it to. The allowance is shared by every pull request, and an agent cannot see how much of it is left.
+- **Codex** for logic: a parser, a state machine, an edge case a test could miss. It reports only severe issues, so a quiet review is a meaningful one.
+- **Claude** for a change the repository's own rules govern: an invariant, a public contract, a specification, CI. It reads `AGENTS.md` and `CONTRIBUTING.md` before the diff, so it checks the change against them. It reads no other comment on the pull request, so put any context it needs from the conversation in the `@claude review` comment.
+- **cubic** as a further opinion. Its allowance is the smallest and does not come back within the hour, so it is kept for the pull requests below.
+
+Ask a reviewer of a different model from CodeRabbit's when a missed defect would reach operators before anyone noticed: a change to an invariant, a security property, or the release workflow. When two reviewers disagree, the finding with a concrete failing case wins, whichever one raised it.
+
+An agent asks for a review only when the maintainer tells it to, and names the reviewer. The allowances are shared by every pull request, and an agent cannot see how much of one is left.
 
 A finding is weighed like any review comment: fix it, or answer why not, and resolve the thread either way.
 
