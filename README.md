@@ -1,5 +1,10 @@
 # Symbolon
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-light.svg">
+  <img src="assets/logo/logo-dark.svg" alt="Symbolon" height="48">
+</picture>
+
 > _σύμβολον_: in Ancient Greek, a token broken in two, whose halves prove identity when they fit. [Why the name](docs/name.md).
 
 A self-hosted, free and open-source identity provider. Deploy it and get one account per person, an admin dashboard for users, roles and apps, and "Sign in with <your instance>" for any app that speaks OpenID Connect.
