@@ -54,7 +54,7 @@ Setup needs pnpm on the `PATH`, installed apart from Node.js, with the standalon
 | `tsconfig.node.json`             | The base plus the DOM library and Node.js types, for the Node.js adapters, `apps/node`, and the tests of every package.                                                                                                      |
 | `tsconfig.root.json`             | The project for the root config files, such as `vitest.config.ts`. Node.js runs these directly, so it checks them by Node's rules: Node.js types, NodeNext resolution, and relative imports with the file's own extension.   |
 | `tsconfig.json`                  | The solution `tsc -b` builds. It lists projects and holds no files.                                                                                                                                                          |
-| `vitest.config.ts`               | The Vitest projects (`packages/*`, `apps/node`, `apps/workers`) and the V8 coverage settings. The browser suite is not a Vitest project.                                                                                     |
+| `vitest.config.ts`               | The Vitest projects (`packages/*`, `apps/node`, `apps/workers`, and `scripts` for the brand generator) and the V8 coverage settings. The browser suite is not a Vitest project.                                              |
 
 ## Narrowing a run
 

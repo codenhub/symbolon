@@ -22,6 +22,7 @@ This document records how the repository is put together and why; [the scope](sc
 | `apps/workers`            | `@symbolon/workers`        | The Workers entrypoint and the wrangler template.                                                                                | Workers          |
 | `tests/e2e`               | `@symbolon/e2e`            | Playwright suites against a running instance.                                                                                    | Node.js          |
 | `deploy/`                 | —                          | Compose examples for operators.                                                                                                  | —                |
+| `assets/`, `scripts/`     | —                          | The brand files and the script that generates them ([brand](guidelines/brand.md#files)).                                         | Node.js          |
 
 Every workspace package is `private`. Symbolon ships as a Docker image and a Workers template, not as npm packages, so no package has a public API to version; the boundary that matters is the one between packages, which the dependency rules below govern.
 
