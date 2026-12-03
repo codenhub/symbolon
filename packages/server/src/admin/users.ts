@@ -324,6 +324,23 @@ async function userPage(
         <dt class="row-title">${t("users.statusLabel")}</dt>
         <dd>${statusBadge(context, user.status)}</dd>
       </div>
+      ${
+        !canChange &&
+        html`
+          <div class="row">
+            <dt class="row-title">${t("common.email")}</dt>
+            <dd>
+              ${user.email}
+              ${
+                user.isEmailVerified &&
+                html`
+                  <span class="badge success">${t("users.verified")}</span>
+                `
+              }
+            </dd>
+          </div>
+        `
+      }
       <div class="row">
         <dt class="row-title">${t("users.created")}</dt>
         <dd>${formatTime(context, user.createdAt)}</dd>

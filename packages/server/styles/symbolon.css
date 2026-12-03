@@ -501,7 +501,7 @@ a.row-link:hover {
 
 .brand-logo {
   display: block;
-  height: 1.75rem;
+  height: 2rem;
   width: auto;
   max-width: 9rem;
   object-fit: contain;
@@ -606,7 +606,7 @@ a.row-link:hover {
   background: var(--hover);
 }
 
-.nav-item[aria-current="page"] {
+.nav-item[aria-current] {
   color: var(--color-text-strong);
   background: var(--selected);
 }
@@ -859,7 +859,7 @@ a.row-link:hover {
 }
 
 .focus .brand-logo {
-  height: 2.25rem;
+  height: 2.5rem;
 }
 
 .sheet {
@@ -914,11 +914,18 @@ a.row-link:hover {
 
 .focus-signout {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: center;
   font-size: 0.8125rem;
   color: var(--muted);
+}
+
+/* An email is one word; a long one breaks anywhere rather than push the button off a narrow screen. */
+.focus-signout > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (width < 30rem) {

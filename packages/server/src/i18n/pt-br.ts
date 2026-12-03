@@ -532,7 +532,8 @@ export const ptBR = {
     accentInvalid: "Digite uma cor como # seguido de seis dígitos hexadecimais, como #0f766e.",
     logo: "Logo",
     logoFile: "Imagem",
-    logoHint: "Uma imagem PNG, JPEG ou WebP de até {kb} KB, mostrada ao lado do nome com 32 pixels de altura.",
+    logoHint:
+      "Uma imagem PNG, JPEG ou WebP de até {kb} KB, mostrada ao lado do nome com 32 pixels de altura, ou 40 acima do formulário de entrada.",
     logoUpload: "Enviar",
     logoRemove: "Remover a logo",
     logoTooLarge: "Escolha uma imagem de até {kb} KB.",

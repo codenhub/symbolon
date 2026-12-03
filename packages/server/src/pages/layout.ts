@@ -76,7 +76,7 @@ function brand(context: Context): Html {
       ${
         logo === undefined
           ? html`
-              <span class="brand-initial" aria-hidden="true">${[...name][0]}</span>
+              <span class="brand-initial" aria-hidden="true">${firstCharacter(name)}</span>
             `
           : html`
               <img class="brand-logo" src="${logoPath(logo)}" alt="" />
@@ -85,6 +85,14 @@ function brand(context: Context): Html {
       <span class="brand-name">${name}</span>
     </a>
   `;
+}
+
+/** The first character a reader sees, kept whole when it is several code points, such as a flag. */
+function firstCharacter(text: string): string {
+  return (
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value?.segment ??
+    ""
+  );
 }
 
 function sidebar(context: Context, place: Place | undefined): Html {
@@ -100,9 +108,13 @@ function sidebar(context: Context, place: Place | undefined): Html {
         href="${href}"
         ${
           key === place &&
-          html`
-            aria-current="page"
-          `
+          (href === context.url.pathname
+            ? html`
+                aria-current="page"
+              `
+            : html`
+                aria-current="true"
+              `)
         }
       >
         <i class="${icon}" aria-hidden="true"></i>
@@ -134,7 +146,7 @@ function sidebar(context: Context, place: Place | undefined): Html {
       </nav>
       <div class="sidebar-footer">
         <div class="me">
-          <span class="avatar" aria-hidden="true">${[...(user.name || user.email)][0]}</span>
+          <span class="avatar" aria-hidden="true">${firstCharacter(user.name || user.email)}</span>
           <span class="me-text">
             ${
               user.name !== "" &&

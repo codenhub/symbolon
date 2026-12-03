@@ -522,7 +522,8 @@ export const en = {
     accentInvalid: "Enter a color as # and six hexadecimal digits, such as #0f766e.",
     logo: "Logo",
     logoFile: "Image",
-    logoHint: "A PNG, JPEG or WebP image of up to {kb} KB, shown next to the name. It shows at 32 pixels high.",
+    logoHint:
+      "A PNG, JPEG or WebP image of up to {kb} KB, shown next to the name, 32 pixels high, or 40 above the sign-in form.",
     logoUpload: "Upload",
     logoRemove: "Remove the logo",
     logoTooLarge: "Choose an image of up to {kb} KB.",

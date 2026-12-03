@@ -42,7 +42,10 @@ export interface AdminPageOptions {
   readonly actions?: Html | undefined;
   /** A link above the heading to the page this one belongs to. */
   readonly back?: PageOptions["back"];
-  /** Whether the content takes the frame's width, as listings need; forms leave it off. Defaults to true. */
+  /**
+   * Whether the content takes the frame's width, as listings need. Defaults to true, so a page of forms passes
+   * false for the narrower reading column.
+   */
   readonly isWide?: boolean | undefined;
   readonly status?: number | undefined;
   /** An error about the whole form, above it. */

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { addUser, Browser, csrfOf, instance, signIn, START, type Instance } from "../../tests/browser";
 import { BRANDING_SETTING, MAX_LOGO_BYTES } from "../branding";
+import { LOGO } from "../pages/layout";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -67,12 +68,27 @@ describe("branding", () => {
     await browser.submit("/admin/settings", { name: "", accent: "#1d4ed8" }, "/admin/settings/branding");
     const after = await (await new Browser(app.handler).get("/login")).text();
 
-    expect(before).toMatch(/<svg class="brand-logotype" viewBox="[^"]+" role="img" aria-label="Symbolon">/);
+    // scripts/assets.test.ts checks LOGO against the logo files; this checks the page draws LOGO, path by path.
+    const svg = /<svg class="brand-logotype" viewBox="([^"]+)" role="img" aria-label="Symbolon">([\s\S]*?)<\/svg>/.exec(
+      before,
+    );
+    expect(svg?.[1]).toBe(LOGO.viewBox);
+    expect([...(svg?.[2] ?? "").matchAll(/ d="([^"]+)"/g)].map((match) => match[1])).toEqual([LOGO.mark, LOGO.letters]);
     // An accent is the operator's branding: Symbolon's mark is never drawn in an operator's color.
     expect(after).not.toContain('class="brand-logotype"');
     expect(after).toMatch(
       /<span class="brand-initial" aria-hidden="true">S<\/span>\s*<span class="brand-name">Symbolon<\/span>/,
     );
+  });
+
+  it("shouldKeepANameWhoseFirstCharacterIsSeveralCodePointsWholeInItsTile", async () => {
+    const app = await instance();
+    const browser = await owner(app);
+
+    await browser.submit("/admin/settings", { name: "🇧🇷 Conta", accent: "" }, "/admin/settings/branding");
+    const login = await (await new Browser(app.handler).get("/login")).text();
+
+    expect(login).toContain('<span class="brand-initial" aria-hidden="true">🇧🇷</span>');
   });
 
   it("shouldGoBackToTheDefaultNameWhenItIsCleared", async () => {
