@@ -73,7 +73,7 @@ const productionIssuer = transform(
       protocols: ["https"],
       host: hostname(),
       message:
-        "Must be an absolute https:// URL (plain http:// needs SYMBOLON_DEV_MODE=true, for local development only)",
+        "Must be an absolute https:// URL on a host name, such as https://id.example.com, not an IP address (plain http:// needs SYMBOLON_DEV_MODE=true, for local development only)",
     },
     noQueryOrFragment,
     noPath,
@@ -81,7 +81,16 @@ const productionIssuer = transform(
   withoutTrailingSlash,
 );
 const devIssuer = transform(
-  url({ protocols: ["http", "https"], host: hostname() }, noQueryOrFragment, noPath),
+  url(
+    {
+      protocols: ["http", "https"],
+      host: hostname(),
+      message:
+        "Must be an absolute http:// or https:// URL on a host name, such as http://localhost:3000, not an IP address",
+    },
+    noQueryOrFragment,
+    noPath,
+  ),
   withoutTrailingSlash,
 );
 

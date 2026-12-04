@@ -87,7 +87,7 @@ export const ptBR = {
   },
   emailChange: {
     title: "Alterar seu e-mail",
-    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você abri-lo.",
+    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você o abrir.",
     new: "Novo e-mail",
     submit: "Enviar o link",
     same: "Este já é o seu e-mail.",
