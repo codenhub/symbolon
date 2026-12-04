@@ -293,10 +293,29 @@ export interface OneTimeTokenStore {
   ): Promise<OneTimeToken | undefined>;
   /** Whether an unexpired token of this purpose exists. */
   hasLive(purpose: OneTimeTokenPurpose, now: number): Promise<boolean>;
-  /** Every unexpired token of this purpose, newest first. Used to list pending invitations. */
+  /** The unexpired token with this digest and purpose, without spending it. */
+  find(hash: string, purpose: OneTimeTokenPurpose, now: number): Promise<OneTimeToken | undefined>;
+  /** Every unexpired token of this purpose, newest first. Unbounded: for a purpose that has one token at a time. */
   listLive(purpose: OneTimeTokenPurpose, now: number): Promise<readonly OneTimeToken[]>;
+  /**
+   * The unexpired tokens of a purpose that a user created, such as the invitations waiting, newest first, a page at
+   * a time. Those nobody signed in created, such as sign-ups, are left out.
+   */
+  listCreated(query: CreatedTokenQuery, now: number): Promise<Page<OneTimeToken>>;
   /** Deletes the tokens of this purpose, or of every purpose, held for a user. */
   deleteForUser(userId: string, purpose: OneTimeTokenPurpose | undefined): Promise<void>;
+}
+
+/** Which created one-time tokens to list. */
+export interface CreatedTokenQuery {
+  /** Their purpose. */
+  readonly purpose: OneTimeTokenPurpose;
+  /** Only those this user created. */
+  readonly createdBy?: string | undefined;
+  /** At most this many. */
+  readonly limit: number;
+  /** Skips this many, for the next page. */
+  readonly offset: number;
 }
 
 /** Second factors. */

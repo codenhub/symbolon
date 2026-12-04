@@ -255,6 +255,7 @@ export const ptBR = {
     inviteNeedsMail:
       "Convites precisam de e-mail. Configure-o nas configurações, ou adicione o usuário e entregue o link a ele.",
     invitations: "Convites",
+    invitationsNewest: "Os {shown} convites mais recentes de {total} pendentes.",
     invitedBy: "Convidado por",
     invitationExpires: "Expira em",
     invitationAction: "Ação",
