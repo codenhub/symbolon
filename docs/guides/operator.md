@@ -134,7 +134,7 @@ A new instance is closed: only administrators add users. To let others in, sign 
 - **Signed-in users can invite others.** The account page gets an **Invite someone** button. Invited accounts start with no roles.
 - **Anyone can sign up.** The sign-in page gets a **Create an account** link. Each address is confirmed by email before its account exists, so this needs [mail](#mail).
 
-With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
+With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. The newest invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled, and is deleted with its sender, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
 ## Branding
 

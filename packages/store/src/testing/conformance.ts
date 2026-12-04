@@ -312,6 +312,14 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         undefined,
       );
       const tokens = await issueTokens(store, { subject: member.id, clientId: registered.clientId });
+      const sent = {
+        hash: id("token"),
+        purpose: "invitation" as const,
+        createdBy: member.id,
+        createdAt: NOW,
+        expiresAt: NOW + 60,
+      };
+      await store.oneTimeTokens.create(sent, undefined);
 
       await store.users.delete(member.id, audit("user.deleted", member.id));
 
@@ -319,6 +327,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same(await store.sessions.listForUser(member.id), [], "sessions gone");
       same(await store.consents.listForUser(member.id), [], "consents gone");
       same(await store.oneTimeTokens.listLive("password_reset", NOW), [], "one-time tokens gone");
+      check((await store.oneTimeTokens.find(sent.hash, "invitation", NOW)) === undefined, "invitations sent gone");
       same((await store.apps.find(registered.clientId))?.allowedUserIds, [], "app access gone");
       check(await isRevoked(store, tokens.accessKey), "access token revoked");
       check((await store.oidc.consumeRefreshToken(tokens.refreshKey)) === undefined, "refresh token revoked");
@@ -683,6 +692,41 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       check((await store.oneTimeTokens.consume(older.hash, "password_reset", NOW)) === undefined, "replaced");
       check(await store.oneTimeTokens.hasLive("password_reset", NOW), "the newer one is live");
       check(!(await store.oneTimeTokens.hasLive("setup", NOW)), "no setup token");
+    },
+  },
+  {
+    name: "one-time tokens are found by digest, and those users created are listed a page at a time",
+    async run(store) {
+      const [first, second] = [await addUser(store), await addUser(store)];
+      const token = (hash: string, createdAt: number, createdBy?: string) => ({
+        hash,
+        purpose: "invitation" as const,
+        data: `{"n":"${hash}"}`,
+        createdBy,
+        createdAt,
+        expiresAt: NOW + 60,
+      });
+      const signUp = token("sign-up", NOW + 5);
+      const sent = [token("a", NOW + 1, first.id), token("b", NOW + 2, second.id), token("c", NOW + 3, first.id)];
+      for (const each of [signUp, ...sent]) {
+        // oxlint-disable-next-line no-await-in-loop -- in order, so their creation times are as written.
+        await store.oneTimeTokens.create(each, undefined);
+      }
+      await store.oneTimeTokens.create({ ...token("old", NOW - 10, first.id), expiresAt: NOW }, undefined);
+
+      same(await store.oneTimeTokens.find("sign-up", "invitation", NOW), signUp, "found by digest");
+      check((await store.oneTimeTokens.find("sign-up", "password_reset", NOW)) === undefined, "only for its purpose");
+      check((await store.oneTimeTokens.find("sign-up", "invitation", NOW + 60)) === undefined, "only while live");
+      check((await store.oneTimeTokens.find("old", "invitation", NOW)) === undefined, "an expired one");
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 0 }, NOW);
+      same([page.items.map((item) => item.hash), page.total], [["c", "b"], 3], "newest first, sign-ups left out");
+      const next = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 2 }, NOW);
+      same(next.items, [sent[0]], "the next page");
+      const mine = await store.oneTimeTokens.listCreated(
+        { purpose: "invitation", createdBy: first.id, limit: 10, offset: 0 },
+        NOW,
+      );
+      same([mine.items.map((item) => item.hash), mine.total], [["c", "a"], 2], "one user's");
     },
   },
   {

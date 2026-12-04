@@ -221,6 +221,7 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
             "user_roles",
             "app_users",
           ].map((table) => sql`DELETE FROM ${raw(table)} WHERE user_id = ${id}`),
+          sql`DELETE FROM one_time_tokens WHERE created_by = ${id}`,
           sql`DELETE FROM users WHERE id = ${id}`,
           // The audit entries stay, without the addresses that may be the user's: those of what they did, and of
           // what someone not signed in did to them. Another user's address is that user's, and stays.
@@ -497,9 +498,9 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
               ...(token.userId === undefined
                 ? []
                 : [sql`DELETE FROM one_time_tokens WHERE user_id = ${token.userId} AND purpose = ${token.purpose}`]),
-              sql`INSERT INTO one_time_tokens (hash, purpose, user_id, data, created_at, expires_at)
+              sql`INSERT INTO one_time_tokens (hash, purpose, user_id, data, created_by, created_at, expires_at)
                   VALUES (${token.hash}, ${token.purpose}, ${token.userId ?? null}, ${token.data ?? null},
-                          ${token.createdAt}, ${token.expiresAt})`,
+                          ${token.createdBy ?? null}, ${token.createdAt}, ${token.expiresAt})`,
             ],
             audit,
           ),
@@ -523,6 +524,27 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
           sql`SELECT 1 AS found FROM one_time_tokens WHERE purpose = ${purpose} AND expires_at > ${now} LIMIT 1`,
         );
         return row !== undefined;
+      },
+      async find(hash, purpose, now) {
+        const row = await first(
+          sql`SELECT * FROM one_time_tokens WHERE hash = ${hash} AND purpose = ${purpose} AND expires_at > ${now}`,
+        );
+        return row === undefined ? undefined : toOneTimeToken(row);
+      },
+      async listCreated({ purpose, createdBy, limit, offset }, now) {
+        const where = and([
+          sql`purpose = ${purpose}`,
+          sql`expires_at > ${now}`,
+          createdBy === undefined ? sql`created_by IS NOT NULL` : sql`created_by = ${createdBy}`,
+        ]);
+        const [rows, count] = await Promise.all([
+          all(
+            sql`SELECT * FROM one_time_tokens WHERE ${where}
+                ORDER BY created_at DESC, hash LIMIT ${limit} OFFSET ${offset}`,
+          ),
+          first(sql`SELECT COUNT(*) AS n FROM one_time_tokens WHERE ${where}`),
+        ]);
+        return { items: rows.map(toOneTimeToken), total: num(count?.["n"]) };
       },
       async listLive(purpose, now) {
         const rows = await all(
@@ -1014,6 +1036,7 @@ function toOneTimeToken(row: SqlRow): OneTimeToken {
     purpose: String(row["purpose"]) as OneTimeTokenPurpose,
     userId: optStr(row["user_id"]),
     data: optStr(row["data"]),
+    createdBy: optStr(row["created_by"]),
     createdAt: num(row["created_at"]),
     expiresAt: num(row["expires_at"]),
   };

@@ -4,7 +4,7 @@ import { MAX_PASSWORD_LENGTH, randomId, type AuditEntry, type User } from "@symb
 import { storeError } from "../admin/layout";
 import { countSignInFailure, forgetSignInFailures, maySignIn } from "../limits";
 import { endingEverySession } from "../oidc/logout";
-import { pendingInvitations } from "../registration";
+import { pendingInvitations, type Invitation } from "../registration";
 import type { SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
@@ -15,8 +15,8 @@ import { page } from "./layout";
 // A password's UTF-16 length bound, before the hasher sees it.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
 const MAX_EMAIL_LENGTH = 320;
-// The audit entries about a user are read a page at a time.
-const AUDIT_PAGE = 500;
+// The audit entries about a user, and the invitations they sent, are read a page at a time.
+const EXPORT_PAGE = 500;
 
 const deleteForm = searchParams(
   object({
@@ -39,12 +39,28 @@ function time(seconds: number | undefined): string | undefined {
 
 async function auditAbout(context: Context, userId: string): Promise<AuditEntry[]> {
   const entries: AuditEntry[] = [];
-  for (let offset = 0; ; offset += AUDIT_PAGE) {
+  for (let offset = 0; ; offset += EXPORT_PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- each page starts where the one before ended.
-    const found = await context.services.store.audit.list({ subjectId: userId, limit: AUDIT_PAGE, offset });
+    const found = await context.services.store.audit.list({ subjectId: userId, limit: EXPORT_PAGE, offset });
     entries.push(...found.items);
-    if (found.items.length < AUDIT_PAGE) {
+    if (found.items.length < EXPORT_PAGE) {
       return entries;
+    }
+  }
+}
+
+async function invitationsBy(context: Context, userId: string): Promise<Invitation[]> {
+  const invitations: Invitation[] = [];
+  for (let offset = 0; ; offset += EXPORT_PAGE) {
+    // oxlint-disable-next-line no-await-in-loop -- each page starts where the one before ended.
+    const found = await pendingInvitations(
+      context.services.store,
+      { sentBy: userId, limit: EXPORT_PAGE, offset },
+      context.now,
+    );
+    invitations.push(...found.items.map(({ invitation }) => invitation));
+    if (offset + EXPORT_PAGE >= found.total) {
+      return invitations;
     }
   }
 }
@@ -61,7 +77,7 @@ async function accountData(context: Context, user: User): Promise<unknown> {
     store.sessions.listForUser(user.id),
     store.consents.listForUser(user.id),
     store.apps.list(),
-    pendingInvitations(store, context.now),
+    invitationsBy(context, user.id),
     auditAbout(context, user.id),
   ]);
   const hasTotp = factor?.isConfirmed === true;
@@ -97,9 +113,11 @@ async function accountData(context: Context, user: User): Promise<unknown> {
       allowedAt: time(consent.createdAt),
       updatedAt: time(consent.updatedAt),
     })),
-    invitations: invitations
-      .filter(({ invitation }) => invitation.invitedBy === user.id)
-      .map(({ invitation }) => ({ id: invitation.id, email: invitation.email, expiresAt: time(invitation.expiresAt) })),
+    invitations: invitations.map((invitation) => ({
+      id: invitation.id,
+      email: invitation.email,
+      expiresAt: time(invitation.expiresAt),
+    })),
     audit: audit.map((entry) => ({
       at: time(entry.at),
       action: entry.action,

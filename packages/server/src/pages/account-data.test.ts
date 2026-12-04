@@ -1,4 +1,4 @@
-import { randomId, type AuditEntry } from "@symbolon/core";
+import { randomId, type AuditEntry, type OneTimeToken } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
 import { addUser, Browser, enroll, instance, PASSWORD, signIn, START, type Instance } from "../../tests/browser";
@@ -38,6 +38,34 @@ describe("account export", () => {
     expect((data["audit"] as { action: string }[]).map((entry) => entry.action)).toContain("user.mfa_enabled");
     expect(text).not.toContain(PASSWORD);
     expect(text).not.toMatch(/hash|secret|recovery_code"/i);
+  });
+
+  it("shouldListEveryInvitationTheUserSentAndNoOtherOne", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const admin = await addUser(app, { email: "admin@example.com" });
+    const invitation = (createdBy: string | undefined, index: number): OneTimeToken => ({
+      hash: randomId(),
+      purpose: "invitation",
+      data: JSON.stringify({ id: `invitation-${index}`, email: `invited${index}@example.com` }),
+      createdBy,
+      createdAt: START + index,
+      expiresAt: START + 86_400,
+    });
+    const sent = 501;
+    for (let index = 0; index < sent; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one token at a time, like the users who send them.
+      await app.store.oneTimeTokens.create(invitation(user.id, index), undefined);
+    }
+    await app.store.oneTimeTokens.create(invitation(admin.id, sent), undefined);
+    await app.store.oneTimeTokens.create(invitation(undefined, sent + 1), undefined);
+    const browser = await signedIn(app);
+
+    const data = JSON.parse(await (await browser.get("/account/export")).text()) as { invitations: { id: string }[] };
+
+    expect(data.invitations.map((entry) => entry.id).toSorted()).toEqual(
+      Array.from({ length: sent }, (_, index) => `invitation-${index}`).toSorted(),
+    );
   });
 
   it("shouldLeaveOutTheAddressesOfWhatOtherUsersDid", async () => {

@@ -36,6 +36,7 @@ const invitationData = json(
     id: string({ min: 1, max: 64 }),
     email: string({ min: 1, max: 254 }),
     roles: optional(array(string({ min: 1, max: 64 }), { max: MAX_INVITED_ROLES })),
+    // Where the sender was kept before the token's own `createdBy`; still read, never trusted.
     invitedBy: optional(string({ min: 1, max: 64 })),
   }),
 );
@@ -80,28 +81,43 @@ export function readInvitation(token: OneTimeToken): Invitation | undefined {
   if (!parsed.ok) {
     return undefined;
   }
-  const { id, email, roles, invitedBy } = parsed.value;
+  const { id, email, roles } = parsed.value;
+  const invitedBy = token.createdBy;
   // A sign-up grants nothing, whatever its data says.
   return { id, email, roles: invitedBy === undefined ? [] : (roles ?? []), invitedBy, expiresAt: token.expiresAt };
 }
 
+/** A page of the invitations waiting, with their tokens and how many are waiting in all. */
+export interface PendingInvitations {
+  readonly items: readonly { readonly token: OneTimeToken; readonly invitation: Invitation }[];
+  readonly total: number;
+}
+
 /**
- * The invitations someone sent that are still waiting, newest first. Sign-ups are left out: anyone can start
- * one, and it is not an invitation an admin would revoke.
+ * The invitations someone sent that are still waiting, newest first, a page at a time. Sign-ups are left out:
+ * anyone can start one, and it is not an invitation an admin would revoke.
  *
  * @param store - The store.
+ * @param query - Whose invitations, if only one user's, and which page.
  * @param now - The current time.
- * @returns The invitations, with their tokens.
+ * @returns The page.
  */
 export async function pendingInvitations(
   store: Store,
+  query: { readonly sentBy?: string | undefined; readonly limit: number; readonly offset: number },
   now: number,
-): Promise<readonly { token: OneTimeToken; invitation: Invitation }[]> {
-  const tokens = await store.oneTimeTokens.listLive("invitation", now);
-  return tokens.flatMap((token) => {
-    const invitation = readInvitation(token);
-    return invitation?.invitedBy === undefined ? [] : [{ token, invitation }];
-  });
+): Promise<PendingInvitations> {
+  const { items, total } = await store.oneTimeTokens.listCreated(
+    { purpose: "invitation", createdBy: query.sentBy, limit: query.limit, offset: query.offset },
+    now,
+  );
+  return {
+    items: items.flatMap((token) => {
+      const invitation = readInvitation(token);
+      return invitation === undefined ? [] : [{ token, invitation }];
+    }),
+    total,
+  };
 }
 
 /**
@@ -168,7 +184,8 @@ export async function mailAccountLink(context: Context, settings: StoredMail, re
     {
       hash: await sha256(token),
       purpose: "invitation",
-      data: JSON.stringify({ id, email: request.email, roles, invitedBy: invitedBy?.id }),
+      data: JSON.stringify({ id, email: request.email, roles }),
+      createdBy: invitedBy?.id,
       createdAt: context.now,
       expiresAt: context.now + (invitedBy === undefined ? CONFIRM_LINK_SECONDS : INVITATION_LINK_SECONDS),
     },
