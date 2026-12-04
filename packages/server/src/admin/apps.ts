@@ -1,7 +1,7 @@
 import { generateClientSecret, hashClientSecret } from "@codenhub/oidc/provider";
 import { randomId, type App, type AppAuthMethod, type AppSecret, type Role } from "@symbolon/core";
 
-import { ROLES_SCOPE } from "../oidc/provider";
+import { REFRESH_TOKEN_MAX_SECONDS, ROLES_SCOPE } from "../oidc/provider";
 import { checkbox, checkboxes, csrfField, field, select, textarea, type FieldErrors } from "../pages/forms";
 import { group, row } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
@@ -26,7 +26,7 @@ const SCOPES = ["openid", "profile", "email", "offline_access", ROLES_SCOPE] as 
 const TTLS = {
   accessToken: { min: 60, max: 86_400 },
   idToken: { min: 60, max: 86_400 },
-  refreshToken: { min: 60, max: 365 * 86_400 },
+  refreshToken: { min: 60, max: REFRESH_TOKEN_MAX_SECONDS },
 } as const;
 type TtlName = keyof typeof TTLS;
 const TTL_NAMES = Object.keys(TTLS) as TtlName[];

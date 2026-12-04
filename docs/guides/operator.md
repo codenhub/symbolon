@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -109,7 +109,7 @@ pnpm --filter @symbolon/workers run deploy
 
 The Worker needs a [Workers paid plan](https://developers.cloudflare.com/workers/platform/pricing/). Every sign-in, sign-up and password change runs Argon2id on a password, which takes about 50 to 75 ms of CPU time, and the Free plan stops a request after 10 ms with error 1102.
 
-The Worker migrates D1 on the first request each instance serves. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
+The Worker migrates D1 on the first request each instance serves. Every hour, the cron trigger in `wrangler.jsonc` deletes expired sessions, links and tokens; keep it, or D1 grows until its size limit stops every write, sign-in included. A container does the same on its own, on start and then hourly. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
 
 ## Mail
 
