@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -107,7 +107,7 @@ symbolon/
 
 From the dashboard, admins can:
 
-- Register an app with a name, logo, redirect URIs, client type (confidential or public), auth method, allowed scopes, and token lifetimes.
+- Register an app with a name, redirect URIs, client type (confidential or public), auth method, allowed scopes, and token lifetimes.
 - **Generate client secrets.** A secret is shown exactly once and stored hashed. Admins can rotate and revoke secrets.
 - Enable or disable an app.
 - See which users have authorized an app, and revoke them.
@@ -159,6 +159,7 @@ From the dashboard, admins can:
 - Dynamic client registration, PAR, DPoP, and device flow. These are tracked in `oidc`.
 - Webhooks.
 - A public admin API with API keys. Build the dashboard's API as if it will become public, but don't promise stability.
+- An app logo on the consent page. Nobody has asked for it, and the instance logo already brands every page.
 
 ---
 

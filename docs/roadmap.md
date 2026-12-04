@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -32,7 +32,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 
 ## Toward 0.1
 
-Everything else in [section 3 of the scope](scope.md#3-scope-for-01). What remains: the app logo the scope lists for registering an app, and the OpenID conformance plans, run by hand against a deployed instance.
+Everything else in [section 3 of the scope](scope.md#3-scope-for-01). What remains: the OpenID conformance plans, run by hand against a deployed instance.
 
 ## Decisions waiting on code
 
