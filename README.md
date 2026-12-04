@@ -11,7 +11,7 @@ A self-hosted, free and open-source identity provider. Deploy it and get one acc
 
 There is no paid tier, no hosted edition and no telemetry: every feature is in the open-source build. Later, Symbolon will let apps store data on the user's account rather than their own, with the user deciding which app can read or write what.
 
-> **Status:** pre-release. The foundation is in place; the identity provider itself is being built toward 0.0.1. See the [roadmap](docs/roadmap.md).
+> **Status:** pre-release. The identity provider is built; the browser journey that completes 0.0.1 and the OpenID conformance run for 0.1 remain. See the [roadmap](docs/roadmap.md).
 
 ## Runs on
 
@@ -46,6 +46,7 @@ Then open `https://localhost:8787/setup` to claim the fresh instance with the se
 - [Contributing](CONTRIBUTING.md): setup, workflow, commits, and releases.
 - [Documentation index](docs/README.md): scope, invariants, architecture, guidelines, and guides.
 - [Operator guide](docs/guides/operator.md): configuring and running Symbolon.
+- [Integration guide](docs/guides/integration.md): signing users in to an app with Symbolon.
 - [Security policy](SECURITY.md): reporting a vulnerability.
 
 ## License

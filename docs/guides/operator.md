@@ -45,7 +45,7 @@ Symbolon has no owner yet. Open https://id.example.com/setup within 60 minutes a
 
 With Docker, read it with `docker logs symbolon`. Open `/setup`, enter the token, and choose the owner's name, email and password, at least 12 characters. The owner is signed in at once.
 
-The token works once, for an hour. Opening `/setup` once it has expired prints a new one, as does restarting the server. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
+The token works once, for an hour. Opening `/setup` or restarting the server once it has expired prints a new one; until then, use the one already printed. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
 
 On Workers there is no startup: run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout, then open `/setup`, and the token appears in the tail. A token is printed only when one is created, so if you opened `/setup` before starting the tail, wait an hour for it to expire or claim the instance with the first.
 
