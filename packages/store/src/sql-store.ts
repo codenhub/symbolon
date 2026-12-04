@@ -634,6 +634,9 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         );
         return { count: num(row?.["count"]), resetAt: num(row?.["reset_at"]) };
       },
+      async release(key, now) {
+        await all(sql`UPDATE rate_limits SET count = count - 1 WHERE key = ${key} AND reset_at > ${now} AND count > 0`);
+      },
       async peek(key, now) {
         const row = await first(sql`SELECT count FROM rate_limits WHERE key = ${key} AND reset_at > ${now}`);
         return row === undefined ? 0 : num(row["count"]);
