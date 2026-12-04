@@ -308,6 +308,8 @@ async function userPage(
   const mine = await actorRoles(context);
   const canChange = context.permissions.has("users:write") && mayGrant(mine, target.roles);
   const isSelf = user.id === self.id;
+  // Apps read roles by name, so no one gives themselves a role, even one that grants nothing here.
+  const canChangeRoles = canChange && !isSelf;
   const errors = state.errors ?? {};
   const [roles, sessions, lifetimes, factor] = await Promise.all([
     store.roles.list(),
@@ -396,7 +398,7 @@ async function userPage(
     <section class="group" aria-labelledby="user-roles">
       <h2 class="text-title-sm group-heading" id="user-roles">${t("users.roles")}</h2>
       ${
-        canChange
+        canChangeRoles
           ? html`
               <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
                 ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
@@ -832,9 +834,9 @@ export const userRoutes: readonly AppRoute[] = [
       const chosen = postedRoles(context, roles);
       const isChosen = (role: Role): boolean => chosen.some((other) => other.id === role.id);
       const isHeld = (role: Role): boolean => target.roles.some((other) => other.id === role.id);
-      // Each role added or removed must be one the admin could grant.
+      // Each role added or removed must be one the admin could grant, and to someone else.
       const changed = roles.filter((role) => isChosen(role) !== isHeld(role));
-      if (!mayGrant(mine, changed)) {
+      if (target.user.id === admin(context).user.id || !mayGrant(mine, changed)) {
         return forbidden(context);
       }
       try {

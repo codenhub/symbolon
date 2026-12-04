@@ -376,6 +376,17 @@ export const roleRoutes: readonly AppRoute[] = [
       if (!parsed.ok) {
         return roleFormPage(context, { role, values, held, errors: fieldErrors(context, parsed.error), status: 400 });
       }
+      // Apps read roles by name, so renaming a role one holds would take whatever an app gives that name.
+      const mine = await actorRoles(context);
+      if (parsed.value.name !== role.name && mine.some((other) => other.id === role.id)) {
+        return roleFormPage(context, {
+          role,
+          values,
+          held,
+          errors: { name: context.t("roles.renameHeld") },
+          status: 403,
+        });
+      }
       try {
         await context.services.store.roles.update(
           role.id,
