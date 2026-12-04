@@ -175,7 +175,13 @@ A new release may migrate the database. By default the Node.js server applies pe
 docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.1 node main.js migrate
 ```
 
-It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
+It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. With one of the compose files, run it through compose instead, with the same file and variables as `up`, so that it finds the project's volume and, for PostgreSQL, its database. Compose prefixes the names of both with the project, so `docker run` finds neither:
+
+```sh
+docker compose -f deploy/compose/sqlite.yml run --rm symbolon node main.js migrate
+```
+
+A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
 
 Take a [backup](#backups) before upgrading: migrations only move forward.
 
