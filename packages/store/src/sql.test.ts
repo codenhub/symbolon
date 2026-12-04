@@ -63,7 +63,7 @@ describe("assertThat", () => {
 });
 
 describe("containsPattern", () => {
-  it("shouldEscapeLikeWildcardsAndLowercase", () => {
-    expect(containsPattern("A_b%\\")).toBe("%a\\_b\\%\\\\%");
+  it("shouldEscapeLikeWildcardsAndKeepCase", () => {
+    expect(containsPattern("É_b%\\")).toBe("%É\\_b\\%\\\\%");
   });
 });

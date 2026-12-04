@@ -48,7 +48,10 @@ export interface Page<T> {
 
 /** Which users to list. */
 export interface UserQuery {
-  /** Matches a part of the email or the name, ignoring case. */
+  /**
+   * Matches a part of the email or the name, ignoring case as the database folds it: SQLite and D1 fold only ASCII
+   * letters, so there "élodie" does not find "Élodie", while PostgreSQL folds every letter its locale knows.
+   */
   readonly search?: string | undefined;
   /** Only members of this role. */
   readonly roleId?: string | undefined;
