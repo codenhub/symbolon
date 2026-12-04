@@ -1,6 +1,7 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type User } from "@symbolon/core";
 
+import { rememberBrowser } from "../devices";
 import { countSignInFailure, forgetSignInFailures, maySignIn } from "../limits";
 import { mailSettings } from "../mail";
 import { isMfaLocked, isMfaRequired } from "../mfa";
@@ -70,6 +71,7 @@ export async function signInAs(
   }
   const { session, token } = started;
   context.cookies.push(cookieHeader(SESSION_COOKIE, token, session.expiresAt - context.now));
+  await rememberBrowser(context, user.email);
   if (authorizeFlow !== undefined) {
     await signedInDuringFlow(context, authorizeFlow, session.id);
   }

@@ -4,6 +4,8 @@ import { pattern, string } from "@codenhub/validation";
 export const SESSION_COOKIE = "__Host-symbolon";
 /** The cookie the CSRF token is bound to, set on the first page a browser gets. */
 export const CSRF_COOKIE = "__Host-symbolon-csrf";
+/** The cookie of a browser that signed in to an address before, which exempts it from the address's limit. */
+export const DEVICE_COOKIE = "__Host-symbolon-device";
 
 // Browsers send at most a few kilobytes of cookies; a longer header is not one of ours to read.
 const MAX_COOKIE_HEADER = 8192;
