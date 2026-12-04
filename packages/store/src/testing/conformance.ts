@@ -851,6 +851,18 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       check(await isRevoked(store, tokens.accessKey), "a revocation marker within its retention stays");
     },
   },
+  {
+    name: "purging deletes a backlog larger than one batch",
+    async run(store) {
+      const hashes = Array.from({ length: 12 }, (_, index) => `old-${index}`);
+      await Promise.all(hashes.map((hash) => store.flows.save(hash, "x", NOW)));
+      await store.flows.save("live", "x", NOW + 10);
+      await store.purge({ now: NOW, revokedGrantRetention: 10 ** 10, batchSize: 5 });
+      const left = await Promise.all(hashes.map((hash) => store.flows.find(hash, NOW - 1)));
+      same(left.filter((data) => data !== undefined).length, 0, "every expired flow purged");
+      same(await store.flows.find("live", NOW), "x", "the live flow stays");
+    },
+  },
 ];
 
 /**

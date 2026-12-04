@@ -46,6 +46,9 @@ import {
   type SqlStatement,
 } from "./sql";
 
+// The most rows one purge statement deletes, so a backlog stays well within D1's limits on one query.
+const PURGE_BATCH_SIZE = 500;
+
 /** What an adapter provides besides its driver: the parts that differ by database. */
 export interface SqlStoreLifecycle {
   /** Applies pending migrations. */
@@ -717,16 +720,29 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       },
     },
 
-    async purge({ now, revokedGrantRetention }) {
-      await batch([
-        sql`DELETE FROM sessions WHERE expires_at <= ${now}`,
-        sql`DELETE FROM one_time_tokens WHERE expires_at <= ${now}`,
-        sql`DELETE FROM flows WHERE expires_at <= ${now}`,
-        sql`DELETE FROM rate_limits WHERE reset_at <= ${now}`,
-        sql`DELETE FROM oidc_interactions WHERE expires_at <= ${now}`,
-        ...OIDC_TOKEN_TABLES.map((table) => sql`DELETE FROM ${raw(table)} WHERE expires_at <= ${now}`),
-        sql`DELETE FROM oidc_revoked_grants WHERE revoked_at <= ${now - revokedGrantRetention}`,
-      ]);
+    async purge({ now, revokedGrantRetention, batchSize = PURGE_BATCH_SIZE }) {
+      const expired: readonly (readonly [table: string, key: string, column: string, until: number])[] = [
+        ["sessions", "id", "expires_at", now],
+        ["one_time_tokens", "hash", "expires_at", now],
+        ["flows", "hash", "expires_at", now],
+        ["rate_limits", "key", "reset_at", now],
+        ["oidc_interactions", "key", "expires_at", now],
+        ...OIDC_TOKEN_TABLES.map((table) => [table, "key", "expires_at", now] as const),
+        ["oidc_revoked_grants", "grant_id", "revoked_at", now - revokedGrantRetention],
+      ];
+      for (const [table, key, column, until] of expired) {
+        // A batch at a time, by primary key, which every database can delete by; a short batch means none is left.
+        let deleted = batchSize;
+        while (deleted === batchSize) {
+          // oxlint-disable-next-line no-await-in-loop -- whether to go on depends on the last batch, and one statement at a time keeps the purge light on a database serving sign-ins.
+          const rows = await all(
+            sql`DELETE FROM ${raw(table)} WHERE ${raw(key)} IN (
+                  SELECT ${raw(key)} FROM ${raw(table)} WHERE ${raw(column)} <= ${until} LIMIT ${batchSize}
+                ) RETURNING ${raw(key)}`,
+          );
+          deleted = rows.length;
+        }
+      }
     },
   };
 

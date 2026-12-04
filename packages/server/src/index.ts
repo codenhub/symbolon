@@ -1,4 +1,5 @@
 export { createHandler, type Handler, type HandlerOptions } from "./create-handler";
+export { purgeExpired, PURGE_INTERVAL_SECONDS } from "./purge";
 export { withSecurityHeaders } from "./security-headers";
 export { ensureSetupToken, SETUP_TOKEN_SECONDS, setupTokenNotice } from "./setup-token";
 export {
