@@ -13,7 +13,7 @@ import { isSessionLive, sessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
-import { mayGrant } from "./guard";
+import { mayGrant, mayTakeRoles } from "./guard";
 import {
   actorRoles,
   admin,
@@ -308,8 +308,7 @@ async function userPage(
   const mine = await actorRoles(context);
   const canChange = context.permissions.has("users:write") && mayGrant(mine, target.roles);
   const isSelf = user.id === self.id;
-  // Apps read roles by name, so no one gives themselves a role, even one that grants nothing here.
-  const canChangeRoles = canChange && !isSelf;
+  const canChangeRoles = canChange && (!isSelf || mayTakeRoles(mine));
   const errors = state.errors ?? {};
   const [roles, sessions, lifetimes, factor] = await Promise.all([
     store.roles.list(),
@@ -836,7 +835,7 @@ export const userRoutes: readonly AppRoute[] = [
       const isHeld = (role: Role): boolean => target.roles.some((other) => other.id === role.id);
       // Each role added or removed must be one the admin could grant, and to someone else.
       const changed = roles.filter((role) => isChosen(role) !== isHeld(role));
-      if (target.user.id === admin(context).user.id || !mayGrant(mine, changed)) {
+      if ((target.user.id === admin(context).user.id && !mayTakeRoles(mine)) || !mayGrant(mine, changed)) {
         return forbidden(context);
       }
       try {

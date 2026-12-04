@@ -6,7 +6,7 @@ import { group } from "../pages/layout";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
-import { isWithin, mayGrant } from "./guard";
+import { isWithin, mayGrant, mayTakeRoles } from "./guard";
 import { actorRoles, adminPage, auditBy, forbidden, notFound, storeError, table } from "./layout";
 
 /** The longest role name: it is shown in lists and sent to apps in the `roles` claim. */
@@ -378,7 +378,7 @@ export const roleRoutes: readonly AppRoute[] = [
       }
       // Apps read roles by name, so renaming a role one holds would take whatever an app gives that name.
       const mine = await actorRoles(context);
-      if (parsed.value.name !== role.name && mine.some((other) => other.id === role.id)) {
+      if (parsed.value.name !== role.name && mine.some((other) => other.id === role.id) && !mayTakeRoles(mine)) {
         return roleFormPage(context, {
           role,
           values,
