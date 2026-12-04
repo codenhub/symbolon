@@ -1,20 +1,30 @@
 /**
+ * A source `form-action` can name as written (CSP3 `scheme-source` or `host-source`): a scheme, and for a URL with a
+ * host, `//`, a host of non-empty dot-separated labels of letters, digits and hyphens, and a port. The URL parser
+ * accepts hosts a policy cannot hold, such as an IPv6 literal, which the grammar has no form for, or one with `;` or
+ * `,`, which would end the directive or the policy. The same rule as `@codenhub/oidc`'s `form_post` page.
+ */
+const POLICY_SOURCE = /^[a-z][a-z0-9+.-]*:(?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?)?$/;
+
+/**
  * The Content Security Policy of a page. It is the strictest that still renders one: pages load their own scripts
  * and styles only, and anything inline needs a nonce.
  *
  * @param formTargets - URLs a form on the page may end up at besides this instance. Browsers apply `form-action`
  *   to every redirect that follows a form's submission, so a form whose answer redirects to an app, such as the
- *   consent page's, names the app's redirect URI here.
+ *   consent page's, names the app's redirect URI here. When a target's origin cannot be written as a source, the
+ *   policy leaves `form-action` out: a browser drops such a source and would then block the redirect to the app.
  * @returns The policy.
  */
 export function contentSecurityPolicy(formTargets: readonly string[] = []): string {
   const sources = new Set(["'self'"]);
   for (const target of formTargets) {
     const url = new URL(target);
-    // An app's URI is checked by the provider, so its origin or scheme cannot break out of the policy.
     sources.add(url.protocol === "https:" || url.protocol === "http:" ? url.origin : url.protocol);
   }
-  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action ${[...sources].join(" ")}; frame-ancestors 'none'; base-uri 'none'`;
+  const isWritable = [...sources].every((source) => source === "'self'" || POLICY_SOURCE.test(source));
+  const formAction = isWritable ? `form-action ${[...sources].join(" ")}; ` : "";
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; ${formAction}frame-ancestors 'none'; base-uri 'none'`;
 }
 
 // Invariant 5 (docs/specs/invariants.md): every response carries these.
