@@ -131,7 +131,9 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         const conditions: SqlStatement[] = [];
         if (query.search !== undefined && query.search !== "") {
           const pattern = containsPattern(query.search);
-          conditions.push(sql`LOWER(email) LIKE ${pattern} ESCAPE '\\' OR LOWER(name) LIKE ${pattern} ESCAPE '\\'`);
+          conditions.push(
+            sql`LOWER(email) LIKE LOWER(${pattern}) ESCAPE '\\' OR LOWER(name) LIKE LOWER(${pattern}) ESCAPE '\\'`,
+          );
         }
         if (query.roleId !== undefined) {
           conditions.push(sql`id IN (SELECT user_id FROM user_roles WHERE role_id = ${query.roleId})`);

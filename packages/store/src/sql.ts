@@ -177,13 +177,15 @@ export function bool(value: boolean): number {
 }
 
 /**
- * Escapes a search term for `LIKE ... ESCAPE '\'`, and wraps it to match anywhere.
+ * Escapes a search term for `LIKE ... ESCAPE '\'`, and wraps it to match anywhere. The case is kept: the query
+ * folds the pattern with the database's `LOWER()`, the same function that folds the column, because SQLite's
+ * folds only ASCII letters and JavaScript's folds them all.
  *
  * @param term - What the user typed.
  * @returns The pattern.
  */
 export function containsPattern(term: string): string {
-  return `%${term.toLowerCase().replaceAll(/[\\%_]/g, (character) => `\\${character}`)}%`;
+  return `%${term.replaceAll(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
 
 /**
