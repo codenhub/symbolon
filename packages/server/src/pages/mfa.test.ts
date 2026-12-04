@@ -18,7 +18,7 @@ import {
 } from "../../tests/browser";
 import { MFA_FAILURE_WINDOW_SECONDS, MFA_REQUIRED_SETTING } from "../mfa";
 import { RECENT_AUTH_SECONDS } from "../sessions";
-import { SESSION_COOKIE } from "../web/cookies";
+import { DEVICE_COOKIE, SESSION_COOKIE } from "../web/cookies";
 
 const audit = (action: string) => ({ id: randomId(), at: START, action, actor: { type: "system" as const } });
 
@@ -62,9 +62,12 @@ describe("second step", () => {
 
     expect(location).toMatch(/^\/login\/code\?sign_in=/);
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    // Nor is the browser known to the address until the sign-in is done.
+    expect(browser.cookies.has(DEVICE_COOKIE)).toBe(false);
     expect((await browser.get("/")).headers.get("Location")).toBe("/login?next=%2F");
     const done = await enterCode(browser, location, await codeAt(app, secret));
     expect(done.status).toBe(303);
+    expect(browser.cookies.has(DEVICE_COOKIE)).toBe(true);
     expect(done.headers.get("Location")).toBe("/");
     expect((await browser.get("/")).status).toBe(200);
     const sessions = await app.store.sessions.listForUser(user.id);
@@ -179,6 +182,7 @@ describe("required second factor", () => {
 
     expect(location).toMatch(/^\/login\/setup\?sign_in=/);
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    expect(browser.cookies.has(DEVICE_COOKIE)).toBe(false);
     const setup = await (await browser.get(location)).text();
     expect(setup).toContain("<svg");
     expect(setup).toContain('href="otpauth://totp/');
@@ -190,6 +194,7 @@ describe("required second factor", () => {
     expect(done.headers.get("Cache-Control")).toBe("no-store");
     expect(recoveryCodesOf(await done.text())).toHaveLength(10);
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(true);
+    expect(browser.cookies.has(DEVICE_COOKIE)).toBe(true);
     expect((await app.store.mfa.findTotp(user.id))?.isConfirmed).toBe(true);
   });
 

@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -156,7 +156,7 @@ A shorter time applies at once: every open session already past it ends at its n
 
 Symbolon limits guessing and email abuse on its own, in the database, so the limits hold across every container sharing it:
 
-- **Sign-in** is refused for a while after 10 wrong passwords for one address from one network in 15 minutes, 50 from one network in 15 minutes, or 100 for one address from anywhere in an hour. From the fourth wrong password, each answer waits one to eight seconds. The right password clears the first count.
+- **Sign-in** is refused for a while after 10 wrong passwords for one address from one network in 15 minutes, 50 from one network in 15 minutes, or 100 for one address from anywhere in an hour. From the fourth wrong password, each answer waits one to eight seconds. The right password clears the first count. A browser that signed in to the address in the last 400 days is not held to the third limit, so an attacker guessing a user's password cannot keep that user out.
 - **Emails** a visitor or a user asks for, such as a reset link: at most 3 an hour to one address and 20 an hour from one network. Past that, nothing is sent, and the page looks the same.
 - **Invitations:** 10 a day from a user's account page, 100 a day from the dashboard.
 - **The token endpoint** answers `429` for the rest of the minute after 60 failed requests from one network.

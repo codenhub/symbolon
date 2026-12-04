@@ -1,5 +1,6 @@
 import { randomId, sha256 } from "@symbolon/core";
 
+import { isKnownBrowser } from "./devices";
 import type { Context } from "./web/context";
 
 /*
@@ -23,7 +24,8 @@ const SIGN_IN_PAIR: Limit = { name: "sign_in_pair", max: 10, window: 15 * MINUTE
 // Wrong passwords from one network, across addresses: one attacker trying many accounts.
 const SIGN_IN_NETWORK: Limit = { name: "sign_in_network", max: 50, window: 15 * MINUTE };
 // Wrong passwords for one address from anywhere: an attack spread over many networks. Set high, so locking a
-// person out costs an attacker 100 attempts an hour, and lasts only that hour.
+// person out costs an attacker 100 attempts an hour, and lasts only that hour. A browser that signed in to the
+// address before is exempt, so the owner's own browsers are not locked out at all.
 const SIGN_IN_ADDRESS: Limit = { name: "sign_in_address", max: 100, window: HOUR };
 const MAIL_ADDRESS: Limit = { name: "mail_address", max: 3, window: HOUR };
 const MAIL_NETWORK: Limit = { name: "mail_network", max: 20, window: HOUR };
@@ -91,16 +93,25 @@ async function count(context: Context, limit: Limit, parts: readonly string[], r
   return counted;
 }
 
-function signInCounters(context: Context, email: string): readonly [Limit, readonly string[]][] {
+/**
+ * The counters a password for this address from this client counts against, the per-pair one first. A browser
+ * that signed in to the address before is not counted per address, unless its network is unknown and that counter
+ * is the only one.
+ */
+async function signInCounters(context: Context, email: string): Promise<readonly [Limit, readonly string[]][]> {
   const network = clientNetwork(context.ip);
   const address = email.toLowerCase();
-  return network === undefined
-    ? [[SIGN_IN_ADDRESS, [address]]]
-    : [
-        [SIGN_IN_PAIR, [network, address]],
-        [SIGN_IN_NETWORK, [network]],
-        [SIGN_IN_ADDRESS, [address]],
-      ];
+  if (network === undefined) {
+    return [[SIGN_IN_ADDRESS, [address]]];
+  }
+  const counters: [Limit, readonly string[]][] = [
+    [SIGN_IN_PAIR, [network, address]],
+    [SIGN_IN_NETWORK, [network]],
+  ];
+  if (!(await isKnownBrowser(context, email))) {
+    counters.push([SIGN_IN_ADDRESS, [address]]);
+  }
+  return counters;
 }
 
 /**
@@ -109,7 +120,7 @@ function signInCounters(context: Context, email: string): readonly [Limit, reado
  */
 export async function maySignIn(context: Context, email: string): Promise<boolean> {
   const reached = await Promise.all(
-    signInCounters(context, email).map(([limit, parts]) => isAtLimit(context, limit, ...parts)),
+    (await signInCounters(context, email)).map(([limit, parts]) => isAtLimit(context, limit, ...parts)),
   );
   return !reached.includes(true);
 }
@@ -120,7 +131,7 @@ export async function maySignIn(context: Context, email: string): Promise<boolea
  */
 export async function countSignInFailure(context: Context, email: string): Promise<void> {
   const counts = await Promise.all(
-    signInCounters(context, email).map(([limit, parts]) => count(context, limit, parts, limit.max)),
+    (await signInCounters(context, email)).map(([limit, parts]) => count(context, limit, parts, limit.max)),
   );
   const failures = counts[0] ?? 0;
   if (failures > UNDELAYED_FAILURES) {
@@ -131,7 +142,7 @@ export async function countSignInFailure(context: Context, email: string): Promi
 
 /** Forgets the wrong passwords a client typed for an address, once it typed the right one. */
 export async function forgetSignInFailures(context: Context, email: string): Promise<void> {
-  const [pair] = signInCounters(context, email);
+  const [pair] = await signInCounters(context, email);
   if (pair !== undefined && pair[0] === SIGN_IN_PAIR) {
     await context.services.store.rateLimits.reset(await keyOf(pair[0], ...pair[1]));
   }
