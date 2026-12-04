@@ -713,22 +713,34 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "TOTP enrolls, confirms, and accepts each time step once, in increasing order",
+    name: "TOTP enrolls once, even when enrolled concurrently, and accepts each time step once, in increasing order",
     async run(store) {
       const member = await addUser(store);
-      const factor = { userId: member.id, encryptedSecret: "sealed", isConfirmed: false, lastStep: 0, createdAt: NOW };
-      await store.mfa.startTotp(factor);
-      await store.mfa.startTotp({ ...factor, encryptedSecret: "sealed-2" });
-      check(!(await store.mfa.useTotpStep(member.id, 5)), "an unconfirmed factor accepts no code");
-      await store.mfa.confirmTotp(member.id, 10, ["r1", "r2"], audit("mfa.enabled"));
-      const confirmed = await store.mfa.findTotp(member.id);
-      same(
-        [confirmed?.isConfirmed, confirmed?.encryptedSecret, confirmed?.lastStep],
-        [true, "sealed-2", 10],
-        "confirmed",
+      const factor = (step: number) => ({
+        userId: member.id,
+        encryptedSecret: `sealed-${step}`,
+        lastStep: step,
+        createdAt: NOW,
+      });
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor(10 + index), ["r1", "r2"], audit("mfa.enabled")),
+        ),
       );
-      await rejectsWith(store.mfa.startTotp(factor), "already_enrolled", "enroll twice");
-      await rejectsWith(store.mfa.confirmTotp(member.id, 11, [], audit("mfa.enabled")), "not_found", "confirm twice");
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 concurrent enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const confirmed = await store.mfa.findTotp(member.id);
+      same(confirmed?.isConfirmed, true, "confirmed");
+      same(confirmed?.encryptedSecret, `sealed-${confirmed?.lastStep ?? 0}`, "the secret and step of one enrollment");
+      same(await store.mfa.countRecoveryCodes(member.id), 2, "its recovery codes");
+      same((await store.audit.list({ action: "mfa.enabled", limit: 20, offset: 0 })).items.length, 1, "one entry");
+      await rejectsWith(store.mfa.enrollTotp(factor(30), [], audit("mfa.enabled")), "already_enrolled", "enroll twice");
+      await store.mfa.removeTotp(member.id, audit("mfa.disabled"));
+      await store.mfa.enrollTotp(factor(10), [], audit("mfa.enabled"));
       check(!(await store.mfa.useTotpStep(member.id, 10)), "the confirming step is spent");
       check(await store.mfa.useTotpStep(member.id, 11), "a newer step");
       check(!(await store.mfa.useTotpStep(member.id, 11)), "the same step again");

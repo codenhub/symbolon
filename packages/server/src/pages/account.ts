@@ -9,7 +9,8 @@ import {
 
 import { auditBy, formatTime, table } from "../admin/layout";
 import { mailSettings } from "../mail";
-import { confirmTotp, isMfaRequired, pendingTotpSecret, recoveryHashes } from "../mfa";
+import { confirmTotp, isMfaRequired, openTotp, recoveryHashes, startTotp } from "../mfa";
+import { deleteFlow, findFlow, FLOW_SECONDS, saveFlow, totpSetupId, type TotpSetupFlow } from "../oidc/flows";
 import { endingSessions } from "../oidc/logout";
 import { registrationMode } from "../registration";
 import { isSessionLive, sessionLifetimes, type SignedIn } from "../sessions";
@@ -336,6 +337,12 @@ function passwordPage(context: Context, errors: FieldErrors = {}, status?: numbe
   });
 }
 
+// The authenticator this browser is setting up for the user, if any.
+async function findTotpSetup(context: Context, userId: string): Promise<TotpSetupFlow | undefined> {
+  const found = await findFlow(context, await totpSetupId(context, userId));
+  return found?.flow.kind === "totp_setup" && found.flow.userId === userId ? found.flow : undefined;
+}
+
 function setupPage(context: Context, secret: string, error?: string): Response {
   const { t } = context;
   return page(context, {
@@ -465,8 +472,22 @@ export const accountRoutes: readonly AppRoute[] = [
     access: "signed-in",
     recent: true,
     async handle(context) {
-      const secret = await pendingTotpSecret(context, me(context).user.id);
-      return secret === undefined ? redirect("/") : setupPage(context, secret);
+      const { user } = me(context);
+      if ((await context.services.store.mfa.findTotp(user.id))?.isConfirmed === true) {
+        return redirect("/");
+      }
+      const setup = await findTotpSetup(context, user.id);
+      if (setup !== undefined) {
+        return setupPage(context, await openTotp(context, user.id, setup.totpSecret));
+      }
+      const totpSecret = await startTotp(context, user.id);
+      await saveFlow(
+        context,
+        await totpSetupId(context, user.id),
+        { kind: "totp_setup", userId: user.id, totpSecret },
+        context.now + FLOW_SECONDS,
+      );
+      return setupPage(context, await openTotp(context, user.id, totpSecret));
     },
   },
   {
@@ -477,19 +498,22 @@ export const accountRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       const { user } = me(context);
-      const parsed = codeForm(context.form);
-      const code = parsed.ok ? parsed.value.code : "";
-      const codes = await confirmTotp(
-        context,
-        user.id,
-        code,
-        auditBy(context, "user.mfa_enabled", { type: "user", id: user.id }),
-      );
-      if (codes !== undefined) {
-        return codesPage(context, codes);
+      const setup = await findTotpSetup(context, user.id);
+      if (setup === undefined) {
+        return redirect("/account/mfa/setup");
       }
-      const secret = await pendingTotpSecret(context, user.id);
-      return secret === undefined ? redirect("/") : setupPage(context, secret, t("mfa.wrongCode"));
+      const parsed = codeForm(context.form);
+      const codes = await confirmTotp(context, {
+        userId: user.id,
+        sealed: setup.totpSecret,
+        code: parsed.ok ? parsed.value.code : "",
+        audit: auditBy(context, "user.mfa_enabled", { type: "user", id: user.id }),
+      });
+      if (codes === "wrong") {
+        return setupPage(context, await openTotp(context, user.id, setup.totpSecret), t("mfa.wrongCode"));
+      }
+      await deleteFlow(context, await totpSetupId(context, user.id));
+      return codes === "enrolled" ? redirect("/") : codesPage(context, codes);
     },
   },
   {
