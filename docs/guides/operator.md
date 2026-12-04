@@ -69,13 +69,14 @@ With `SYMBOLON_SECRET` set in your shell to the secret you [generated once](#the
 docker run -d --name symbolon -p 127.0.0.1:3000:3000 \
   -e SYMBOLON_ISSUER=https://id.example.com \
   -e SYMBOLON_SECRET \
+  -e SYMBOLON_TRUSTED_PROXIES=1 \
   -v symbolon-data:/data \
   ghcr.io/codenhub/symbolon:0.1
 ```
 
-`-e SYMBOLON_SECRET` without a value passes the variable from your shell, so the secret stays off the command line. Name a release rather than `latest`, so an upgrade, which may migrate the database, happens when you choose.
+`-e SYMBOLON_SECRET` without a value passes the variable from your shell, so the secret stays off the command line. `SYMBOLON_TRUSTED_PROXIES=1` is for the single reverse proxy in front; set it to [your count](#the-client-address). Name a release rather than `latest`, so an upgrade, which may migrate the database, happens when you choose.
 
-Compose files for SQLite and for PostgreSQL are in `deploy/compose/`; they take the release as `SYMBOLON_RELEASE`. With PostgreSQL, generate `POSTGRES_PASSWORD` with `openssl rand -hex 32`: the password is written into a database URL, where a character such as `@`, `/` or `:` would break it. Migrations run on every start, unless you [turn them off](#upgrades).
+Compose files for SQLite and for PostgreSQL are in `deploy/compose/`; they take the release as `SYMBOLON_RELEASE`, and refuse to start without `SYMBOLON_TRUSTED_PROXIES`, so the count of proxies is never left at `0` by accident. With PostgreSQL, generate `POSTGRES_PASSWORD` with `openssl rand -hex 32`: the password is written into a database URL, where a character such as `@`, `/` or `:` would break it. Migrations run on every start, unless you [turn them off](#upgrades).
 
 To build the image from a checkout, from the repository root:
 
