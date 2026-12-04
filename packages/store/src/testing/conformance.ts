@@ -752,6 +752,69 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "removing what is already gone records no second audit entry",
+    async run(store) {
+      const member = await addUser(store);
+      const registered = app();
+      await store.apps.create(registered, audit("app.created"));
+      await store.consents.save(member.id, registered.clientId, ["openid"], NOW, audit("consent.granted"));
+      await store.mfa.startTotp({
+        userId: member.id,
+        encryptedSecret: "sealed",
+        isConfirmed: false,
+        lastStep: 0,
+        createdAt: NOW,
+      });
+      await store.mfa.confirmTotp(member.id, 1, ["r1"], audit("mfa.enabled"));
+      const signedIn = session(member.id);
+      await store.sessions.create(signedIn, id("token"), undefined);
+      await store.signingKeys.create(
+        {
+          kid: id("kid"),
+          alg: "RS256",
+          publicJwk: "{}",
+          encryptedPrivateJwk: "sealed",
+          state: "retired",
+          createdAt: NOW,
+          stateChangedAt: NOW,
+        },
+        audit("key.created"),
+      );
+      const secretId = registered.secrets[0]?.id ?? "";
+
+      const removals: readonly (readonly [string, (entry: AuditEntry) => Promise<void>])[] = [
+        ["app.secret_deleted", (entry) => store.apps.removeSecret(registered.clientId, secretId, entry)],
+        ["consent.revoked", (entry) => store.consents.revoke(member.id, registered.clientId, entry)],
+        ["mfa.disabled", (entry) => store.mfa.removeTotp(member.id, entry)],
+        ["session.ended", (entry) => store.sessions.delete(signedIn.id, entry)],
+        ["key.deleted", (entry) => store.signingKeys.deleteRetired(NOW + 1, entry)],
+      ];
+      const totals = await Promise.all(
+        removals.map(async ([action, remove]) => {
+          await remove(audit(action));
+          await remove(audit(action));
+          return [action, (await store.audit.list({ action, limit: 10, offset: 0 })).total] as const;
+        }),
+      );
+      same(
+        totals,
+        removals.map(([action]) => [action, 1]),
+        "one entry for each removal made twice",
+      );
+
+      // Revoking an app's tokens is recorded even without a consent, as for an app that asks for none.
+      const unconsented = await addUser(store);
+      const tokens = await issueTokens(store, { subject: unconsented.id, clientId: registered.clientId });
+      await store.consents.revoke(unconsented.id, registered.clientId, audit("consent.revoked", unconsented.id));
+      check(await isRevoked(store, tokens.accessKey), "tokens revoked without a consent");
+      same(
+        (await store.audit.list({ action: "consent.revoked", limit: 10, offset: 0 })).total,
+        2,
+        "a revocation of tokens alone is recorded",
+      );
+    },
+  },
+  {
     name: "audit entries list newest first, filtered by subject and action",
     async run(store) {
       const entry = (at: number, action: string, actorId: string, targetId?: string): AuditEntry => ({
