@@ -38,6 +38,12 @@ async function passwordStep(browser: Browser, email = "member@example.com"): Pro
   return response.headers.get("Location") ?? "";
 }
 
+/** Posts a code from a page opened earlier, as someone who kept the page open would. */
+function postCode(browser: Browser, location: string, page: string, code: string): Promise<Response> {
+  const url = new URL(location, ISSUER);
+  return browser.post(url.pathname, { csrf: csrfOf(page), sign_in: url.searchParams.get("sign_in") ?? "", code });
+}
+
 async function requiringRole(app: Instance): Promise<Role> {
   const role: Role = {
     id: randomId(),
@@ -191,6 +197,51 @@ describe("required second factor", () => {
     expect(recoveryCodesOf(await done.text())).toHaveLength(10);
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(true);
     expect((await app.store.mfa.findTotp(user.id))?.isConfirmed).toBe(true);
+  });
+
+  // Whoever typed the old password must not finish signing in once it changes (#70).
+  it("shouldEndASignInWaitingForItsCodeWhenThePasswordChanges", async () => {
+    const app = await instance();
+    const { user, secret, browser } = await enrolledUser(app);
+    const location = await passwordStep(browser);
+    const page = await (await browser.get(location)).text();
+
+    await app.store.users.setPassword(user.id, await app.hasher.hash(`${PASSWORD} anew`), undefined, undefined);
+    const done = await postCode(browser, location, page, await codeAt(app, secret));
+
+    expect(location).toMatch(/^\/login\/code\?sign_in=/);
+    expect(done.status).toBe(400);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("shouldEndASignInSettingUpAnAuthenticatorWhenThePasswordChanges", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    await app.store.users.setRoles(user.id, [(await requiringRole(app)).id], audit("user.roles_changed"));
+    const browser = new Browser(app.handler);
+    const location = await passwordStep(browser);
+    const setup = await (await browser.get(location)).text();
+    const secret = /id="totp-key">([^<]+)</.exec(setup)?.[1]?.replaceAll(" ", "") ?? "";
+
+    await app.store.users.setPassword(user.id, await app.hasher.hash(`${PASSWORD} anew`), undefined, undefined);
+    const done = await postCode(browser, location, setup, await codeAt(app, secret));
+
+    expect(location).toMatch(/^\/login\/setup\?sign_in=/);
+    expect(done.status).toBe(400);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    expect((await app.store.mfa.findTotp(user.id))?.isConfirmed).not.toBe(true);
+  });
+
+  it("shouldKeepThePendingSignInWhenTheSignInUpgradesTheHash", async () => {
+    const app = await instance();
+    const { user, secret, browser } = await enrolledUser(app);
+    await app.store.users.setPassword(user.id, `$test$v1$${PASSWORD}`, undefined, undefined);
+
+    const location = await passwordStep(browser);
+    const done = await enterCode(browser, location, await codeAt(app, secret));
+
+    expect((await app.store.users.findById(user.id))?.passwordHash).toBe(`$test$v2$${PASSWORD}`);
+    expect(done.status).toBe(303);
   });
 
   it("shouldHaveEveryoneSetOneUpWhenTheInstanceRequiresIt", async () => {
