@@ -2,7 +2,7 @@ import { object, searchParams, string } from "@codenhub/validation";
 import { randomId, totpUri, type User } from "@symbolon/core";
 import { encode } from "uqr";
 
-import { checkSecondFactor, confirmTotp, countMfaFailure, isMfaLocked, pendingTotpSecret } from "../mfa";
+import { beginCodeAttempt, checkSecondFactor, confirmTotp, pendingTotpSecret } from "../mfa";
 import { deleteFlow, findFlow, type SignInFlow } from "../oidc/flows";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -253,18 +253,20 @@ export const mfaRoutes: readonly AppRoute[] = [
         return expired(context);
       }
       const { user, flow } = signIn;
-      if (await isMfaLocked(context, user.id)) {
+      const attempt = await beginCodeAttempt(context, user.id, signIn.id);
+      if (attempt === undefined) {
         await deleteFlow(context, signIn.id);
         return tooMany(context);
       }
       const amr = await checkSecondFactor(context, user.id, parsed.value.code);
       if (amr === undefined) {
-        if (!(await countMfaFailure(context, user.id, signIn.id))) {
+        if (!(await attempt.failed())) {
           await deleteFlow(context, signIn.id);
           return tooMany(context);
         }
         return codePage(context, signIn, context.t("mfa.wrongCode"), 401);
       }
+      await attempt.succeeded();
       await deleteFlow(context, signIn.id);
       await signInAs(context, user, amr, flow.authorizeFlow);
       return redirect(afterSignIn(flow.next, flow.authorizeFlow));
