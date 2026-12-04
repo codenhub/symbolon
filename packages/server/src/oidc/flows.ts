@@ -30,6 +30,8 @@ export interface SignInFlow {
   readonly kind: "sign_in";
   /** Whose password was proved. */
   readonly userId: string;
+  /** The digest of the password hash proved, so a new password ends the sign-in; never the hash itself. */
+  readonly passwordDigest: string;
   /** `verify` asks for a code; `enroll` sets up an authenticator first. */
   readonly stage: "verify" | "enroll";
   /** Where to go afterwards, a local path. */
