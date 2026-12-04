@@ -1,5 +1,14 @@
 import type { ClientRecord, OidcStore } from "@codenhub/oidc/provider";
-import { StoreError, type App, type AuditEntry, type Session, type Store, type User } from "@symbolon/core";
+import {
+  StoreError,
+  type App,
+  type AuditEntry,
+  type OneTimeToken,
+  type OneTimeTokenPurpose,
+  type Session,
+  type Store,
+  type User,
+} from "@symbolon/core";
 
 /** One behavior every store adapter must have. */
 export interface StoreConformanceCase {
@@ -368,6 +377,54 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same([read?.user.status, read?.user.name, read?.user.updatedAt], ["disabled", "Renamed", NOW + 5], "updated");
       same(await store.sessions.listForUser(member.id), [], "sessions ended");
       check(await isRevoked(store, tokens.accessKey), "tokens revoked");
+    },
+  },
+  {
+    name: "a new password, a new email or disabling deletes the user's links; another change keeps them",
+    async run(store) {
+      const changes: readonly [string, (userId: string) => Promise<void>, boolean][] = [
+        ["password", (userId) => store.users.setPassword(userId, "new-hash", undefined, undefined), true],
+        [
+          "email",
+          (userId) => store.users.update(userId, { email: `${id("new")}@example.com` }, NOW, audit("user.updated")),
+          true,
+        ],
+        ["disabled", (userId) => store.users.update(userId, { status: "disabled" }, NOW, audit("user.updated")), true],
+        [
+          "name",
+          (userId) =>
+            store.users.update(userId, { name: "Renamed", isEmailVerified: true }, NOW, audit("user.updated")),
+          false,
+        ],
+      ];
+      const link = (userId: string, purpose: OneTimeTokenPurpose): OneTimeToken => ({
+        hash: id("token"),
+        purpose,
+        userId,
+        createdAt: NOW,
+        expiresAt: NOW + 3600,
+      });
+      // Each change gets users of its own, so they run side by side.
+      const outcomes = await Promise.all(
+        changes.map(async ([change, apply, deletes]) => {
+          const [member, other] = await Promise.all([addUser(store), addUser(store)]);
+          const links = [link(member.id, "password_reset"), link(member.id, "email_verification")];
+          const others = link(other.id, "password_reset");
+          await Promise.all([...links, others].map((token) => store.oneTimeTokens.create(token, undefined)));
+          await apply(member.id);
+          const left = await Promise.all(
+            [...links, others].map((token) => store.oneTimeTokens.consume(token.hash, token.purpose, NOW)),
+          );
+          return { change, deletes, left: left.map((token) => token !== undefined) };
+        }),
+      );
+      for (const { change, deletes, left } of outcomes) {
+        same(
+          left,
+          [!deletes, !deletes, true],
+          `${change}: the user's links ${deletes ? "deleted" : "kept"}, another's kept`,
+        );
+      }
     },
   },
   {

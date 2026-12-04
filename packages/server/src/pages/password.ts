@@ -253,7 +253,8 @@ export const passwordRoutes: readonly AppRoute[] = [
       const spent = await store.oneTimeTokens.consume(await sha256(token), "password_reset", context.now);
       const userId = spent?.userId;
       const found = userId === undefined ? undefined : await store.users.findById(userId);
-      if (userId === undefined || found === undefined) {
+      // A disabled account keeps no links, but one could be used while it was being disabled.
+      if (userId === undefined || found === undefined || found.user.status !== "active") {
         return invalidLinkPage(context);
       }
       const hash = await hasher.hash(password);
