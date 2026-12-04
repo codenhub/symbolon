@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 
-import { expect, newPassword, signIn, type Account } from "./fixtures";
+import { expect, newDevice, newPassword, signIn, type Account } from "./fixtures";
+import type { Instance } from "./instance";
 
 /**
  * Adds a user from the dashboard, as a signed-in admin, and hands them their password link in a browser of
@@ -8,14 +9,18 @@ import { expect, newPassword, signIn, type Account } from "./fixtures";
  *
  * @returns The user's account and their signed-in page.
  */
-export async function addUser(admin: Page, browser: Browser, email: string): Promise<{ user: Account; page: Page }> {
+export async function addUser(
+  admin: Page,
+  browser: Browser,
+  instance: Instance,
+  email: string,
+): Promise<{ user: Account; page: Page }> {
   await admin.goto("/admin/users/new");
   await admin.getByLabel("Email").fill(email);
   await admin.getByRole("button", { name: "Add the user" }).click();
   const link = await admin.getByLabel("Password link").inputValue();
 
-  const context = await browser.newContext({ baseURL: new URL(admin.url()).origin });
-  const page = await context.newPage();
+  const page = await newDevice(browser, instance);
   const user = { email, password: newPassword() };
   await page.goto(link);
   await page.getByLabel("New password").fill(user.password);
