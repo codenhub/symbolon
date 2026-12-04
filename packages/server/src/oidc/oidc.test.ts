@@ -325,6 +325,44 @@ describe("authorization", () => {
     expect(await app.store.sessions.listForUser(user.id)).toHaveLength(1);
   });
 
+  it("shouldSignInAgainOnlyWhenTheSignInIsOlderThanMaxAge", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    app.clock.now += 600;
+
+    const recent = await follow(browser, await browser.get((await request({ max_age: "600" })).url));
+    const tooOld = await follow(browser, await browser.get((await request({ max_age: "599" })).url));
+    const tooOldSilent = await follow(
+      browser,
+      await browser.get((await request({ max_age: "599", prompt: "none" })).url),
+    );
+
+    expect(atApp(recent).get("code")).not.toBeNull();
+    expect(await tooOld.text()).toContain('action="/login"');
+    expect(atApp(tooOldSilent).get("error")).toBe("login_required");
+  });
+
+  it("shouldRefuseAnIdTokenHintForAnotherUser", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+    const memberToken = (await signInToApp(app, member)).id_token;
+    const other = new Browser(app.handler);
+    await signIn(other, "other@example.com");
+
+    const forOther = await follow(other, await other.get((await request({ id_token_hint: memberToken })).url));
+    const forMember = await follow(member, await member.get((await request({ id_token_hint: memberToken })).url));
+
+    expect(atApp(forOther).get("error")).toBe("login_required");
+    expect(atApp(forMember).get("code")).not.toBeNull();
+  });
+
   it("shouldLetOnlyTheListedUsersAndRolesUseARestrictedApp", async () => {
     const app = await instance();
     const user = await addUser(app);
