@@ -3,7 +3,8 @@ import { cookieHeader, DEVICE_COOKIE, readCookie } from "./web/cookies";
 
 /*
  * Device cookies, after OWASP's: a browser that signed in to an address carries a cookie signed for that address,
- * and is exempt from the address's wrong-password counter, so failures from anyone else cannot lock it out. The
+ * and is exempt from the address's wrong-password counter, so failures from anyone else cannot lock it out; its own
+ * wrong passwords count against the cookie instead, so a copied cookie gets few guesses wherever it is used. The
  * cookie holds an expiry and an HMAC of the address and that expiry, under a key derived from the master secret:
  * it names no address, and the store keeps nothing.
  */
@@ -34,19 +35,21 @@ export async function rememberBrowser(context: Context, email: string): Promise<
 }
 
 /**
- * Whether the browser signed in to this address before, and its cookie has not expired. It looks up no account, so
+ * The cookie of a browser that signed in to this address before, if it has not expired. It looks up no account, so
  * the answer takes the same time whether or not the address has one (invariant 3).
+ *
+ * @returns The cookie's signature, which names this browser's sign-in, or `undefined` for an unknown browser.
  */
-export async function isKnownBrowser(context: Context, email: string): Promise<boolean> {
+export async function knownBrowser(context: Context, email: string): Promise<string | undefined> {
   const cookie = readCookie(context.request, DEVICE_COOKIE);
   const separator = cookie?.indexOf(SEPARATOR) ?? -1;
   if (cookie === undefined || separator === -1) {
-    return false;
+    return undefined;
   }
   const expiry = cookie.slice(0, separator);
   const expiresAt = EXPIRY.test(expiry) ? Number.parseInt(expiry, 36) : 0;
-  return (
-    expiresAt > context.now &&
-    (await context.services.devices.verify(signed(email, expiresAt), cookie.slice(separator + 1)))
-  );
+  const signature = cookie.slice(separator + 1);
+  return expiresAt > context.now && (await context.services.devices.verify(signed(email, expiresAt), signature))
+    ? signature
+    : undefined;
 }

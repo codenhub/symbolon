@@ -1,6 +1,6 @@
 import { randomId, sha256 } from "@symbolon/core";
 
-import { isKnownBrowser } from "./devices";
+import { knownBrowser } from "./devices";
 import type { Context } from "./web/context";
 
 /*
@@ -27,6 +27,9 @@ const SIGN_IN_NETWORK: Limit = { name: "sign_in_network", max: 50, window: 15 * 
 // person out costs an attacker 100 attempts an hour, and lasts only that hour. A browser that signed in to the
 // address before is exempt, so the owner's own browsers are not locked out at all.
 const SIGN_IN_ADDRESS: Limit = { name: "sign_in_address", max: 100, window: HOUR };
+// Wrong passwords from a browser that signed in to the address before, in place of the per-address counter: its
+// cookie, copied from a stolen browser profile to many networks, still gets only these guesses.
+const SIGN_IN_DEVICE: Limit = { name: "sign_in_device", max: 10, window: HOUR };
 const MAIL_ADDRESS: Limit = { name: "mail_address", max: 3, window: HOUR };
 const MAIL_NETWORK: Limit = { name: "mail_network", max: 20, window: HOUR };
 const INVITATIONS_BY_USER: Limit = { name: "invitations_by_user", max: 10, window: 24 * HOUR };
@@ -100,8 +103,8 @@ async function count(
 
 /**
  * The counters a password for this address from this client counts against, the per-pair one first. A browser
- * that signed in to the address before is not counted per address, unless its network is unknown and that counter
- * is the only one.
+ * that signed in to the address before is counted per cookie instead of per address, unless its network is unknown
+ * and the per-address counter is the only one.
  */
 async function signInCounters(context: Context, email: string): Promise<readonly [Limit, readonly string[]][]> {
   const network = clientNetwork(context.ip);
@@ -113,9 +116,8 @@ async function signInCounters(context: Context, email: string): Promise<readonly
     [SIGN_IN_PAIR, [network, address]],
     [SIGN_IN_NETWORK, [network]],
   ];
-  if (!(await isKnownBrowser(context, email))) {
-    counters.push([SIGN_IN_ADDRESS, [address]]);
-  }
+  const device = await knownBrowser(context, email);
+  counters.push(device === undefined ? [SIGN_IN_ADDRESS, [address]] : [SIGN_IN_DEVICE, [device]]);
   return counters;
 }
 

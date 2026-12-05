@@ -311,17 +311,25 @@ describe("known browsers", () => {
     expect([pair.status, network.status]).toEqual([429, 429]);
   });
 
-  it("shouldNotCountAKnownBrowsersWrongPasswordsAgainstItsAddressEverywhere", async () => {
+  it("shouldCountAKnownBrowsersWrongPasswordsAgainstItsCookieNotItsAddress", async () => {
     const app = await instance();
     await addUser(app);
     const owner = await knownBrowser(app);
-    await inOrder(10, async (network) => {
-      const elsewhere = new Browser(app.handler, `203.0.113.${network}`);
-      elsewhere.cookies.set(DEVICE_COOKIE, owner.cookies.get(DEVICE_COOKIE) ?? "");
-      await failTimes(elsewhere, "member@example.com", 10);
+    // The cookie copied to ten networks, as from a stolen browser profile: ten wrong passwords an hour in all.
+    const copies = Array.from({ length: 11 }, (_, network) => {
+      const copy = new Browser(app.handler, `203.0.113.${network}`);
+      copy.cookies.set(DEVICE_COOKIE, owner.cookies.get(DEVICE_COOKIE) ?? "");
+      return copy;
     });
+    await inOrder(10, (network) => failTimes(copies[network] as Browser, "member@example.com", 1));
 
-    expect((await signIn(new Browser(app.handler, "198.51.100.2"), "member@example.com")).status).toBe(303);
+    const refused = await signIn(copies[10] as Browser, "member@example.com");
+    const stranger = await signIn(new Browser(app.handler, "198.51.100.2"), "member@example.com");
+    app.clock.now += 60 * 60;
+    const later = await signIn(copies[10] as Browser, "member@example.com");
+
+    expect([refused.status, stranger.status, later.status]).toEqual([429, 303, 303]);
+    expect(await reached(app)).toEqual(["sign_in_device"]);
   });
 
   it("shouldLetAKnownBrowserDeleteItsAccountWhileItsAddressIsLockedEverywhere", async () => {
