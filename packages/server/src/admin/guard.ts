@@ -17,6 +17,17 @@ export function mayGrant(actorRoles: readonly Role[], roles: readonly Role[]): b
 }
 
 /**
+ * Whether someone may give themselves a role or rename one they hold. Apps read roles by name, which permissions
+ * cannot see, so only an owner may: an owner can already change every app and role.
+ *
+ * @param actorRoles - The roles of the user acting.
+ * @returns Whether they may.
+ */
+export function mayTakeRoles(actorRoles: readonly Role[]): boolean {
+  return actorRoles.some((role) => role.id === "owner");
+}
+
+/**
  * Whether one set of permissions holds every one of another.
  *
  * @param held - The permissions held.

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-12
+last_updated: 2026-12-03
 scope: How the test categories run with Vitest and Playwright: file names, configuration, scripts, coverage reports, and commands.
 ---
 
@@ -15,7 +15,7 @@ The [testing specification](tests.md) defines the categories, where they live, a
 | Unit        | [Vitest](https://vitest.dev/)         | `src/<file>.test.ts` or `.tsx`, next to `src/<file>.ts` | `pnpm test`     |
 | Integration | Vitest                                | `<package>/tests/integration/`                          | `pnpm test`     |
 | Conformance | Vitest                                | `conformance.test.ts` in each adapter's integration dir | `pnpm test`     |
-| Security    | Vitest                                | `packages/server/tests/security/` (planned, none yet)   | `pnpm test`     |
+| Security    | Vitest                                | `packages/server/tests/security/<concern>.test.ts`      | `pnpm test`     |
 | Browser     | [Playwright](https://playwright.dev/) | `tests/e2e/specs/`                                      | `pnpm test:e2e` |
 
 The browser category runs through `pnpm test:e2e`, not `test:browser`: Symbolon calls these end-to-end tests, and the script name follows.
