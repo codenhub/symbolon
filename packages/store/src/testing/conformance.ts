@@ -284,6 +284,36 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    // SQLite and D1 fold only ASCII letters, PostgreSQL folds every letter its locale knows. Whatever the engine,
+    // each search below must find the user: the term is folded by the database, like the stored name, and by
+    // JavaScript, for a capital the database leaves alone.
+    name: "a user search finds names with non-ASCII letters, typed as written or in capitals",
+    async run(store) {
+      const names = ["Élodie", "Ωmega", "Иван", "Straße", "Zoë", "José"];
+      const users = await Promise.all(names.map((name, index) => addUser(store, [], { name, createdAt: NOW + index })));
+      const ids = new Map(users.map((created) => [created.name, created.id]));
+      const searches: [string, string][] = [
+        ["Élodie", "Élodie"],
+        ["ÉLODIE", "Élodie"],
+        ["lodie", "Élodie"],
+        ["Ωmega", "Ωmega"],
+        ["Иван", "Иван"],
+        ["STRAßE", "Straße"],
+        ["Zoë", "Zoë"],
+        ["ZOË", "Zoë"],
+        ["JOSÉ", "José"],
+      ];
+      const results = await Promise.all(searches.map(([search]) => store.users.list({ search, limit: 10, offset: 0 })));
+      for (const [index, [search, name]] of searches.entries()) {
+        same(
+          results[index]?.items.map((item) => item.id),
+          [ids.get(name)],
+          `search ${JSON.stringify(search)}`,
+        );
+      }
+    },
+  },
+  {
     name: "the last active owner cannot be deleted, disabled or lose the owner role; another owner can",
     async run(store) {
       const owner = await addUser(store, ["owner"]);

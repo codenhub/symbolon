@@ -140,8 +140,14 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async list(query) {
         const conditions: SqlStatement[] = [];
         if (query.search !== undefined && query.search !== "") {
+          // The database folds the pattern as it folds the column, so "Élodie" finds "Élodie" on SQLite, whose LOWER()
+          // leaves É alone; JavaScript folds every capital, so "JOSÉ" finds "José" there too.
           const pattern = containsPattern(query.search);
-          conditions.push(sql`LOWER(email) LIKE ${pattern} ESCAPE '\\' OR LOWER(name) LIKE ${pattern} ESCAPE '\\'`);
+          const lowered = containsPattern(query.search.toLowerCase());
+          conditions.push(
+            sql`LOWER(email) LIKE LOWER(${pattern}) ESCAPE '\\' OR LOWER(email) LIKE ${lowered} ESCAPE '\\'
+                OR LOWER(name) LIKE LOWER(${pattern}) ESCAPE '\\' OR LOWER(name) LIKE ${lowered} ESCAPE '\\'`,
+          );
         }
         if (query.roleId !== undefined) {
           conditions.push(sql`id IN (SELECT user_id FROM user_roles WHERE role_id = ${query.roleId})`);
