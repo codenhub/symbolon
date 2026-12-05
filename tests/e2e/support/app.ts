@@ -147,18 +147,22 @@ export class TestApp {
     this.origin = origin;
   }
 
-  /** Starts the app on a free port; {@link register} tells it the client it was registered as. */
-  static async start(): Promise<TestApp> {
+  /**
+   * Starts the app on a free port; {@link register} tells it the client it was registered as.
+   *
+   * @param host - The loopback address it listens at, which its URLs name. Not localhost: the instance sends
+   *   Strict-Transport-Security, and WebKit applies it to every port of localhost, so it would ask this plain
+   *   HTTP app for HTTPS. Seen in CI's WebKit job on 2026-12-05.
+   */
+  static async start(host: "127.0.0.1" | "::1" = "127.0.0.1"): Promise<TestApp> {
     const server = createServer();
-    // At 127.0.0.1, not localhost: the instance sends Strict-Transport-Security, and WebKit applies it to every
-    // port of localhost, so it would ask this plain HTTP app for HTTPS. Seen in CI's WebKit job on 2026-12-05.
-    server.listen(0, "127.0.0.1");
+    server.listen(0, host);
     await once(server, "listening");
     const address = server.address();
     if (address === null || typeof address === "string") {
       throw new Error("The app is not listening");
     }
-    const app = new TestApp(server, `http://127.0.0.1:${address.port}`);
+    const app = new TestApp(server, `http://${host === "::1" ? "[::1]" : host}:${address.port}`);
     server.on("request", async (request, response) => {
       try {
         const { status, headers, body } = await app.#handle(new URL(request.url ?? "/", app.origin));
