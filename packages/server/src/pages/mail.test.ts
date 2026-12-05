@@ -155,6 +155,29 @@ describe("password reset", () => {
     expect((await chooseFromLink(browser, linkIn(app.mail[0]))).status).toBe(400);
   });
 
+  it("shouldNotSetThePasswordOfAnAccountNoLongerActive", async () => {
+    const app = await instance();
+    const user = await addUser(app, { status: "disabled" });
+    const token = randomId();
+    await app.store.oneTimeTokens.create(
+      {
+        hash: await sha256(token),
+        purpose: "password_reset",
+        userId: user.id,
+        createdAt: START,
+        expiresAt: START + RESET_LINK_SECONDS,
+      },
+      undefined,
+    );
+
+    const before = (await app.store.users.findById(user.id))?.passwordHash;
+
+    const response = await chooseFromLink(new Browser(app.handler), `/password?token=${token}`);
+
+    expect(response.status).toBe(400);
+    expect((await app.store.users.findById(user.id))?.passwordHash).toBe(before);
+  });
+
   it("shouldStillAskForTheSecondFactorAfterAReset", async () => {
     const app = await instance();
     await setUpMail(app);
@@ -220,6 +243,22 @@ describe("email address", () => {
       expect.arrayContaining(["user.email_change_requested", "user.email_changed"]),
     );
     expect(JSON.stringify(entries)).not.toContain("new@example.com");
+  });
+
+  // Someone holding a session asks for their own address; the owner changing the password must undo that (#69).
+  it("shouldDropAPendingChangeOnceThePasswordChanges", async () => {
+    const app = await instance();
+    await setUpMail(app);
+    const { user, browser } = await signedInUser(app);
+    await browser.submit("/account/email", { email: "attacker@example.com" });
+    const link = linkIn(app.mail[0]);
+    await app.store.users.setPassword(user.id, await app.hasher.hash(NEW_PASSWORD), undefined, audit("user.updated"));
+
+    const token = new URL(link, ISSUER).searchParams.get("token") ?? "";
+    const done = await new Browser(app.handler).submit(link, { token }, "/email/confirm");
+
+    expect(done.status).toBe(400);
+    expect((await app.store.users.findById(user.id))?.user.email).toBe("member@example.com");
   });
 
   it("shouldNotSayWhetherTheNewAddressHasAnAccount_I3", async () => {

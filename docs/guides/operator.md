@@ -125,7 +125,7 @@ Sign in as the owner, open **Settings**, and fill in **Mail**:
 
 The password or key is encrypted with the master secret and never shown again; leave the field empty to keep it. Save, then **Send a test email**: it goes to your own address, and a failure shows what went wrong, such as the server refusing the user name or the provider's status code.
 
-Password reset links last an hour and email confirmation links a day. A request for one shows the same page whether or not the address has an account, and the email goes out just after; a send that fails is logged as `password_reset_failed`, `email_confirmation_failed`, `email_change_failed`, `email_changed_notice_failed`, `sign_up_failed` or `invitation_failed`, with the reason and no address.
+Password reset links last an hour and email confirmation links a day. Changing the password or the email deletes the account's pending links, and disabling it deletes every one. A request for one shows the same page whether or not the address has an account, and the email goes out just after; a send that fails is logged as `password_reset_failed`, `email_confirmation_failed`, `email_change_failed`, `email_changed_notice_failed`, `sign_up_failed` or `invitation_failed`, with the reason and no address.
 
 ## Registration
 
