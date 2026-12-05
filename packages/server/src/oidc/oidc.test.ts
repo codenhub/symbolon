@@ -221,6 +221,26 @@ describe("authorization", () => {
     expect(actions).toContain("consent.granted");
   });
 
+  it("shouldLeaveFormActionOutForAnAppWhoseOriginAPolicyCannotName", async () => {
+    // A CSP source cannot hold an IPv6 literal: a browser drops it and then blocks the redirect to the app.
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { redirectUris: ["http://[::1]:8080/cb"] });
+    const browser = new Browser(app.handler);
+    const { url } = await request({ redirect_uri: "http://[::1]:8080/cb" });
+
+    const login = await follow(browser, await browser.get(url));
+    expect(login.status).toBe(200);
+    expect(login.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(login.headers.get("Content-Security-Policy")).not.toContain("form-action");
+    const consent = await logIn(browser, login);
+    expect(consent.status).toBe(200);
+    expect(consent.headers.get("Content-Security-Policy")).not.toContain("form-action");
+    const answered = await answer(browser, consent, "allow");
+    expect(answered.status).toBe(302);
+    expect(answered.headers.get("Location")?.startsWith("http://[::1]:8080/cb?")).toBe(true);
+  });
+
   it("shouldNotAskAgainForScopesAlreadyGrantedButAskForNewOnes", async () => {
     const app = await instance();
     await addUser(app);
