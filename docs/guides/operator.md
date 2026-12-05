@@ -137,6 +137,8 @@ A new instance is closed: only administrators add users. To let others in, sign 
 
 With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
+Apps may grant rights by role name, so only an owner changes their own roles or renames a role they hold: for anyone else, another admin does.
+
 ## Branding
 
 Pages show the name "Symbolon" in black and white until you change it in **Settings → Branding**:
@@ -186,12 +188,24 @@ Both runtimes hash passwords with the same Argon2id and check each other's hashe
 
 ## Backups
 
-| Store      | How                                                                                                                                                                                            |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SQLite     | Stop the container and copy the `/data` volume, or run `sqlite3 /data/symbolon.db ".backup /data/backup.db"` while it runs. Copying the file alone while running can miss the write-ahead log. |
-| PostgreSQL | `pg_dump`.                                                                                                                                                                                     |
-| D1         | `wrangler d1 export symbolon --remote --output backup.sql`, or D1's Time Travel.                                                                                                               |
+| Store      | How                                                                                                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SQLite     | Stop the container and copy the `/data` volume, or take a [live backup](#a-live-sqlite-backup) while it runs. Copying the file alone while running can miss the write-ahead log. |
+| PostgreSQL | `pg_dump`.                                                                                                                                                                       |
+| D1         | `wrangler d1 export symbolon --remote --output backup.sql`, or D1's Time Travel.                                                                                                 |
 
 A backup is only restorable together with the `SYMBOLON_SECRET` it was written under.
 
 A backup keeps the accounts deleted after it was taken, and their IP addresses in the audit log; restoring one brings them back. Users delete their own accounts from the account page, so keep backups only as long as you need them.
+
+### A live SQLite backup
+
+The image has no `sqlite3`, but its Node.js has SQLite built in. With the container named `symbolon`, as in [the `docker run` example](#docker), this writes a consistent copy, write-ahead log included, next to the database, then copies it out and removes it from the volume:
+
+```sh
+docker exec symbolon node -e 'const { DatabaseSync, backup } = require("node:sqlite"); const db = new DatabaseSync("/data/symbolon.db", { readOnly: true }); backup(db, "/data/backup.db").then(() => db.close());'
+docker cp symbolon:/data/backup.db ./symbolon-backup.db
+docker exec symbolon rm /data/backup.db
+```
+
+With compose, use `docker compose -f deploy/compose/sqlite.yml exec symbolon` in place of `docker exec symbolon`, and `docker compose -f deploy/compose/sqlite.yml cp` in place of `docker cp`. When the first command exits with an error, the backup failed: do not copy the file. Opening the database read-only makes a wrong path fail too, instead of backing up a new, empty database.

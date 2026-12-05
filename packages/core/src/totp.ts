@@ -1,7 +1,7 @@
 // Time-based one-time passwords (RFC 6238) as every authenticator app makes them: HMAC-SHA1, six digits, 30-second
 // steps. SHA-1 is what the apps support; its collision weakness does not apply to HMAC.
 
-import { constantTimeEqual, randomBytes, sha256 } from "./crypto";
+import { constantTimeEqual, randomBytes, type Signer } from "./crypto";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -171,10 +171,19 @@ export function generateRecoveryCodes(): readonly string[] {
 /**
  * Digests a recovery code for storage or lookup, whatever case or separators it was typed with.
  *
+ * @remarks
+ * A code carries 50 bits, few enough to try them all against a plain digest, so the digest is an HMAC under a key
+ * derived from the master secret: a leaked database alone does not reveal a code. The user's id goes into the
+ * HMAC, so a digest copied to another user's row does not match, and should the master secret leak as well, each
+ * user's codes must still be searched apart.
+ *
+ * @param signer - The signer derived from the master secret for recovery codes.
+ * @param userId - The user the code belongs to.
  * @param code - The code as shown or typed.
- * @returns Its SHA-256 digest, or `undefined` when it cannot be a recovery code.
+ * @returns Its HMAC-SHA256, as base64url, or `undefined` when it cannot be a recovery code.
  */
-export async function hashRecoveryCode(code: string): Promise<string | undefined> {
+export async function hashRecoveryCode(signer: Signer, userId: string, code: string): Promise<string | undefined> {
   const clean = code.toLowerCase().replaceAll(/[\s-]/g, "");
-  return /^[a-z2-7]{10}$/.test(clean) ? sha256(`recovery:${clean}`) : undefined;
+  // The code has a fixed length and no `:`, so the message reads back as one user and one code.
+  return /^[a-z2-7]{10}$/.test(clean) ? signer.sign(`${userId}:${clean}`) : undefined;
 }

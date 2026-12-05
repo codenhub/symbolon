@@ -221,6 +221,26 @@ describe("authorization", () => {
     expect(actions).toContain("consent.granted");
   });
 
+  it("shouldLeaveFormActionOutForAnAppWhoseOriginAPolicyCannotName", async () => {
+    // A CSP source cannot hold an IPv6 literal: a browser drops it and then blocks the redirect to the app.
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { redirectUris: ["http://[::1]:8080/cb"] });
+    const browser = new Browser(app.handler);
+    const { url } = await request({ redirect_uri: "http://[::1]:8080/cb" });
+
+    const login = await follow(browser, await browser.get(url));
+    expect(login.status).toBe(200);
+    expect(login.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(login.headers.get("Content-Security-Policy")).not.toContain("form-action");
+    const consent = await logIn(browser, login);
+    expect(consent.status).toBe(200);
+    expect(consent.headers.get("Content-Security-Policy")).not.toContain("form-action");
+    const answered = await answer(browser, consent, "allow");
+    expect(answered.status).toBe(302);
+    expect(answered.headers.get("Location")?.startsWith("http://[::1]:8080/cb?")).toBe(true);
+  });
+
   it("shouldNotAskAgainForScopesAlreadyGrantedButAskForNewOnes", async () => {
     const app = await instance();
     await addUser(app);
@@ -323,6 +343,60 @@ describe("authorization", () => {
     expect(idToken["auth_time"]).toBe(START + 60);
     expect(browser.cookies.get("__Host-symbolon")).not.toBe(cookie);
     expect(await app.store.sessions.listForUser(user.id)).toHaveLength(1);
+  });
+
+  it("shouldReportWhenTheUserSignedInNotWhenTheAppAsked", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    app.clock.now += 600;
+
+    const tokens = await signInToApp(app, browser);
+
+    expect((await verifyIdToken(app, tokens.id_token))["auth_time"]).toBe(START);
+  });
+
+  it("shouldSignInToAnAppOnAnInstanceWhoseClockIsBehindTheOneThatSignedIn", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    // The next requests reach an instance whose clock is a second behind the one that signed in.
+    app.clock.now -= 1;
+
+    const { url, verifier } = await request();
+    const params = atApp(await follow(browser, await browser.get(url)));
+
+    const tokens = (await (await exchange(app, params.get("code") ?? "", verifier)).json()) as Tokens;
+    expect((await verifyIdToken(app, tokens.id_token))["auth_time"]).toBe(START - 1);
+  });
+
+  it("shouldFinishPromptLoginSignedInOnAnInstanceWhoseClockIsBehindTheOneThatStartedIt", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    const { url, verifier } = await request({ prompt: "login" });
+    const login = await follow(browser, await browser.get(url));
+    const flow = /name="flow" value="([^"]+)"/.exec(await login.text())?.[1] ?? "";
+    const form = await browser.get(`/login?flow=${flow}`);
+
+    // The sign-in reaches an instance whose clock is a second behind the one that started the flow.
+    app.clock.now -= 1;
+    const signedIn = await browser.post("/login", {
+      csrf: csrfOf(await form.text()),
+      email: "member@example.com",
+      password: PASSWORD,
+      flow,
+    });
+    app.clock.now += 1;
+    const params = atApp(await follow(browser, signedIn));
+
+    const tokens = (await (await exchange(app, params.get("code") ?? "", verifier)).json()) as Tokens;
+    expect((await verifyIdToken(app, tokens.id_token))["auth_time"]).toBe(START);
   });
 
   it("shouldLetOnlyTheListedUsersAndRolesUseARestrictedApp", async () => {
