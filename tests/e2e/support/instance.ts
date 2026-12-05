@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -85,9 +85,9 @@ function stopper(child: ChildProcess): () => Promise<void> {
  * The TLS-terminating reverse proxy an operator puts in front of the Node.js server, which serves plain HTTP.
  * It appends the client's address to `X-Forwarded-For`, so the server runs with SYMBOLON_TRUSTED_PROXIES=1.
  */
-async function startProxy(port: number, backend: number): Promise<Server> {
+async function startProxy(port: number, backend: number): Promise<Server[]> {
   const { key, cert } = certificate();
-  const proxy = createHttpsServer({ key, cert }, (incoming, outgoing) => {
+  const forward = (incoming: IncomingMessage, outgoing: ServerResponse): void => {
     const forwarded = [incoming.headers["x-forwarded-for"], incoming.socket.remoteAddress].filter(Boolean).join(", ");
     const upstream = httpRequest(
       {
@@ -104,10 +104,26 @@ async function startProxy(port: number, backend: number): Promise<Server> {
     );
     upstream.on("error", () => outgoing.destroy());
     incoming.pipe(upstream);
-  });
-  proxy.listen(port, "localhost");
-  await once(proxy, "listening");
-  return proxy;
+  };
+  // On both loopback addresses: browsers and Node.js's fetch can each pick either one for `localhost`, and
+  // listening on `localhost` binds only the first. Seen in CI's Playwright container (noble) on 2026-12-05,
+  // where the app's discovery request was refused at 127.0.0.1 while the browsers reached the proxy.
+  const proxies: Server[] = [];
+  for (const host of ["127.0.0.1", "::1"]) {
+    const proxy = createHttpsServer({ key, cert }, forward);
+    proxy.listen(port, host);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each listener must be up, or skipped, before the next.
+      await once(proxy, "listening");
+      proxies.push(proxy);
+    } catch (error) {
+      // A host without IPv6 has no ::1 to listen on.
+      if (host !== "::1") {
+        throw error;
+      }
+    }
+  }
+  return proxies;
 }
 
 async function startNode(): Promise<{ instance: Instance; stop: () => Promise<void> }> {
@@ -130,10 +146,12 @@ async function startNode(): Promise<{ instance: Instance; stop: () => Promise<vo
   const stopServer = stopper(child);
   try {
     const setupToken = await setupTokenFrom(child, origin);
-    const proxy = await startProxy(port, backend);
+    const proxies = await startProxy(port, backend);
     const stop = async (): Promise<void> => {
-      proxy.closeAllConnections();
-      proxy.close();
+      for (const proxy of proxies) {
+        proxy.closeAllConnections();
+        proxy.close();
+      }
       await stopServer();
     };
     return { instance: { runtime: "node", origin, setupToken }, stop };
