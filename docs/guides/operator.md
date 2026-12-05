@@ -86,7 +86,7 @@ docker build -f apps/node/Dockerfile -t symbolon .
 
 ### Several containers
 
-Several containers can serve one instance behind a load balancer, with PostgreSQL: SQLite is one file on one host. Give every container the same `SYMBOLON_ISSUER`, `SYMBOLON_SECRET` and `SYMBOLON_DATABASE`. Sessions, sign-in limits and everything else live in the database, so any container answers any request, and no sticky sessions are needed.
+Several containers can serve one instance behind a load balancer, with PostgreSQL: SQLite is one file on one host. Give every container the same `SYMBOLON_ISSUER`, `SYMBOLON_SECRET` and `SYMBOLON_DATABASE`, and set `SYMBOLON_TRUSTED_PROXIES` to the number of proxies in front of it, load balancer included: otherwise every client looks like the load balancer, and one client's wrong passwords lock everyone out. Sessions, sign-in limits and everything else live in the database, so any container answers any request, and no sticky sessions are needed.
 
 - **The setup token** appears in the log of the container that served `/setup`. Read every container's log, or start one container until the owner exists.
 - **A rotated signing key** reaches every container within a minute. It only starts signing a day later, so nothing waits on it.
