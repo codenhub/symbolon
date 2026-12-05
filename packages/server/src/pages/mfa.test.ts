@@ -1,4 +1,4 @@
-import { createSecretBox, randomId, type Role } from "@symbolon/core";
+import { createSecretBox, hashRecoveryCode, randomId, type Role } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -280,5 +280,31 @@ describe("authenticator setup", () => {
     expect(await app.store.mfa.findTotp(user.id)).toBeUndefined();
     expect((await enterCode(browser, location, await codeAt(app, planted))).status).toBe(400);
     expect((await enterCode(browser, location, await codeAt(app, shown))).status).toBe(200);
+  });
+
+  it("shouldTakeOneOfTwoConfirmationsOfOneSetupAndKeepTheCodesItShowed", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const browser = new Browser(app.handler);
+    await signIn(browser, user.email);
+    const page = await (await browser.get("/account/mfa/setup")).text();
+    const form = { csrf: csrfOf(page), code: await codeAt(app, keyOn(page)) };
+
+    const responses = await Promise.all([
+      browser.post("/account/mfa/setup", form),
+      browser.post("/account/mfa/setup", form),
+    ]);
+
+    expect(responses.map((response) => response.status).toSorted()).toEqual([200, 303]);
+    const shown = recoveryCodesOf(await (responses.find((response) => response.status === 200)?.text() ?? ""));
+    expect(shown).not.toHaveLength(0);
+    expect(await app.store.mfa.countRecoveryCodes(user.id)).toBe(shown.length);
+    const used = await Promise.all(
+      shown.map(async (code) =>
+        app.store.mfa.useRecoveryCode(user.id, (await hashRecoveryCode(code)) ?? "", audit("user.mfa_recovery_used")),
+      ),
+    );
+    expect(used.every(Boolean)).toBe(true);
+    expect((await app.store.audit.list({ action: "user.mfa_enabled", limit: 10, offset: 0 })).total).toBe(1);
   });
 });

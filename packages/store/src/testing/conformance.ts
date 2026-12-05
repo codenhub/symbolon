@@ -752,6 +752,32 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "of concurrent enrollments of one sealed secret, such as a form sent twice, one succeeds",
+    async run(store) {
+      const member = await addUser(store);
+      const factor = { userId: member.id, encryptedSecret: "sealed-once", lastStep: 10, createdAt: NOW };
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor, [`r${index}`], audit("mfa.enabled", member.id)),
+        ),
+      );
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const winner = enrolled.findIndex((result) => result.status === "fulfilled");
+      same(await store.mfa.countRecoveryCodes(member.id), 1, "one set of recovery codes");
+      check(await store.mfa.useRecoveryCode(member.id, `r${winner}`, audit("mfa.recovery_used")), "the winner's codes");
+      same(
+        (await store.audit.list({ subjectId: member.id, action: "mfa.enabled", limit: 20, offset: 0 })).total,
+        1,
+        "one entry",
+      );
+    },
+  },
+  {
     name: "a recovery code works once, and only a successful use is audited",
     async run(store) {
       const member = await addUser(store);

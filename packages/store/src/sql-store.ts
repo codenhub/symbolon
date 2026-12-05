@@ -546,20 +546,19 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         return row === undefined ? undefined : toTotp(row);
       },
       async enrollTotp(factor, recoveryCodeHashes, audit) {
-        // The insert waits for a concurrent enrollment and then leaves its row alone, so the assertion after it,
-        // which looks for this enrollment's row, is what tells the two apart on every database.
+        // Write batches run one at a time on every database, so of two enrollments the second finds the first's
+        // confirmed row here and is refused, even when both carry the same sealed secret, as a form sent twice does.
+        // The upsert replaces only an unconfirmed row an earlier version kept.
         await batch([
+          assertThat(
+            "already_enrolled",
+            sql`NOT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = ${factor.userId} AND is_confirmed = 1)`,
+          ),
           sql`INSERT INTO totp_factors (user_id, encrypted_secret, is_confirmed, last_step, created_at)
               VALUES (${factor.userId}, ${factor.encryptedSecret}, 1, ${factor.lastStep}, ${factor.createdAt})
               ON CONFLICT (user_id) DO UPDATE SET
                 encrypted_secret = excluded.encrypted_secret, is_confirmed = 1, last_step = excluded.last_step,
-                created_at = excluded.created_at
-              WHERE totp_factors.is_confirmed = 0`,
-          assertThat(
-            "already_enrolled",
-            sql`EXISTS (SELECT 1 FROM totp_factors
-                        WHERE user_id = ${factor.userId} AND encrypted_secret = ${factor.encryptedSecret})`,
-          ),
+                created_at = excluded.created_at`,
           ...replaceRecoveryCodes(factor.userId, recoveryCodeHashes),
           auditInsert(audit),
         ]);
