@@ -96,7 +96,7 @@ export async function confirmTotp(
   try {
     await context.services.store.mfa.enrollTotp(
       { userId, encryptedSecret: sealed, lastStep: step, createdAt: context.now },
-      await recoveryHashes(codes),
+      await recoveryHashes(context, userId, codes),
       options.audit,
     );
   } catch (error) {
@@ -109,13 +109,20 @@ export async function confirmTotp(
 }
 
 /**
- * Digests recovery codes for storage.
+ * Digests a user's recovery codes for storage.
  *
+ * @param context - The request.
+ * @param userId - The user the codes belong to.
  * @param codes - The codes as shown.
  * @returns Their digests.
  */
-export async function recoveryHashes(codes: readonly string[]): Promise<readonly string[]> {
-  const hashes = await Promise.all(codes.map(async (code) => hashRecoveryCode(code)));
+export async function recoveryHashes(
+  context: Context,
+  userId: string,
+  codes: readonly string[],
+): Promise<readonly string[]> {
+  const { recoveryCodes } = context.services;
+  const hashes = await Promise.all(codes.map(async (code) => hashRecoveryCode(recoveryCodes, userId, code)));
   return hashes.filter((hash) => hash !== undefined);
 }
 
@@ -144,7 +151,7 @@ export async function checkSecondFactor(
     // Atomic: two requests with the same code cannot both pass.
     return (await store.mfa.useTotpStep(userId, step)) ? ["pwd", "otp", "mfa"] : undefined;
   }
-  const hash = await hashRecoveryCode(code);
+  const hash = await hashRecoveryCode(context.services.recoveryCodes, userId, code);
   if (hash === undefined) {
     return undefined;
   }

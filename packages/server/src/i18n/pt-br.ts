@@ -87,7 +87,7 @@ export const ptBR = {
   },
   emailChange: {
     title: "Alterar seu e-mail",
-    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você abri-lo.",
+    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você o abrir.",
     new: "Novo e-mail",
     submit: "Enviar o link",
     same: "Este já é o seu e-mail.",
@@ -328,6 +328,7 @@ export const ptBR = {
     description: "Descrição",
     nameHint: "Apps que pedem o escopo de funções veem este nome.",
     nameTaken: "Outra função tem este nome.",
+    renameHeld: "Você tem esta função, então outro administrador precisa renomeá-la.",
     permissions: "Permissões",
     permissionsHint: "Você só pode conceder permissões que tem.",
     noPermissions: "Nenhuma",

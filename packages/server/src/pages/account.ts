@@ -530,7 +530,7 @@ export const accountRoutes: readonly AppRoute[] = [
       const codes = generateRecoveryCodes();
       await store.mfa.replaceRecoveryCodes(
         user.id,
-        await recoveryHashes(codes),
+        await recoveryHashes(context, user.id, codes),
         auditBy(context, "user.recovery_codes_replaced", { type: "user", id: user.id }),
       );
       return codesPage(context, codes);

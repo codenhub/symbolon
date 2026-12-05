@@ -84,6 +84,25 @@ describe("createSigningKeys", () => {
     expect(audit.items[2]).toMatchObject({ actor: { type: "user", id: "admin-1" }, ip: "203.0.113.7" });
   });
 
+  it("shouldKeepTheOldKeyUntilATokenAnotherInstanceSignedWithItExpires", async () => {
+    const { store, clock, keys } = await setup();
+    const other = createSigningKeys({ store, box: await createSecretBox(SECRET), now: () => clock.now });
+    const oldKid = (await keys.current()).signingKeys[0]?.publicKey.kid;
+    await keys.rotate({ type: "system" });
+
+    // The other instance reads the keys a second before the promotion and keeps them for a refresh interval.
+    clock.now += KEY_PREPUBLISH_SECONDS - 1;
+    await other.current();
+    clock.now += 1;
+    await keys.current();
+    clock.now += KEY_REFRESH_SECONDS - 2;
+    expect((await other.current()).signingKeys[0]?.publicKey.kid).toBe(oldKid);
+
+    // An ID token it signs now lives for up to a day, the longest lifetime the provider accepts.
+    clock.now += 86_400;
+    expect((await keys.current()).verificationKeys.map((key) => key.kid)).toContain(oldKid);
+  });
+
   it("shouldRefuseASecondRotationWhileOneIsUnderWay", async () => {
     const { keys } = await setup();
     await keys.current();

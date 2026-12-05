@@ -1,4 +1,4 @@
-import { createSecretBox, hashRecoveryCode, randomId, type Role } from "@symbolon/core";
+import { createSecretBox, createSigner, hashRecoveryCode, randomId, sha256, type Role } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -226,6 +226,32 @@ describe("second factor storage", () => {
       expect(entries).not.toContain(value);
     }
   });
+
+  it("shouldStoreRecoveryCodesAsDigestsKeyedByTheMasterSecretAndTheUser", async () => {
+    const app = await instance();
+    const { user, codes } = await enrolledUser(app);
+    const [first = "", second = ""] = codes;
+    const signer = await createSigner("s".repeat(44), "recovery_code");
+    const spend = async (userId: string, hash: string) =>
+      app.store.mfa.useRecoveryCode(userId, hash, audit("user.recovery_code_used"));
+
+    // The plain SHA-256 of a code, which anyone can compute from a guess, is not what is stored.
+    expect(await spend(user.id, await sha256(`recovery:${first.replace("-", "")}`))).toBe(false);
+    expect(await spend(user.id, await sha256(first.replace("-", "")))).toBe(false);
+    expect(await spend(user.id, (await hashRecoveryCode(signer, user.id, first)) ?? "")).toBe(true);
+
+    // Digests copied into another user's row do not let that user's sign-in take the codes.
+    const other = await addUser(app, { email: "other@example.com" });
+    const otherFirst = new Browser(app.handler);
+    await signIn(otherFirst, other.email);
+    await enroll(app, otherFirst);
+    const copied = await Promise.all(codes.map(async (code) => (await hashRecoveryCode(signer, user.id, code)) ?? ""));
+    await app.store.mfa.replaceRecoveryCodes(other.id, copied, audit("user.recovery_codes_replaced"));
+    const browser = new Browser(app.handler);
+    const response = await enterCode(browser, await passwordStep(browser, other.email), second);
+    expect(response.status).toBe(401);
+    expect(await app.store.mfa.countRecoveryCodes(other.id)).toBe(codes.length);
+  });
 });
 
 /** The authenticator key a setup page shows. */
@@ -283,6 +309,7 @@ describe("authenticator setup", () => {
   });
 
   it("shouldTakeOneOfTwoConfirmationsOfOneSetupAndKeepTheCodesItShowed", async () => {
+    const signer = await createSigner("s".repeat(44), "recovery_code");
     const app = await instance();
     const user = await addUser(app);
     const browser = new Browser(app.handler);
@@ -301,7 +328,11 @@ describe("authenticator setup", () => {
     expect(await app.store.mfa.countRecoveryCodes(user.id)).toBe(shown.length);
     const used = await Promise.all(
       shown.map(async (code) =>
-        app.store.mfa.useRecoveryCode(user.id, (await hashRecoveryCode(code)) ?? "", audit("user.mfa_recovery_used")),
+        app.store.mfa.useRecoveryCode(
+          user.id,
+          (await hashRecoveryCode(signer, user.id, code)) ?? "",
+          audit("user.mfa_recovery_used"),
+        ),
       ),
     );
     expect(used.every(Boolean)).toBe(true);

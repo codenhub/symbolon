@@ -63,7 +63,11 @@ gh api repos/actions/checkout/commits/v7.0.1 --jq .sha
 
 ## Releases: `.github/workflows/release.yml`
 
-A tag `v<version>` on a commit of `main` publishes the image to `ghcr.io/<owner>/symbolon` for `linux/amd64` and `linux/arm64`, tagged with the version, the minor line (`0.1`) and, for a version without a pre-release suffix, `latest`. The image carries an SBOM and build provenance. The workflow refuses a tag on a commit `main` has not reached, since anyone who can push a tag can push it on any commit, and a tag that does not match `version` in the root `package.json`. The `linux/arm64` image is built but never run in CI.
+A tag `v<version>` on a commit of `main` publishes the image to `ghcr.io/<owner>/symbolon` for `linux/amd64` and `linux/arm64`, tagged with the version, the minor line (`0.1`) and, for a version without a pre-release suffix, `latest`. The image carries an SBOM and build provenance. The workflow refuses a tag on a commit `main` has not reached, since anyone who can push a tag can push it on any commit; a tag on a commit whose `ci.yml` run on `main` has not succeeded, since a merge can land while a check on `main` fails or is still running; and a tag that does not match `version` in the root `package.json`. A tag pushed before that run finishes fails the release, and re-running the release once it has passed publishes it. The `linux/arm64` image is built but never run in CI.
+
+Once the image is published, the workflow opens a draft GitHub Release for the tag, listing the merged pull requests. Release notes live there, not in a file in the repository: the maintainer writes what operators need to know, such as a migration or a changed variable, and publishes it. The job that creates it is the only one with `contents: write`.
+
+A package GitHub creates on the first push to the registry is private, so nobody outside the organization can pull the image until the maintainer makes it public in the package's settings, once. No workflow can do that with its token.
 
 The Workers template is not published: an operator deploys it from a checkout of the tag, as [the operator guide](guides/operator.md#cloudflare-workers) describes.
 
