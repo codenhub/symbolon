@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 scope: Signing users in to an app with Symbolon, with `@codenhub/oidc/client` or any standard OpenID Connect library.
 ---
 
@@ -66,6 +66,12 @@ Create the client once and reuse it:
 ```ts
 import { createClient, discover } from "@codenhub/oidc/client";
 
+const clientId = process.env.SYMBOLON_CLIENT_ID;
+const clientSecret = process.env.SYMBOLON_CLIENT_SECRET;
+if (!clientId || !clientSecret) {
+  throw new Error("Set SYMBOLON_CLIENT_ID and SYMBOLON_CLIENT_SECRET");
+}
+
 const discovered = await discover("https://id.example.com");
 if (!discovered.ok) {
   throw new Error("Symbolon is unavailable");
@@ -73,10 +79,10 @@ if (!discovered.ok) {
 
 export const client = createClient({
   metadata: discovered.value,
-  clientId: process.env.SYMBOLON_CLIENT_ID,
+  clientId,
   redirectUri: "https://app.example.com/callback",
   // `{ method: "none" }` for a public app.
-  auth: { method: "client_secret_basic", secret: process.env.SYMBOLON_CLIENT_SECRET },
+  auth: { method: "client_secret_basic", secret: clientSecret },
 });
 ```
 

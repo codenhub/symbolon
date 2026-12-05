@@ -221,6 +221,44 @@ describe("users", () => {
     expect(page).not.toContain(`action="/admin/users/${admin.id}/status"`);
   });
 
+  it("shouldKeepAUserManagerFromChangingTheirOwnRoles", async () => {
+    const app = await instance();
+    const manager = await addRole(app, "Manager", ["users:read", "users:write"]);
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { user, browser } = await signedIn(app, "manager@example.com", [manager.id]);
+
+    const page = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const added = await browser.submit(
+      `/admin/users/${user.id}`,
+      { role: wikiAdmin.id },
+      `/admin/users/${user.id}/roles`,
+    );
+
+    expect(page).not.toContain(`action="/admin/users/${user.id}/roles"`);
+    expect(added.status).toBe(403);
+    expect((await app.store.users.rolesOf(user.id)).map((role) => role.id)).toEqual([manager.id]);
+  });
+
+  // An owner can already change every app and role, so the rule above would only stand in a sole owner's way.
+  it("shouldLetAnOwnerChangeTheirOwnRolesAndRenameOnesTheyHold", async () => {
+    const app = await instance();
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { user, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const page = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const added = await browser.submit(
+      `/admin/users/${user.id}`,
+      { role: ["owner", wikiAdmin.id] },
+      `/admin/users/${user.id}/roles`,
+    );
+    const renamed = await browser.submit(`/admin/roles/${wikiAdmin.id}`, { name: "wiki-owner", description: "" });
+
+    expect(page).toContain(`action="/admin/users/${user.id}/roles"`);
+    expect(added.status).toBe(303);
+    expect(renamed.status).toBe(303);
+    expect((await app.store.roles.find(wikiAdmin.id))?.name).toBe("wiki-owner");
+  });
+
   it("shouldDisableAUserEndTheirSessionsAndTellTheirApps", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
@@ -319,6 +357,28 @@ describe("roles", () => {
     const roles = await app.store.roles.list();
     expect(roles.find((role) => role.name === "Readers")?.permissions).toEqual(["roles:read"]);
     expect(roles.some((role) => role.name === "Support")).toBe(false);
+  });
+
+  // Apps read roles by name, so taking a name takes what an app gives it (#68).
+  it("shouldKeepARoleEditorFromRenamingARoleTheyHold", async () => {
+    const app = await instance();
+    const editor = await addRole(app, "Editor", ["roles:read", "roles:write"]);
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { browser } = await signedIn(app, "editor@example.com", [editor.id]);
+    const edit = (role: Role, fields: Record<string, string>) =>
+      browser.submit(`/admin/roles/${role.id}`, { description: "", ...fields });
+
+    const other = await edit(wikiAdmin, { name: "wiki-admin-old" });
+    const held = await edit(editor, { name: "wiki-admin", permission: "roles:write" });
+    const unchanged = await edit(editor, { name: "Editor", permission: "roles:write" });
+
+    expect(other.status).toBe(303);
+    expect(held.status).toBe(403);
+    expect(await held.text()).toContain("You hold this role");
+    expect(unchanged.status).toBe(303);
+    const names = (await app.store.roles.list()).map((role) => [role.id, role.name, role.permissions]);
+    expect(names).toContainEqual([editor.id, "Editor", ["roles:write"]]);
+    expect(names).toContainEqual([wikiAdmin.id, "wiki-admin-old", []]);
   });
 
   it("shouldRefuseANameAlreadyTaken", async () => {
@@ -461,6 +521,172 @@ describe("keys", () => {
 });
 
 describe("audit", () => {
+  interface Fixture {
+    readonly app: Instance;
+    readonly owner: Browser;
+    readonly ownerId: string;
+    readonly member: User;
+    readonly role: Role;
+    readonly clientId: string;
+    readonly secretId: string;
+  }
+
+  const appFields = {
+    name: "Notes",
+    authMethod: "client_secret_basic",
+    redirectUris: "https://notes.example/callback",
+    postLogoutRedirectUris: "",
+    scope: "email",
+    backchannelLogoutUri: "",
+    "ttl.accessToken": "",
+    "ttl.idToken": "",
+    "ttl.refreshToken": "",
+    requirePkce: "1",
+    access: "all",
+    allowedUsers: "",
+  };
+
+  async function fixture(): Promise<Fixture> {
+    const app = await instance();
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const { user: member } = await signedIn(app, "member@example.com", []);
+    const role = await addRole(app, "Support", ["roles:read"]);
+    const clientId = shownValue(await (await browser.submit("/admin/apps/new", appFields)).text(), "field-client-id");
+    await app.store.consents.save(member.id, clientId, ["openid"], START, audit("consent.granted"));
+    const secretId = (await app.store.apps.find(clientId))?.secrets[0]?.id ?? "";
+    return { app, owner: browser, ownerId: owner.id, member, role, clientId, secretId };
+  }
+
+  // Each dashboard change, as an admin makes it, and the entry it must leave: its action, by the admin, about its
+  // target. `target` runs after the change, for a target the change creates.
+  const changes: readonly {
+    readonly action: string;
+    readonly change: (f: Fixture) => Promise<Response>;
+    readonly target: (f: Fixture) => Promise<string | undefined>;
+  }[] = [
+    {
+      action: "user.updated",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { name: "Renamed", email: f.member.email, verified: "1" }),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.roles_changed",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { role: f.role.id }, `/admin/users/${f.member.id}/roles`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.disabled",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { status: "disabled" }, `/admin/users/${f.member.id}/status`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.enabled",
+      change: async (f) => {
+        await f.app.store.users.update(f.member.id, { status: "disabled" }, START, audit("user.disabled"));
+        return f.owner.submit(
+          `/admin/users/${f.member.id}`,
+          { status: "active" },
+          `/admin/users/${f.member.id}/status`,
+        );
+      },
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.sessions_ended",
+      change: (f) => f.owner.submit(`/admin/users/${f.member.id}`, {}, `/admin/users/${f.member.id}/sessions/end`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.deleted",
+      change: (f) => f.owner.submit(`/admin/users/${f.member.id}/delete`, {}),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "role.created",
+      change: (f) => f.owner.submit("/admin/roles/new", { name: "Readers", description: "", permission: "roles:read" }),
+      target: async (f) => (await f.app.store.roles.list()).find((role) => role.name === "Readers")?.id,
+    },
+    {
+      action: "role.updated",
+      change: (f) =>
+        f.owner.submit(`/admin/roles/${f.role.id}`, { name: "Helpdesk", description: "", permission: "roles:read" }),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "role.mfa_required",
+      change: (f) => f.owner.submit(`/admin/roles/${f.role.id}`, { require: "1" }, `/admin/roles/${f.role.id}/mfa`),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "role.deleted",
+      change: (f) => f.owner.submit(`/admin/roles/${f.role.id}/delete`, {}),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "app.created",
+      change: (f) => f.owner.submit("/admin/apps/new", { ...appFields, name: "Calendar" }),
+      target: async (f) => (await f.app.store.apps.list()).find((each) => each.name === "Calendar")?.clientId,
+    },
+    {
+      action: "app.updated",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, { ...appFields, name: "Renamed" }),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.disabled",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, { enabled: "0" }, `/admin/apps/${f.clientId}/status`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.secret_created",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/secrets`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.secret_deleted",
+      change: (f) =>
+        f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/secrets/${f.secretId}/delete`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "consent.revoked",
+      change: (f) =>
+        f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/consents/${f.member.id}/delete`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "app.deleted",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}/delete`, {}),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "signing_key.rotation_started",
+      change: async (f) => {
+        await f.owner.get("/jwks");
+        return f.owner.submit("/admin/keys", {}, "/admin/keys/rotate");
+      },
+      target: async (f) => (await f.app.store.signingKeys.list()).find((key) => key.state === "next")?.kid,
+    },
+  ];
+
+  // Invariant 7: each change passes its entry to the store call that makes it.
+  it.each(changes)("I7 shouldRecordTheAdminsEntryFor[$action]", async ({ action, change, target }) => {
+    const f = await fixture();
+    const entries = async () => (await f.app.store.audit.list({ action, limit: 10, offset: 0 })).items;
+    const before = new Set((await entries()).map((entry) => entry.id));
+
+    const response = await change(f);
+
+    expect(response.status, "the change succeeded").toBeLessThan(400);
+    const added = (await entries()).filter((entry) => !before.has(entry.id));
+    expect(added.map((entry) => [entry.actor, entry.targetId])).toEqual([
+      [{ type: "user", id: f.ownerId }, await target(f)],
+    ]);
+  });
+
   it("shouldFilterByAction", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);

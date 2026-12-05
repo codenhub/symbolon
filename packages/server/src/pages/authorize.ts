@@ -109,9 +109,13 @@ async function proceed(context: Context, found: Found): Promise<Response> {
     return silent ? finish(context, found, { error: "consent_required" }) : redirect(`/consent?flow=${found.id}`);
   }
 
+  // Instances sharing a store can disagree on the time by a little: a sign-in recorded by one whose clock is ahead
+  // would be in the future here, and one under `prompt=login` by one whose clock is behind would precede the request.
+  // The provider refuses both, so the time reported is brought within them, off by at most the difference.
+  const earliest = interaction.prompt.includes("login") ? interaction.createdAt : 0;
   return finish(context, found, {
     subject: user.id,
-    authTime: session.authTime,
+    authTime: Math.min(Math.max(session.authTime, earliest), context.now),
     scopes: interaction.scopes,
     ...(session.amr.length > 0 ? { amr: session.amr } : {}),
     sessionId: session.id,
