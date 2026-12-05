@@ -75,10 +75,15 @@ async function isAtLimit(context: Context, limit: Limit, ...parts: readonly stri
 }
 
 /** Counts one attempt, and records in the audit log, once a window, when the count reaches `reachedAt`. */
-async function count(context: Context, limit: Limit, key: string, reachedAt: number): Promise<number> {
+async function count(
+  context: Context,
+  limit: Limit,
+  key: string,
+  reachedAt: number,
+): Promise<{ readonly count: number; readonly resetAt: number }> {
   const { store } = context.services;
-  const { count: counted } = await store.rateLimits.hit(key, limit.window, context.now);
-  if (counted === reachedAt) {
+  const counted = await store.rateLimits.hit(key, limit.window, context.now);
+  if (counted.count === reachedAt) {
     await store.audit.record({
       id: randomId(),
       at: context.now,
@@ -123,12 +128,12 @@ export async function beginSignIn(context: Context, email: string): Promise<Sign
   const counters = await Promise.all(
     signInCounters(context, email).map(async ([limit, parts]) => {
       const key = await keyOf(limit, ...parts);
-      return { limit, key, count: await count(context, limit, key, limit.max + 1) };
+      return { limit, key, ...(await count(context, limit, key, limit.max + 1)) };
     }),
   );
   const { store } = context.services;
   const release = (within: typeof counters): Promise<unknown> =>
-    Promise.all(within.map(({ key }) => store.rateLimits.release(key, context.now)));
+    Promise.all(within.map(({ key, resetAt }) => store.rateLimits.release(key, resetAt)));
   if (counters.some(({ limit, count: counted }) => counted > limit.max)) {
     await release(counters.filter(({ limit, count: counted }) => counted <= limit.max));
     return undefined;
@@ -166,7 +171,7 @@ export async function mayMailAddress(context: Context, email: string): Promise<b
   const counts = await Promise.all(
     counters.map(async ([limit, parts]) => count(context, limit, await keyOf(limit, ...parts), limit.max + 1)),
   );
-  return counts.every((counted, index) => counted <= (counters[index]?.[0].max ?? 0));
+  return counts.every((counted, index) => counted.count <= (counters[index]?.[0].max ?? 0));
 }
 
 /**
@@ -177,7 +182,7 @@ export async function mayMailAddress(context: Context, email: string): Promise<b
  */
 export async function mayInvite(context: Context, userId: string, isAdmin: boolean): Promise<boolean> {
   const limit = isAdmin ? INVITATIONS_BY_ADMIN : INVITATIONS_BY_USER;
-  return (await count(context, limit, await keyOf(limit, userId), limit.max + 1)) <= limit.max;
+  return (await count(context, limit, await keyOf(limit, userId), limit.max + 1)).count <= limit.max;
 }
 
 /** Whether the client has sent too many failed token requests lately to be answered now. */

@@ -358,10 +358,13 @@ export interface RateLimitStore {
    */
   hit(key: string, window: number, now: number): Promise<{ readonly count: number; readonly resetAt: number }>;
   /**
-   * Takes back one attempt counted in the current window, such as one counted before it was checked and that
-   * turned out not to count. Atomic; does nothing once the window has ended or the count is zero.
+   * Takes back one attempt, such as one counted before it was checked and that turned out not to count. Atomic;
+   * does nothing once another window has started or the count is zero, so a release never takes from a window
+   * the attempt was not counted in.
+   *
+   * @param resetAt - The `resetAt` that {@link RateLimitStore.hit} returned for the attempt.
    */
-  release(key: string, now: number): Promise<void>;
+  release(key: string, resetAt: number): Promise<void>;
   /** The attempts in the current window, without counting one. */
   peek(key: string, now: number): Promise<number>;
   /** Forgets a key, such as after a successful sign-in. */

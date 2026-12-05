@@ -787,17 +787,19 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       await store.rateLimits.reset("k");
       same(await store.rateLimits.peek("k", NOW + 60), 0, "reset");
       await store.rateLimits.hit("r", 60, NOW);
-      await store.rateLimits.hit("r", 60, NOW);
-      await store.rateLimits.release("r", NOW);
+      const { resetAt } = await store.rateLimits.hit("r", 60, NOW);
+      await store.rateLimits.release("r", resetAt);
       same(await store.rateLimits.peek("r", NOW), 1, "release");
-      await store.rateLimits.release("r", NOW);
-      await store.rateLimits.release("r", NOW);
+      await store.rateLimits.release("r", resetAt);
+      await store.rateLimits.release("r", resetAt);
       same(await store.rateLimits.peek("r", NOW), 0, "release stops at zero");
-      await store.rateLimits.hit("r", 60, NOW);
-      await store.rateLimits.release("r", NOW + 60);
-      same(await store.rateLimits.hit("r", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "release after the window");
-      await Promise.all(Array.from({ length: 20 }, () => store.rateLimits.hit("cr", 60, NOW)));
-      await Promise.all(Array.from({ length: 15 }, () => store.rateLimits.release("cr", NOW)));
+      const old = await store.rateLimits.hit("r", 60, NOW + 59);
+      same(await store.rateLimits.hit("r", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "new window after a count");
+      await store.rateLimits.release("r", old.resetAt);
+      same(await store.rateLimits.peek("r", NOW + 60), 1, "release from an earlier window");
+      const cr = await store.rateLimits.hit("cr", 60, NOW);
+      await Promise.all(Array.from({ length: 19 }, () => store.rateLimits.hit("cr", 60, NOW)));
+      await Promise.all(Array.from({ length: 15 }, () => store.rateLimits.release("cr", cr.resetAt)));
       same(await store.rateLimits.peek("cr", NOW), 5, "concurrent releases");
       const counts = await Promise.all(Array.from({ length: 20 }, () => store.rateLimits.hit("c", 60, NOW)));
       same(

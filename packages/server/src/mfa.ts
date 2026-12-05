@@ -204,8 +204,8 @@ export async function beginCodeAttempt(
   const isUserOver = forUser.count > MFA_FAILURES_PER_USER;
   if (isSignInOver || isUserOver) {
     await Promise.all([
-      isSignInOver ? undefined : store.rateLimits.release(signInKey, context.now),
-      isUserOver ? undefined : store.rateLimits.release(userKey, context.now),
+      isSignInOver ? undefined : store.rateLimits.release(signInKey, forSignIn.resetAt),
+      isUserOver ? undefined : store.rateLimits.release(userKey, forUser.resetAt),
     ]);
     return undefined;
   }
@@ -223,7 +223,7 @@ export async function beginCodeAttempt(
       return forSignIn.count < MFA_ATTEMPTS_PER_SIGN_IN && forUser.count < MFA_FAILURES_PER_USER;
     },
     async succeeded() {
-      await store.rateLimits.release(userKey, context.now);
+      await store.rateLimits.release(userKey, forUser.resetAt);
     },
   };
 }
