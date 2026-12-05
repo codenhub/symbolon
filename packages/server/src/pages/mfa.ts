@@ -2,8 +2,8 @@ import { object, searchParams, string } from "@codenhub/validation";
 import { randomId, sha256, totpUri, type User } from "@symbolon/core";
 import { encode } from "uqr";
 
-import { checkSecondFactor, confirmTotp, countMfaFailure, isMfaLocked, pendingTotpSecret } from "../mfa";
-import { deleteFlow, findFlow, type SignInFlow } from "../oidc/flows";
+import { beginCodeAttempt, checkSecondFactor, confirmTotp, openTotp, startTotp } from "../mfa";
+import { deleteFlow, findFlow, saveFlow, type SignInFlow } from "../oidc/flows";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -143,6 +143,7 @@ export function recoveryCodeList(context: Context, codes: readonly string[]): Ht
 interface PendingSignIn {
   readonly id: string;
   readonly flow: SignInFlow;
+  readonly expiresAt: number;
   readonly user: User;
   /** Where the forms of an authorization flow may end: the app's redirect URI. */
   readonly formTargets: readonly string[] | undefined;
@@ -173,10 +174,20 @@ async function findSignIn(
   return {
     id,
     flow: found.flow,
+    expiresAt: found.expiresAt,
     user,
     formTargets: authorize === undefined ? undefined : [authorize.flow.interaction.redirectUri],
     appName: authorize?.appName,
   };
+}
+
+// The key this sign-in sets up, started the first time its page is shown and kept with the sign-in after that.
+async function setupSecret(context: Context, signIn: PendingSignIn): Promise<string> {
+  const sealed = signIn.flow.totpSecret ?? (await startTotp(context, signIn.user.id));
+  if (signIn.flow.totpSecret === undefined) {
+    await saveFlow(context, signIn.id, { ...signIn.flow, totpSecret: sealed }, signIn.expiresAt);
+  }
+  return openTotp(context, signIn.user.id, sealed);
 }
 
 function expired(context: Context): Response {
@@ -260,18 +271,20 @@ export const mfaRoutes: readonly AppRoute[] = [
         return expired(context);
       }
       const { user, flow } = signIn;
-      if (await isMfaLocked(context, user.id)) {
+      const attempt = await beginCodeAttempt(context, user.id, signIn.id);
+      if (attempt === undefined) {
         await deleteFlow(context, signIn.id);
         return tooMany(context);
       }
       const amr = await checkSecondFactor(context, user.id, parsed.value.code);
       if (amr === undefined) {
-        if (!(await countMfaFailure(context, user.id, signIn.id))) {
+        if (!(await attempt.failed())) {
           await deleteFlow(context, signIn.id);
           return tooMany(context);
         }
         return codePage(context, signIn, context.t("mfa.wrongCode"), 401);
       }
+      await attempt.succeeded();
       await deleteFlow(context, signIn.id);
       await signInAs(context, user, amr, flow.authorizeFlow);
       return redirect(afterSignIn(flow.next, flow.authorizeFlow));
@@ -283,8 +296,7 @@ export const mfaRoutes: readonly AppRoute[] = [
     access: "public",
     async handle(context) {
       const signIn = await findSignIn(context, context.url.searchParams.get("sign_in"), "enroll");
-      const secret = signIn === undefined ? undefined : await pendingTotpSecret(context, signIn.user.id);
-      return signIn === undefined || secret === undefined ? expired(context) : setupPage(context, signIn, secret);
+      return signIn === undefined ? expired(context) : setupPage(context, signIn, await setupSecret(context, signIn));
     },
   },
   {
@@ -299,18 +311,29 @@ export const mfaRoutes: readonly AppRoute[] = [
         return expired(context);
       }
       const { user, flow } = signIn;
-      const codes = await confirmTotp(context, user.id, parsed.value.code, {
-        id: randomId(),
-        at: context.now,
-        action: "user.mfa_enabled",
-        actor: { type: "user", id: user.id },
-        targetType: "user",
-        targetId: user.id,
-        ip: context.ip,
+      if (flow.totpSecret === undefined) {
+        return expired(context);
+      }
+      const codes = await confirmTotp(context, {
+        userId: user.id,
+        sealed: flow.totpSecret,
+        code: parsed.value.code,
+        audit: {
+          id: randomId(),
+          at: context.now,
+          action: "user.mfa_enabled",
+          actor: { type: "user", id: user.id },
+          targetType: "user",
+          targetId: user.id,
+          ip: context.ip,
+        },
       });
-      if (codes === undefined) {
-        const secret = await pendingTotpSecret(context, user.id);
-        return secret === undefined ? expired(context) : setupPage(context, signIn, secret, t("mfa.wrongCode"));
+      if (codes === "wrong") {
+        return setupPage(context, signIn, await setupSecret(context, signIn), t("mfa.wrongCode"));
+      }
+      if (codes === "enrolled") {
+        await deleteFlow(context, signIn.id);
+        return expired(context);
       }
       await deleteFlow(context, signIn.id);
       await signInAs(context, user, ["pwd", "otp", "mfa"], flow.authorizeFlow);

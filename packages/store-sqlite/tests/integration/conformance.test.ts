@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { storeConformanceCases as oidcConformanceCases } from "@codenhub/oidc/testing";
 import type { Store } from "@symbolon/core";
-import { isOidcRecordCase, oidcStoreFor, storeConformanceCases } from "@symbolon/store/testing";
+import { isOidcRecordCase, oidcStoreFor, storeConformanceCases, storeUpgradeCases } from "@symbolon/store/testing";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { createSqliteStore } from "../../src/index";
@@ -54,6 +55,32 @@ describe("createSqliteStore", () => {
 
       expect(await second.settings.get("name")).toBe("Acme");
       await second.close();
+    });
+
+    describe("when upgrading", () => {
+      for (const [index, upgradeCase] of storeUpgradeCases.entries()) {
+        it(upgradeCase.name, async () => {
+          const path = join(directory, `upgrade-${index}.db`);
+          const db = new DatabaseSync(path);
+          try {
+            await upgradeCase.run({
+              dialect: "sqlite",
+              async exec(statement, params = []) {
+                db.prepare(statement).run(...params);
+              },
+              async open() {
+                db.close();
+                store = createSqliteStore({ path });
+                return store;
+              },
+            });
+          } finally {
+            if (db.isOpen) {
+              db.close();
+            }
+          }
+        });
+      }
     });
   });
 });

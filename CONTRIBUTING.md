@@ -220,17 +220,20 @@ A pull request that builds on another unmerged one targets that one's branch and
 
 Releasing is a maintainer action, and it is separate from merging. Merging changes `main`; a release puts a version where people install or reach it, and a published version can be superseded but rarely taken back. A release here is a version tag, which publishes the Docker image ([CI](docs/ci.md#releases-githubworkflowsreleaseyml)); an image tag cannot be taken back from everyone who pulled it.
 
-Bump the version and record what operators need to know in an ordinary pull request first; the release itself names a commit already on `main`.
+Bump the version in an ordinary pull request first; the release itself names a commit already on `main`.
 
 1. In that pull request, set `version` in the root `package.json`.
-2. Once it is merged, tag the merge commit and push the tag:
+2. Once it is merged and CI has passed on the merge commit on `main`, tag that commit and push the tag:
 
 ```sh
 git tag v0.0.1
 git push origin v0.0.1
 ```
 
-The release workflow refuses a tag on a commit `main` has not reached, or one that does not match `package.json`. Pushing a release tag and deploying are outward-facing actions. An agent asks first and never does either on its own initiative.
+3. Write the release notes in the draft GitHub Release the workflow opens for the tag, saying what operators need to know, such as a migration or a changed variable, and publish it.
+4. After the first release only, make the `symbolon` package public in its settings on GitHub. A new package is private, so nobody else can pull the image until then.
+
+The release workflow refuses a tag on a commit `main` has not reached, one whose CI run on `main` has not passed, or one that does not match `package.json`. [CI](docs/ci.md#releases-githubworkflowsreleaseyml) describes it. Pushing a release tag and deploying are outward-facing actions. An agent asks first and never does either on its own initiative.
 
 ## Hooks
 

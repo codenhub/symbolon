@@ -38,10 +38,24 @@ export interface SignInFlow {
   readonly next: string;
   /** The authorization flow the sign-in is for, if any. */
   readonly authorizeFlow?: string | undefined;
+  /** At the `enroll` stage, the sealed secret of the authenticator being set up, once the page has shown one. */
+  readonly totpSecret?: string | undefined;
+}
+
+/**
+ * An authenticator being set up from the account page, until a code from it confirms it. Its id comes from the
+ * browser and the user ({@link totpSetupId}), so a reload in this browser shows the same key and no other does.
+ */
+export interface TotpSetupFlow {
+  readonly kind: "totp_setup";
+  /** Whose authenticator it is. */
+  readonly userId: string;
+  /** Its sealed secret. */
+  readonly totpSecret: string;
 }
 
 /** A browser flow's state, kept in the store under the digest of its id. */
-export type Flow = AuthorizeFlow | LogoutFlow | SignInFlow;
+export type Flow = AuthorizeFlow | LogoutFlow | SignInFlow | TotpSetupFlow;
 
 interface StoredFlow {
   /** The digest of the CSRF cookie of the browser that started the flow. */
@@ -106,6 +120,17 @@ export async function findFlow(
     return undefined;
   }
   return { flow: stored.flow, expiresAt: stored.expiresAt };
+}
+
+/**
+ * The id of the account page's authenticator setup for a user in this browser.
+ *
+ * @param context - The request.
+ * @param userId - The signed-in user.
+ * @returns The id, which only this browser can derive: it comes from the browser's secret cookie.
+ */
+export async function totpSetupId(context: Context, userId: string): Promise<string> {
+  return sha256(`totp_setup:${userId}:${context.browser}`);
 }
 
 /**

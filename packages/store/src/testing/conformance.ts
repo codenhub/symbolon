@@ -1,6 +1,9 @@
 import type { ClientRecord, OidcStore } from "@codenhub/oidc/provider";
 import { StoreError, type App, type AuditEntry, type Session, type Store, type User } from "@symbolon/core";
 
+import { MIGRATIONS, MIGRATIONS_TABLE } from "../migrations";
+import type { SqlValue } from "../sql";
+
 /** One behavior every store adapter must have. */
 export interface StoreConformanceCase {
   /** What the case checks, usable as a test title. */
@@ -312,6 +315,14 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         undefined,
       );
       const tokens = await issueTokens(store, { subject: member.id, clientId: registered.clientId });
+      const sent = {
+        hash: id("token"),
+        purpose: "invitation" as const,
+        createdBy: member.id,
+        createdAt: NOW,
+        expiresAt: NOW + 60,
+      };
+      await store.oneTimeTokens.create(sent, undefined);
 
       await store.users.delete(member.id, audit("user.deleted", member.id));
 
@@ -319,6 +330,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same(await store.sessions.listForUser(member.id), [], "sessions gone");
       same(await store.consents.listForUser(member.id), [], "consents gone");
       same(await store.oneTimeTokens.listLive("password_reset", NOW), [], "one-time tokens gone");
+      check((await store.oneTimeTokens.find(sent.hash, "invitation", NOW)) === undefined, "invitations sent gone");
       same((await store.apps.find(registered.clientId))?.allowedUserIds, [], "app access gone");
       check(await isRevoked(store, tokens.accessKey), "access token revoked");
       check((await store.oidc.consumeRefreshToken(tokens.refreshKey)) === undefined, "refresh token revoked");
@@ -547,6 +559,61 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    // D1 binds at most 100 values a statement, and the dashboard allows 100 users on a restricted app.
+    name: "a list of 100 ids saves an app's access and a user's roles, on create and on update",
+    async run(store) {
+      const members = [await addUser(store), await addUser(store), await addUser(store)];
+      const role = {
+        id: id("role"),
+        name: "support",
+        description: "",
+        permissions: [],
+        isBuiltin: false,
+        requiresMfa: false,
+        createdAt: NOW,
+        updatedAt: NOW,
+      };
+      await store.roles.create(role, audit("role.created"));
+      // The ids that exist sit first, in the middle and last, so each chunk of the list is read.
+      const listOf = (real: readonly string[]): string[] => {
+        const ids = Array.from({ length: 100 }, () => id("missing"));
+        real.forEach((realId, index) => {
+          ids[Math.round((index * 99) / Math.max(real.length - 1, 1))] = realId;
+        });
+        return ids;
+      };
+      const userIds = listOf(members.map((member) => member.id));
+      const roleIds = listOf(["admin", role.id]);
+      const sorted = (ids: readonly string[]): string[] => [...ids].sort();
+      const expectedUsers = sorted(members.map((member) => member.id));
+      const expectedRoles = sorted(["admin", role.id]);
+
+      const registered = app({ access: "restricted", allowedRoleIds: roleIds, allowedUserIds: userIds });
+      await store.apps.create(registered, audit("app.created"));
+      const created = await store.apps.find(registered.clientId);
+      same(sorted(created?.allowedUserIds ?? []), expectedUsers, "users on create");
+      same(sorted(created?.allowedRoleIds ?? []), expectedRoles, "roles on create");
+
+      const other = app({ access: "restricted" });
+      await store.apps.create(other, audit("app.created"));
+      await store.apps.update(
+        other.clientId,
+        { allowedRoleIds: roleIds, allowedUserIds: userIds },
+        NOW + 1,
+        audit("app.updated"),
+      );
+      const updated = await store.apps.find(other.clientId);
+      same(sorted(updated?.allowedUserIds ?? []), expectedUsers, "users on update");
+      same(sorted(updated?.allowedRoleIds ?? []), expectedRoles, "roles on update");
+
+      const member = await addUser(store, roleIds);
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on create");
+      await store.users.setRoles(member.id, [], audit("user.roles"));
+      await store.users.setRoles(member.id, roleIds, audit("user.roles"));
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on set");
+    },
+  },
+  {
     name: "app secrets are added and removed, and an app update keeps what it does not name",
     async run(store) {
       const registered = app();
@@ -686,6 +753,41 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "one-time tokens are found by digest, and those users created are listed a page at a time",
+    async run(store) {
+      const [first, second] = [await addUser(store), await addUser(store)];
+      const token = (hash: string, createdAt: number, createdBy?: string) => ({
+        hash,
+        purpose: "invitation" as const,
+        data: `{"n":"${hash}"}`,
+        createdBy,
+        createdAt,
+        expiresAt: NOW + 60,
+      });
+      const signUp = token("sign-up", NOW + 5);
+      const sent = [token("a", NOW + 1, first.id), token("b", NOW + 2, second.id), token("c", NOW + 3, first.id)];
+      for (const each of [signUp, ...sent]) {
+        // oxlint-disable-next-line no-await-in-loop -- in order, so their creation times are as written.
+        await store.oneTimeTokens.create(each, undefined);
+      }
+      await store.oneTimeTokens.create({ ...token("old", NOW - 10, first.id), expiresAt: NOW }, undefined);
+
+      same(await store.oneTimeTokens.find("sign-up", "invitation", NOW), signUp, "found by digest");
+      check((await store.oneTimeTokens.find("sign-up", "password_reset", NOW)) === undefined, "only for its purpose");
+      check((await store.oneTimeTokens.find("sign-up", "invitation", NOW + 60)) === undefined, "only while live");
+      check((await store.oneTimeTokens.find("old", "invitation", NOW)) === undefined, "an expired one");
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 0 }, NOW);
+      same([page.items.map((item) => item.hash), page.total], [["c", "b"], 3], "newest first, sign-ups left out");
+      const next = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 2 }, NOW);
+      same(next.items, [sent[0]], "the next page");
+      const mine = await store.oneTimeTokens.listCreated(
+        { purpose: "invitation", createdBy: first.id, limit: 10, offset: 0 },
+        NOW,
+      );
+      same([mine.items.map((item) => item.hash), mine.total], [["c", "a"], 2], "one user's");
+    },
+  },
+  {
     name: "consuming a one-time token records its audit entry only when the token is consumed",
     async run(store) {
       const token = { hash: id("token"), purpose: "invitation" as const, createdAt: NOW, expiresAt: NOW + 60 };
@@ -713,22 +815,34 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "TOTP enrolls, confirms, and accepts each time step once, in increasing order",
+    name: "TOTP enrolls once, even when enrolled concurrently, and accepts each time step once, in increasing order",
     async run(store) {
       const member = await addUser(store);
-      const factor = { userId: member.id, encryptedSecret: "sealed", isConfirmed: false, lastStep: 0, createdAt: NOW };
-      await store.mfa.startTotp(factor);
-      await store.mfa.startTotp({ ...factor, encryptedSecret: "sealed-2" });
-      check(!(await store.mfa.useTotpStep(member.id, 5)), "an unconfirmed factor accepts no code");
-      await store.mfa.confirmTotp(member.id, 10, ["r1", "r2"], audit("mfa.enabled"));
-      const confirmed = await store.mfa.findTotp(member.id);
-      same(
-        [confirmed?.isConfirmed, confirmed?.encryptedSecret, confirmed?.lastStep],
-        [true, "sealed-2", 10],
-        "confirmed",
+      const factor = (step: number) => ({
+        userId: member.id,
+        encryptedSecret: `sealed-${step}`,
+        lastStep: step,
+        createdAt: NOW,
+      });
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor(10 + index), ["r1", "r2"], audit("mfa.enabled")),
+        ),
       );
-      await rejectsWith(store.mfa.startTotp(factor), "already_enrolled", "enroll twice");
-      await rejectsWith(store.mfa.confirmTotp(member.id, 11, [], audit("mfa.enabled")), "not_found", "confirm twice");
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 concurrent enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const confirmed = await store.mfa.findTotp(member.id);
+      same(confirmed?.isConfirmed, true, "confirmed");
+      same(confirmed?.encryptedSecret, `sealed-${confirmed?.lastStep ?? 0}`, "the secret and step of one enrollment");
+      same(await store.mfa.countRecoveryCodes(member.id), 2, "its recovery codes");
+      same((await store.audit.list({ action: "mfa.enabled", limit: 20, offset: 0 })).items.length, 1, "one entry");
+      await rejectsWith(store.mfa.enrollTotp(factor(30), [], audit("mfa.enabled")), "already_enrolled", "enroll twice");
+      await store.mfa.removeTotp(member.id, audit("mfa.disabled"));
+      await store.mfa.enrollTotp(factor(10), [], audit("mfa.enabled"));
       check(!(await store.mfa.useTotpStep(member.id, 10)), "the confirming step is spent");
       check(await store.mfa.useTotpStep(member.id, 11), "a newer step");
       check(!(await store.mfa.useTotpStep(member.id, 11)), "the same step again");
@@ -737,6 +851,32 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       await store.mfa.removeTotp(member.id, audit("mfa.disabled"));
       check((await store.mfa.findTotp(member.id)) === undefined, "removed");
       same(await store.mfa.countRecoveryCodes(member.id), 0, "recovery codes removed");
+    },
+  },
+  {
+    name: "of concurrent enrollments of one sealed secret, such as a form sent twice, one succeeds",
+    async run(store) {
+      const member = await addUser(store);
+      const factor = { userId: member.id, encryptedSecret: "sealed-once", lastStep: 10, createdAt: NOW };
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor, [`r${index}`], audit("mfa.enabled", member.id)),
+        ),
+      );
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const winner = enrolled.findIndex((result) => result.status === "fulfilled");
+      same(await store.mfa.countRecoveryCodes(member.id), 1, "one set of recovery codes");
+      check(await store.mfa.useRecoveryCode(member.id, `r${winner}`, audit("mfa.recovery_used")), "the winner's codes");
+      same(
+        (await store.audit.list({ subjectId: member.id, action: "mfa.enabled", limit: 20, offset: 0 })).total,
+        1,
+        "one entry",
+      );
     },
   },
   {
@@ -749,6 +889,66 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       check(!(await store.mfa.useRecoveryCode(member.id, "r1", audit("mfa.recovery_used", member.id))), "second use");
       same(await store.mfa.countRecoveryCodes(member.id), 1, "one code left");
       same((await store.audit.list({ action: "mfa.recovery_used", limit: 10, offset: 0 })).total, 1, "one audit entry");
+    },
+  },
+  {
+    name: "removing what is already gone records no second audit entry",
+    async run(store) {
+      const member = await addUser(store);
+      const registered = app();
+      await store.apps.create(registered, audit("app.created"));
+      await store.consents.save(member.id, registered.clientId, ["openid"], NOW, audit("consent.granted"));
+      await store.mfa.enrollTotp(
+        { userId: member.id, encryptedSecret: "sealed", lastStep: 1, createdAt: NOW },
+        ["r1"],
+        audit("mfa.enabled"),
+      );
+      const signedIn = session(member.id);
+      await store.sessions.create(signedIn, id("token"), undefined);
+      await store.signingKeys.create(
+        {
+          kid: id("kid"),
+          alg: "RS256",
+          publicJwk: "{}",
+          encryptedPrivateJwk: "sealed",
+          state: "retired",
+          createdAt: NOW,
+          stateChangedAt: NOW,
+        },
+        audit("key.created"),
+      );
+      const secretId = registered.secrets[0]?.id ?? "";
+
+      const removals: readonly (readonly [string, (entry: AuditEntry) => Promise<void>])[] = [
+        ["app.secret_deleted", (entry) => store.apps.removeSecret(registered.clientId, secretId, entry)],
+        ["consent.revoked", (entry) => store.consents.revoke(member.id, registered.clientId, entry)],
+        ["mfa.disabled", (entry) => store.mfa.removeTotp(member.id, entry)],
+        ["session.ended", (entry) => store.sessions.delete(signedIn.id, entry)],
+        ["key.deleted", (entry) => store.signingKeys.deleteRetired(NOW + 1, entry)],
+      ];
+      const totals = await Promise.all(
+        removals.map(async ([action, remove]) => {
+          await remove(audit(action));
+          await remove(audit(action));
+          return [action, (await store.audit.list({ action, limit: 10, offset: 0 })).total] as const;
+        }),
+      );
+      same(
+        totals,
+        removals.map(([action]) => [action, 1]),
+        "one entry for each removal made twice",
+      );
+
+      // Revoking an app's tokens is recorded even without a consent, as for an app that asks for none.
+      const unconsented = await addUser(store);
+      const tokens = await issueTokens(store, { subject: unconsented.id, clientId: registered.clientId });
+      await store.consents.revoke(unconsented.id, registered.clientId, audit("consent.revoked", unconsented.id));
+      check(await isRevoked(store, tokens.accessKey), "tokens revoked without a consent");
+      same(
+        (await store.audit.list({ action: "consent.revoked", limit: 10, offset: 0 })).total,
+        2,
+        "a revocation of tokens alone is recorded",
+      );
     },
   },
   {
@@ -777,7 +977,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "rate-limit counters count within a window, restart after it, and count concurrent hits exactly",
+    name: "rate-limit counters count within a window, restart after it, count concurrent hits exactly, and take one back",
     async run(store) {
       same(await store.rateLimits.hit("k", 60, NOW), { count: 1, resetAt: NOW + 60 }, "first hit");
       same(await store.rateLimits.hit("k", 60, NOW + 59), { count: 2, resetAt: NOW + 60 }, "same window");
@@ -786,6 +986,21 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same(await store.rateLimits.hit("k", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "new window");
       await store.rateLimits.reset("k");
       same(await store.rateLimits.peek("k", NOW + 60), 0, "reset");
+      await store.rateLimits.hit("r", 60, NOW);
+      const { resetAt } = await store.rateLimits.hit("r", 60, NOW);
+      await store.rateLimits.release("r", resetAt);
+      same(await store.rateLimits.peek("r", NOW), 1, "release");
+      await store.rateLimits.release("r", resetAt);
+      await store.rateLimits.release("r", resetAt);
+      same(await store.rateLimits.peek("r", NOW), 0, "release stops at zero");
+      const old = await store.rateLimits.hit("r", 60, NOW + 59);
+      same(await store.rateLimits.hit("r", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "new window after a count");
+      await store.rateLimits.release("r", old.resetAt);
+      same(await store.rateLimits.peek("r", NOW + 60), 1, "release from an earlier window");
+      const cr = await store.rateLimits.hit("cr", 60, NOW);
+      await Promise.all(Array.from({ length: 19 }, () => store.rateLimits.hit("cr", 60, NOW)));
+      await Promise.all(Array.from({ length: 15 }, () => store.rateLimits.release("cr", cr.resetAt)));
+      same(await store.rateLimits.peek("cr", NOW), 5, "concurrent releases");
       const counts = await Promise.all(Array.from({ length: 20 }, () => store.rateLimits.hit("c", 60, NOW)));
       same(
         counts.map((hit) => hit.count).sort((a, b) => a - b),
@@ -851,6 +1066,18 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       check(await isRevoked(store, tokens.accessKey), "a revocation marker within its retention stays");
     },
   },
+  {
+    name: "purging deletes a backlog larger than one batch",
+    async run(store) {
+      const hashes = Array.from({ length: 12 }, (_, index) => `old-${index}`);
+      await Promise.all(hashes.map((hash) => store.flows.save(hash, "x", NOW)));
+      await store.flows.save("live", "x", NOW + 10);
+      await store.purge({ now: NOW, revokedGrantRetention: 10 ** 10, batchSize: 5 });
+      const left = await Promise.all(hashes.map((hash) => store.flows.find(hash, NOW - 1)));
+      same(left.filter((data) => data !== undefined).length, 0, "every expired flow purged");
+      same(await store.flows.find("live", NOW), "x", "the live flow stays");
+    },
+  },
 ];
 
 /**
@@ -892,3 +1119,93 @@ export function oidcStoreFor(store: Store, clients: readonly ClientRecord[]): Oi
 export function isOidcRecordCase(name: string): boolean {
   return !name.startsWith("findClient");
 }
+
+/** A database no store has opened yet, which an upgrade case fills as an earlier release would have. */
+export interface UpgradeDatabase {
+  /** Which statements of each migration the database runs. */
+  readonly dialect: "sqlite" | "postgres";
+  /**
+   * Runs one statement on the database.
+   *
+   * @param statement - The SQL, with `?` placeholders.
+   * @param params - One value per placeholder, in order.
+   */
+  exec(statement: string, params?: readonly SqlValue[]): Promise<void>;
+  /**
+   * Opens a store on the database, without migrating it. The caller closes it, and the database.
+   *
+   * @returns The store.
+   */
+  open(): Promise<Store>;
+}
+
+/** One behavior every store adapter must have when it migrates a database that already holds rows. */
+export interface StoreUpgradeCase {
+  /** What the case checks, usable as a test title. */
+  readonly name: string;
+  /**
+   * Runs the case against an empty database.
+   *
+   * @param database - A database no other case has used.
+   * @throws {Error} When the upgrade does not behave as the case requires.
+   */
+  run(database: UpgradeDatabase): Promise<void>;
+}
+
+/** Applies, and records as applied, every migration before `id`, as a release without it would have. */
+async function migrateUntil(database: UpgradeDatabase, id: string): Promise<void> {
+  const index = MIGRATIONS.findIndex((migration) => migration.id === id);
+  check(index !== -1, `no migration ${id}`);
+  await database.exec(`CREATE TABLE ${MIGRATIONS_TABLE} (id TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)`);
+  for (const migration of MIGRATIONS.slice(0, index)) {
+    for (const statement of migration[database.dialect]) {
+      // oxlint-disable-next-line no-await-in-loop -- statements apply in order.
+      await database.exec(statement);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- recorded after its statements.
+    await database.exec(`INSERT INTO ${MIGRATIONS_TABLE} (id, applied_at) VALUES (?, 0)`, [migration.id]);
+  }
+}
+
+/** The cases every adapter runs against a database an earlier release left, with rows in it. */
+export const storeUpgradeCases: readonly StoreUpgradeCase[] = [
+  {
+    name: "upgrading moves an invitation's sender from its data to its token, and drops one whose sender is gone",
+    async run(database) {
+      await migrateUntil(database, "0006_one_time_token_creator");
+      await database.exec(
+        `INSERT INTO users (id, email, is_email_verified, name, status, created_at, updated_at)
+         VALUES ('sender', 'sender@example.test', 1, '', 'active', 0, 0)`,
+      );
+      const insert = async (hash: string, purpose: string, data: object, createdAt: number): Promise<void> =>
+        database.exec(
+          "INSERT INTO one_time_tokens (hash, purpose, user_id, data, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [hash, purpose, purpose === "invitation" ? null : "sender", JSON.stringify(data), createdAt, NOW + 60],
+        );
+      const invitation = (id: string, invitedBy?: string): object => ({
+        id,
+        email: `${id}@example.test`,
+        roles: [],
+        invitedBy,
+      });
+      await insert("sent", "invitation", invitation("sent", "sender"), NOW + 1);
+      await insert("orphaned", "invitation", invitation("orphaned", "gone"), NOW + 2);
+      await insert("sign-up", "invitation", invitation("sign-up"), NOW + 3);
+      await insert("verify", "email_verification", { email: "sender@example.test" }, NOW + 4);
+
+      const store = await database.open();
+      await store.migrate();
+
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 10, offset: 0 }, NOW);
+      same(
+        page.items.map((token) => [token.hash, token.createdBy]),
+        [["sent", "sender"]],
+        "the sender moved to the token",
+      );
+      check((await store.oneTimeTokens.find("orphaned", "invitation", NOW)) === undefined, "an orphan dropped");
+      const signUp = await store.oneTimeTokens.find("sign-up", "invitation", NOW);
+      check(signUp !== undefined && signUp.createdBy === undefined, "a sign-up kept, without a sender");
+      check(await store.oneTimeTokens.hasLive("email_verification", NOW), "other tokens kept");
+    },
+  },
+];

@@ -87,7 +87,7 @@ export const ptBR = {
   },
   emailChange: {
     title: "Alterar seu e-mail",
-    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você abri-lo.",
+    intro: "Enviamos um link para o novo endereço. Seu e-mail muda assim que você o abrir.",
     new: "Novo e-mail",
     submit: "Enviar o link",
     same: "Este já é o seu e-mail.",
@@ -255,6 +255,7 @@ export const ptBR = {
     inviteNeedsMail:
       "Convites precisam de e-mail. Configure-o nas configurações, ou adicione o usuário e entregue o link a ele.",
     invitations: "Convites",
+    invitationsNewest: "Os {shown} convites mais recentes de {total} pendentes.",
     invitedBy: "Convidado por",
     invitationExpires: "Expira em",
     invitationAction: "Ação",
@@ -328,6 +329,7 @@ export const ptBR = {
     description: "Descrição",
     nameHint: "Apps que pedem o escopo de funções veem este nome.",
     nameTaken: "Outra função tem este nome.",
+    renameHeld: "Você tem esta função, então outro administrador precisa renomeá-la.",
     permissions: "Permissões",
     permissionsHint: "Você só pode conceder permissões que tem.",
     noPermissions: "Nenhuma",

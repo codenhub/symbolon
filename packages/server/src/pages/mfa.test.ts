@@ -1,4 +1,4 @@
-import { createSecretBox, randomId, type Role } from "@symbolon/core";
+import { createSecretBox, createSigner, hashRecoveryCode, randomId, sha256, type Role } from "@symbolon/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -130,6 +130,24 @@ describe("second step", () => {
     const failed = await app.store.audit.list({ action: "user.mfa_failed", limit: 10, offset: 0 });
     expect(failed.items.map((entry) => entry.targetId)).toEqual(Array.from({ length: 5 }, () => user.id));
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("shouldCheckAtMostFiveOfTheWrongCodesSentAtOnce", async () => {
+    const app = await instance();
+    const { browser } = await enrolledUser(app);
+    const location = await passwordStep(browser);
+    const csrf = csrfOf(await (await browser.get(location)).text());
+    const signInId = new URL(location, ISSUER).searchParams.get("sign_in") ?? "";
+
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        browser.post("/login/code", { csrf, sign_in: signInId, code: String(i).padStart(6, "0") }),
+      ),
+    );
+
+    const failed = await app.store.audit.list({ action: "user.mfa_failed", limit: 100, offset: 0 });
+    expect(failed.items).toHaveLength(5);
+    expect(responses.filter((response) => response.status === 401).length).toBeLessThanOrEqual(5);
   });
 
   it("shouldStopAUsersSignInsForAWhileAfterTenWrongCodes", async () => {
@@ -276,5 +294,117 @@ describe("second factor storage", () => {
     for (const value of [secret, ...codes, ...codes.map((code) => code.replace("-", ""))]) {
       expect(entries).not.toContain(value);
     }
+  });
+
+  it("shouldStoreRecoveryCodesAsDigestsKeyedByTheMasterSecretAndTheUser", async () => {
+    const app = await instance();
+    const { user, codes } = await enrolledUser(app);
+    const [first = "", second = ""] = codes;
+    const signer = await createSigner("s".repeat(44), "recovery_code");
+    const spend = async (userId: string, hash: string) =>
+      app.store.mfa.useRecoveryCode(userId, hash, audit("user.recovery_code_used"));
+
+    // The plain SHA-256 of a code, which anyone can compute from a guess, is not what is stored.
+    expect(await spend(user.id, await sha256(`recovery:${first.replace("-", "")}`))).toBe(false);
+    expect(await spend(user.id, await sha256(first.replace("-", "")))).toBe(false);
+    expect(await spend(user.id, (await hashRecoveryCode(signer, user.id, first)) ?? "")).toBe(true);
+
+    // Digests copied into another user's row do not let that user's sign-in take the codes.
+    const other = await addUser(app, { email: "other@example.com" });
+    const otherFirst = new Browser(app.handler);
+    await signIn(otherFirst, other.email);
+    await enroll(app, otherFirst);
+    const copied = await Promise.all(codes.map(async (code) => (await hashRecoveryCode(signer, user.id, code)) ?? ""));
+    await app.store.mfa.replaceRecoveryCodes(other.id, copied, audit("user.recovery_codes_replaced"));
+    const browser = new Browser(app.handler);
+    const response = await enterCode(browser, await passwordStep(browser, other.email), second);
+    expect(response.status).toBe(401);
+    expect(await app.store.mfa.countRecoveryCodes(other.id)).toBe(codes.length);
+  });
+});
+
+/** The authenticator key a setup page shows. */
+function keyOn(page: string): string {
+  return /id="totp-key">([^<]+)</.exec(page)?.[1]?.replaceAll(" ", "") ?? "";
+}
+
+describe("authenticator setup", () => {
+  it("shouldShowEachBrowserAKeyOnlyItHasSeen", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const attacker = new Browser(app.handler);
+    const owner = new Browser(app.handler);
+    await signIn(attacker, user.email);
+    await signIn(owner, user.email);
+
+    const attackerPage = await (await attacker.get("/account/mfa/setup")).text();
+    const planted = keyOn(attackerPage);
+    const shown = keyOn(await (await owner.get("/account/mfa/setup")).text());
+
+    expect(planted).not.toBe("");
+    expect(shown).not.toBe(planted);
+    expect(keyOn(await (await owner.get("/account/mfa/setup")).text())).toBe(shown);
+    expect(await app.store.mfa.findTotp(user.id)).toBeUndefined();
+    expect((await enroll(app, owner)).secret).toBe(shown);
+    const late = await attacker.post("/account/mfa/setup", {
+      csrf: csrfOf(attackerPage),
+      code: await codeAt(app, planted),
+    });
+    expect(late.status).toBe(303);
+    const box = await createSecretBox("s".repeat(44));
+    expect(await box.open((await app.store.mfa.findTotp(user.id))?.encryptedSecret ?? "", `totp:${user.id}`)).toBe(
+      shown,
+    );
+  });
+
+  it("shouldNotShowASignInTheKeyStartedOnTheAccountPage", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const other = new Browser(app.handler);
+    await signIn(other, user.email);
+    const planted = keyOn(await (await other.get("/account/mfa/setup")).text());
+    await app.store.settings.set(MFA_REQUIRED_SETTING, true);
+    const browser = new Browser(app.handler);
+
+    const location = await passwordStep(browser);
+    const shown = keyOn(await (await browser.get(location)).text());
+
+    expect(shown).not.toBe("");
+    expect(shown).not.toBe(planted);
+    expect(keyOn(await (await browser.get(location)).text())).toBe(shown);
+    expect(await app.store.mfa.findTotp(user.id)).toBeUndefined();
+    expect((await enterCode(browser, location, await codeAt(app, planted))).status).toBe(400);
+    expect((await enterCode(browser, location, await codeAt(app, shown))).status).toBe(200);
+  });
+
+  it("shouldTakeOneOfTwoConfirmationsOfOneSetupAndKeepTheCodesItShowed", async () => {
+    const signer = await createSigner("s".repeat(44), "recovery_code");
+    const app = await instance();
+    const user = await addUser(app);
+    const browser = new Browser(app.handler);
+    await signIn(browser, user.email);
+    const page = await (await browser.get("/account/mfa/setup")).text();
+    const form = { csrf: csrfOf(page), code: await codeAt(app, keyOn(page)) };
+
+    const responses = await Promise.all([
+      browser.post("/account/mfa/setup", form),
+      browser.post("/account/mfa/setup", form),
+    ]);
+
+    expect(responses.map((response) => response.status).toSorted()).toEqual([200, 303]);
+    const shown = recoveryCodesOf(await (responses.find((response) => response.status === 200)?.text() ?? ""));
+    expect(shown).not.toHaveLength(0);
+    expect(await app.store.mfa.countRecoveryCodes(user.id)).toBe(shown.length);
+    const used = await Promise.all(
+      shown.map(async (code) =>
+        app.store.mfa.useRecoveryCode(
+          user.id,
+          (await hashRecoveryCode(signer, user.id, code)) ?? "",
+          audit("user.mfa_recovery_used"),
+        ),
+      ),
+    );
+    expect(used.every(Boolean)).toBe(true);
+    expect((await app.store.audit.list({ action: "user.mfa_enabled", limit: 10, offset: 0 })).total).toBe(1);
   });
 });

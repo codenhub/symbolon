@@ -5,6 +5,7 @@ import {
   matchTotp,
   randomId,
   sha256,
+  StoreError,
   type AuditEntry,
   type Store,
 } from "@symbolon/core";
@@ -45,71 +46,83 @@ function totpContext(userId: string): string {
 }
 
 /**
- * The secret of a user's authenticator that is not confirmed yet, starting one when there is none, so reloading
- * the setup page shows the same key.
+ * Starts setting up an authenticator: a new secret, sealed for this user, to keep with the browser flow that shows
+ * it until a code confirms it. It is not stored for the user, so no other browser or sign-in ever shows it.
  *
  * @param context - The request.
  * @param userId - The user.
- * @returns The secret, as base32, or `undefined` when the user already has a confirmed authenticator.
+ * @returns The sealed secret.
  */
-export async function pendingTotpSecret(context: Context, userId: string): Promise<string | undefined> {
-  const { store, box } = context.services;
-  const factor = await store.mfa.findTotp(userId);
-  if (factor?.isConfirmed === true) {
-    return undefined;
-  }
-  if (factor !== undefined) {
-    return box.open(factor.encryptedSecret, totpContext(userId));
-  }
-  const secret = generateTotpSecret();
-  await store.mfa.startTotp({
-    userId,
-    encryptedSecret: await box.seal(secret, totpContext(userId)),
-    isConfirmed: false,
-    lastStep: 0,
-    createdAt: context.now,
-  });
-  return secret;
+export async function startTotp(context: Context, userId: string): Promise<string> {
+  return context.services.box.seal(generateTotpSecret(), totpContext(userId));
 }
 
 /**
- * Confirms a user's pending authenticator with a code from it, and gives them recovery codes.
+ * Opens a secret {@link startTotp} sealed, to show it.
  *
  * @param context - The request.
- * @param userId - The user.
- * @param code - The code typed.
- * @param audit - The entry to record with the change.
- * @returns The recovery codes, shown once, or `undefined` when the code is wrong or nothing is pending.
+ * @param userId - The user it was sealed for.
+ * @param sealed - The sealed secret.
+ * @returns The secret, as base32.
+ */
+export async function openTotp(context: Context, userId: string, sealed: string): Promise<string> {
+  return context.services.box.open(sealed, totpContext(userId));
+}
+
+/**
+ * Adds a user's authenticator once a code from it confirms it, and gives them recovery codes.
+ *
+ * @param context - The request.
+ * @param options - Whose authenticator, its secret as {@link startTotp} sealed it, the code typed, and the entry to
+ *   record with the change.
+ * @returns The recovery codes, shown once; `wrong` when the code is wrong; `enrolled` when the user has an
+ *   authenticator already, such as one another browser added meanwhile.
  */
 export async function confirmTotp(
   context: Context,
-  userId: string,
-  code: string,
-  audit: AuditEntry,
-): Promise<readonly string[] | undefined> {
-  const { store, box } = context.services;
-  const factor = await store.mfa.findTotp(userId);
-  if (factor === undefined || factor.isConfirmed) {
-    return undefined;
-  }
-  const secret = await box.open(factor.encryptedSecret, totpContext(userId));
-  const step = await matchTotp(secret, code, context.now, 0);
+  options: {
+    readonly userId: string;
+    readonly sealed: string;
+    readonly code: string;
+    readonly audit: AuditEntry;
+  },
+): Promise<readonly string[] | "wrong" | "enrolled"> {
+  const { userId, sealed } = options;
+  const step = await matchTotp(await openTotp(context, userId, sealed), options.code, context.now, 0);
   if (step === undefined) {
-    return undefined;
+    return "wrong";
   }
   const codes = generateRecoveryCodes();
-  await store.mfa.confirmTotp(userId, step, await recoveryHashes(codes), audit);
+  try {
+    await context.services.store.mfa.enrollTotp(
+      { userId, encryptedSecret: sealed, lastStep: step, createdAt: context.now },
+      await recoveryHashes(context, userId, codes),
+      options.audit,
+    );
+  } catch (error) {
+    if (error instanceof StoreError && error.code === "already_enrolled") {
+      return "enrolled";
+    }
+    throw error;
+  }
   return codes;
 }
 
 /**
- * Digests recovery codes for storage.
+ * Digests a user's recovery codes for storage.
  *
+ * @param context - The request.
+ * @param userId - The user the codes belong to.
  * @param codes - The codes as shown.
  * @returns Their digests.
  */
-export async function recoveryHashes(codes: readonly string[]): Promise<readonly string[]> {
-  const hashes = await Promise.all(codes.map(async (code) => hashRecoveryCode(code)));
+export async function recoveryHashes(
+  context: Context,
+  userId: string,
+  codes: readonly string[],
+): Promise<readonly string[]> {
+  const { recoveryCodes } = context.services;
+  const hashes = await Promise.all(codes.map(async (code) => hashRecoveryCode(recoveryCodes, userId, code)));
   return hashes.filter((hash) => hash !== undefined);
 }
 
@@ -138,7 +151,7 @@ export async function checkSecondFactor(
     // Atomic: two requests with the same code cannot both pass.
     return (await store.mfa.useTotpStep(userId, step)) ? ["pwd", "otp", "mfa"] : undefined;
   }
-  const hash = await hashRecoveryCode(code);
+  const hash = await hashRecoveryCode(context.services.recoveryCodes, userId, code);
   if (hash === undefined) {
     return undefined;
   }
@@ -166,30 +179,66 @@ export async function isMfaLocked(context: Context, userId: string): Promise<boo
   return count >= MFA_FAILURES_PER_USER;
 }
 
+/** A code check that holds its place in the sign-in's and the user's counters until its answer is known. */
+export interface CodeAttempt {
+  /**
+   * Keeps the attempt counted and records the wrong code.
+   *
+   * @returns Whether the sign-in may try again.
+   */
+  failed(): Promise<boolean>;
+  /** Takes the attempt back from the user's counter. */
+  succeeded(): Promise<void>;
+}
+
 /**
- * Counts a wrong code against a sign-in and its user.
+ * Counts a code attempt against a sign-in and its user before the code is checked, so codes sent at once cannot
+ * all pass a count none of them has made yet.
  *
  * @param context - The request.
  * @param userId - The user.
  * @param signInId - The sign-in flow's id.
- * @returns Whether the sign-in may try again.
+ * @returns The attempt to settle once the code is checked, or `undefined` when the sign-in or the user has tried
+ *   too many wrong codes. A refused attempt is taken back from the counters it was within.
  */
-export async function countMfaFailure(context: Context, userId: string, signInId: string): Promise<boolean> {
+export async function beginCodeAttempt(
+  context: Context,
+  userId: string,
+  signInId: string,
+): Promise<CodeAttempt | undefined> {
   const { store } = context.services;
-  const [forSignIn] = await Promise.all([
-    store.rateLimits.hit(`mfa_sign_in:${await sha256(signInId)}`, MFA_FAILURE_WINDOW_SECONDS, context.now),
-    store.rateLimits.hit(await userFailuresKey(userId), MFA_FAILURE_WINDOW_SECONDS, context.now),
+  const signInKey = `mfa_sign_in:${await sha256(signInId)}`;
+  const userKey = await userFailuresKey(userId);
+  const [forSignIn, forUser] = await Promise.all([
+    store.rateLimits.hit(signInKey, MFA_FAILURE_WINDOW_SECONDS, context.now),
+    store.rateLimits.hit(userKey, MFA_FAILURE_WINDOW_SECONDS, context.now),
   ]);
-  await store.audit.record({
-    id: randomId(),
-    at: context.now,
-    action: "user.mfa_failed",
-    actor: { type: "anonymous" },
-    targetType: "user",
-    targetId: userId,
-    ip: context.ip,
-  });
-  return forSignIn.count < MFA_ATTEMPTS_PER_SIGN_IN && !(await isMfaLocked(context, userId));
+  const isSignInOver = forSignIn.count > MFA_ATTEMPTS_PER_SIGN_IN;
+  const isUserOver = forUser.count > MFA_FAILURES_PER_USER;
+  if (isSignInOver || isUserOver) {
+    await Promise.all([
+      isSignInOver ? undefined : store.rateLimits.release(signInKey, forSignIn.resetAt),
+      isUserOver ? undefined : store.rateLimits.release(userKey, forUser.resetAt),
+    ]);
+    return undefined;
+  }
+  return {
+    async failed() {
+      await store.audit.record({
+        id: randomId(),
+        at: context.now,
+        action: "user.mfa_failed",
+        actor: { type: "anonymous" },
+        targetType: "user",
+        targetId: userId,
+        ip: context.ip,
+      });
+      return forSignIn.count < MFA_ATTEMPTS_PER_SIGN_IN && forUser.count < MFA_FAILURES_PER_USER;
+    },
+    async succeeded() {
+      await store.rateLimits.release(userKey, forUser.resetAt);
+    },
+  };
 }
 
 async function userFailuresKey(userId: string): Promise<string> {

@@ -6,6 +6,9 @@ import type { ProviderKeys, SigningKeys } from "../signing-keys";
 /** The scope that releases the `roles` claim, offered to the apps an admin allows it (decision 9 of the 0.1 plan). */
 export const ROLES_SCOPE = "roles";
 
+/** The longest refresh-token lifetime an app may have, in seconds: `@codenhub/oidc`'s own maximum. */
+export const REFRESH_TOKEN_MAX_SECONDS = 365 * 86_400;
+
 /**
  * The client address of each request handed to the provider, which the provider's callbacks receive without it:
  * the route that calls the provider sets it.
@@ -95,6 +98,9 @@ export function createOidcProvider(options: OidcProviderOptions): () => Promise<
   const build = (keys: ProviderKeys): Provider =>
     createProvider({
       issuer: options.config.issuer,
+      // Lets dev mode's `http://localhost` issuer serve the OpenID routes; the provider still refuses `http` on
+      // any host other than a loopback one, and loadConfig refuses `http` outside dev mode.
+      allowInsecureLoopback: options.config.isDevMode,
       signingKeys: keys.signingKeys,
       verificationKeys: keys.verificationKeys,
       store: {

@@ -2,9 +2,9 @@ import { object, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type AuditEntry, type User } from "@symbolon/core";
 
 import { storeError } from "../admin/layout";
-import { countSignInFailure, forgetSignInFailures, maySignIn } from "../limits";
+import { beginSignIn } from "../limits";
 import { endingEverySession } from "../oidc/logout";
-import { pendingInvitations } from "../registration";
+import { pendingInvitations, type Invitation } from "../registration";
 import type { SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
@@ -15,8 +15,8 @@ import { page } from "./layout";
 // A password's UTF-16 length bound, before the hasher sees it.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
 const MAX_EMAIL_LENGTH = 320;
-// The audit entries about a user are read a page at a time.
-const AUDIT_PAGE = 500;
+// The audit entries about a user, and the invitations they sent, are read a page at a time.
+const EXPORT_PAGE = 500;
 
 const deleteForm = searchParams(
   object({
@@ -39,12 +39,28 @@ function time(seconds: number | undefined): string | undefined {
 
 async function auditAbout(context: Context, userId: string): Promise<AuditEntry[]> {
   const entries: AuditEntry[] = [];
-  for (let offset = 0; ; offset += AUDIT_PAGE) {
+  for (let offset = 0; ; offset += EXPORT_PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- each page starts where the one before ended.
-    const found = await context.services.store.audit.list({ subjectId: userId, limit: AUDIT_PAGE, offset });
+    const found = await context.services.store.audit.list({ subjectId: userId, limit: EXPORT_PAGE, offset });
     entries.push(...found.items);
-    if (found.items.length < AUDIT_PAGE) {
+    if (found.items.length < EXPORT_PAGE) {
       return entries;
+    }
+  }
+}
+
+async function invitationsBy(context: Context, userId: string): Promise<Invitation[]> {
+  const invitations: Invitation[] = [];
+  for (let offset = 0; ; offset += EXPORT_PAGE) {
+    // oxlint-disable-next-line no-await-in-loop -- each page starts where the one before ended.
+    const found = await pendingInvitations(
+      context.services.store,
+      { sentBy: userId, limit: EXPORT_PAGE, offset },
+      context.now,
+    );
+    invitations.push(...found.items.map(({ invitation }) => invitation));
+    if (offset + EXPORT_PAGE >= found.total) {
+      return invitations;
     }
   }
 }
@@ -61,7 +77,7 @@ async function accountData(context: Context, user: User): Promise<unknown> {
     store.sessions.listForUser(user.id),
     store.consents.listForUser(user.id),
     store.apps.list(),
-    pendingInvitations(store, context.now),
+    invitationsBy(context, user.id),
     auditAbout(context, user.id),
   ]);
   const hasTotp = factor?.isConfirmed === true;
@@ -97,9 +113,11 @@ async function accountData(context: Context, user: User): Promise<unknown> {
       allowedAt: time(consent.createdAt),
       updatedAt: time(consent.updatedAt),
     })),
-    invitations: invitations
-      .filter(({ invitation }) => invitation.invitedBy === user.id)
-      .map(({ invitation }) => ({ id: invitation.id, email: invitation.email, expiresAt: time(invitation.expiresAt) })),
+    invitations: invitations.map((invitation) => ({
+      id: invitation.id,
+      email: invitation.email,
+      expiresAt: time(invitation.expiresAt),
+    })),
     audit: audit.map((entry) => ({
       at: time(entry.at),
       action: entry.action,
@@ -200,7 +218,8 @@ export const accountDataRoutes: readonly AppRoute[] = [
       }
       // The password guards an end that cannot be undone, and counts against the sign-in limits like one typed
       // at sign-in, so a stolen session cannot guess it.
-      if (!(await maySignIn(context, user.email))) {
+      const attempt = await beginSignIn(context, user.email);
+      if (attempt === undefined) {
         return deletePage(context, {}, 429, t("login.tooMany"));
       }
       const found = await store.users.findById(user.id);
@@ -216,10 +235,10 @@ export const accountDataRoutes: readonly AppRoute[] = [
           ip: context.ip,
           details: { reason: "wrong_password" },
         });
-        await countSignInFailure(context, user.email);
+        await attempt.failed();
         return deletePage(context, { password: t("deleteAccount.wrongPassword") }, 400);
       }
-      await forgetSignInFailures(context, user.email);
+      await attempt.succeeded();
       try {
         // The entry keeps no address: the deletion clears the user's from every entry about them.
         await endingEverySession(context, user.id, () =>
