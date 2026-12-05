@@ -1,6 +1,9 @@
 import type { ClientRecord, OidcStore } from "@codenhub/oidc/provider";
 import { StoreError, type App, type AuditEntry, type Session, type Store, type User } from "@symbolon/core";
 
+import { MIGRATIONS, MIGRATIONS_TABLE } from "../migrations";
+import type { SqlValue } from "../sql";
+
 /** One behavior every store adapter must have. */
 export interface StoreConformanceCase {
   /** What the case checks, usable as a test title. */
@@ -936,3 +939,93 @@ export function oidcStoreFor(store: Store, clients: readonly ClientRecord[]): Oi
 export function isOidcRecordCase(name: string): boolean {
   return !name.startsWith("findClient");
 }
+
+/** A database no store has opened yet, which an upgrade case fills as an earlier release would have. */
+export interface UpgradeDatabase {
+  /** Which statements of each migration the database runs. */
+  readonly dialect: "sqlite" | "postgres";
+  /**
+   * Runs one statement on the database.
+   *
+   * @param statement - The SQL, with `?` placeholders.
+   * @param params - One value per placeholder, in order.
+   */
+  exec(statement: string, params?: readonly SqlValue[]): Promise<void>;
+  /**
+   * Opens a store on the database, without migrating it. The caller closes it, and the database.
+   *
+   * @returns The store.
+   */
+  open(): Promise<Store>;
+}
+
+/** One behavior every store adapter must have when it migrates a database that already holds rows. */
+export interface StoreUpgradeCase {
+  /** What the case checks, usable as a test title. */
+  readonly name: string;
+  /**
+   * Runs the case against an empty database.
+   *
+   * @param database - A database no other case has used.
+   * @throws {Error} When the upgrade does not behave as the case requires.
+   */
+  run(database: UpgradeDatabase): Promise<void>;
+}
+
+/** Applies, and records as applied, every migration before `id`, as a release without it would have. */
+async function migrateUntil(database: UpgradeDatabase, id: string): Promise<void> {
+  const index = MIGRATIONS.findIndex((migration) => migration.id === id);
+  check(index !== -1, `no migration ${id}`);
+  await database.exec(`CREATE TABLE ${MIGRATIONS_TABLE} (id TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)`);
+  for (const migration of MIGRATIONS.slice(0, index)) {
+    for (const statement of migration[database.dialect]) {
+      // oxlint-disable-next-line no-await-in-loop -- statements apply in order.
+      await database.exec(statement);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- recorded after its statements.
+    await database.exec(`INSERT INTO ${MIGRATIONS_TABLE} (id, applied_at) VALUES (?, 0)`, [migration.id]);
+  }
+}
+
+/** The cases every adapter runs against a database an earlier release left, with rows in it. */
+export const storeUpgradeCases: readonly StoreUpgradeCase[] = [
+  {
+    name: "upgrading moves an invitation's sender from its data to its token, and drops one whose sender is gone",
+    async run(database) {
+      await migrateUntil(database, "0005_one_time_token_creator");
+      await database.exec(
+        `INSERT INTO users (id, email, is_email_verified, name, status, created_at, updated_at)
+         VALUES ('sender', 'sender@example.test', 1, '', 'active', 0, 0)`,
+      );
+      const insert = async (hash: string, purpose: string, data: object, createdAt: number): Promise<void> =>
+        database.exec(
+          "INSERT INTO one_time_tokens (hash, purpose, user_id, data, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [hash, purpose, purpose === "invitation" ? null : "sender", JSON.stringify(data), createdAt, NOW + 60],
+        );
+      const invitation = (id: string, invitedBy?: string): object => ({
+        id,
+        email: `${id}@example.test`,
+        roles: [],
+        invitedBy,
+      });
+      await insert("sent", "invitation", invitation("sent", "sender"), NOW + 1);
+      await insert("orphaned", "invitation", invitation("orphaned", "gone"), NOW + 2);
+      await insert("sign-up", "invitation", invitation("sign-up"), NOW + 3);
+      await insert("verify", "email_verification", { email: "sender@example.test" }, NOW + 4);
+
+      const store = await database.open();
+      await store.migrate();
+
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 10, offset: 0 }, NOW);
+      same(
+        page.items.map((token) => [token.hash, token.createdBy]),
+        [["sent", "sender"]],
+        "the sender moved to the token",
+      );
+      check((await store.oneTimeTokens.find("orphaned", "invitation", NOW)) === undefined, "an orphan dropped");
+      const signUp = await store.oneTimeTokens.find("sign-up", "invitation", NOW);
+      check(signUp !== undefined && signUp.createdBy === undefined, "a sign-up kept, without a sender");
+      check(await store.oneTimeTokens.hasLive("email_verification", NOW), "other tokens kept");
+    },
+  },
+];

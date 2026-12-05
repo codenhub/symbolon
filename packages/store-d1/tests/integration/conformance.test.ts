@@ -1,6 +1,6 @@
 import { storeConformanceCases as oidcConformanceCases } from "@codenhub/oidc/testing";
 import type { Store } from "@symbolon/core";
-import { isOidcRecordCase, oidcStoreFor, storeConformanceCases } from "@symbolon/store/testing";
+import { isOidcRecordCase, oidcStoreFor, storeConformanceCases, storeUpgradeCases } from "@symbolon/store/testing";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, it } from "vitest";
 
@@ -16,12 +16,15 @@ describe("createD1Store", () => {
     worker = undefined;
   });
 
-  async function freshStore(): Promise<Store> {
+  async function freshDatabase(): Promise<D1DatabaseLike> {
     worker = new Miniflare(
       convertV4MiniflareOptions({ modules: true, script: "export default {}", d1Databases: ["DB"] }),
     );
-    const db = (await worker.getD1Database("DB")) as unknown as D1DatabaseLike;
-    const store = createD1Store(db);
+    return (await worker.getD1Database("DB")) as unknown as D1DatabaseLike;
+  }
+
+  async function freshStore(): Promise<Store> {
+    const store = createD1Store(await freshDatabase());
     await store.migrate();
     return store;
   }
@@ -37,6 +40,26 @@ describe("createD1Store", () => {
       it(conformanceCase.name, async () => {
         const store = await freshStore();
         await conformanceCase.run(({ clients }) => oidcStoreFor(store, clients));
+      });
+    }
+  });
+
+  describe("when upgrading", () => {
+    for (const upgradeCase of storeUpgradeCases) {
+      it(upgradeCase.name, async () => {
+        const db = await freshDatabase();
+        await upgradeCase.run({
+          dialect: "sqlite",
+          async exec(statement, params = []) {
+            await db
+              .prepare(statement)
+              .bind(...params)
+              .run();
+          },
+          async open() {
+            return createD1Store(db);
+          },
+        });
       });
     }
   });
