@@ -46,6 +46,9 @@ import {
   type SqlStatement,
 } from "./sql";
 
+// The most rows one purge statement deletes, so a backlog stays well within D1's limits on one query.
+const PURGE_BATCH_SIZE = 500;
+
 /** What an adapter provides besides its driver: the parts that differ by database. */
 export interface SqlStoreLifecycle {
   /** Applies pending migrations. */
@@ -84,6 +87,13 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
   const first = async (statement: SqlStatement): Promise<SqlRow | undefined> => (await all(statement))[0];
   const audited = (statements: readonly SqlStatement[], audit: AuditEntry | undefined): readonly SqlStatement[] =>
     audit === undefined ? statements : [...statements, auditInsert(audit)];
+  // A removal is recorded only when `exists` holds, so removing what is already gone writes no second entry. The
+  // entry goes first, while the condition still sees what the statements are about to remove.
+  const removing = (
+    exists: SqlStatement,
+    audit: AuditEntry | undefined,
+    statements: readonly SqlStatement[],
+  ): readonly SqlStatement[] => (audit === undefined ? statements : [auditInsertIf(audit, exists), ...statements]);
 
   return {
     migrate: () => lifecycle.migrate(),
@@ -334,7 +344,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         );
       },
       async delete(id, audit) {
-        await batch(audited([sql`DELETE FROM sessions WHERE id = ${id}`], audit));
+        await batch(
+          removing(sql`EXISTS (SELECT 1 FROM sessions WHERE id = ${id})`, audit, [
+            sql`DELETE FROM sessions WHERE id = ${id}`,
+          ]),
+        );
       },
       async deleteForUser(userId, exceptId, audit) {
         const condition =
@@ -411,10 +425,12 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         await batch([appExists(clientId), insertSecret(clientId, secret), auditInsert(audit)]);
       },
       async removeSecret(clientId, secretId, audit) {
-        await batch([
-          sql`DELETE FROM app_secrets WHERE client_id = ${clientId} AND id = ${secretId}`,
-          auditInsert(audit),
-        ]);
+        const where = sql`client_id = ${clientId} AND id = ${secretId}`;
+        await batch(
+          removing(sql`EXISTS (SELECT 1 FROM app_secrets WHERE ${frag(where)})`, audit, [
+            sql`DELETE FROM app_secrets WHERE ${frag(where)}`,
+          ]),
+        );
       },
       async delete(clientId, audit) {
         await batch([
@@ -457,11 +473,16 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         ]);
       },
       async revoke(userId, clientId, audit) {
-        await batch([
-          sql`DELETE FROM consents WHERE user_id = ${userId} AND client_id = ${clientId}`,
-          ...revokeGrants(sql`subject = ${userId} AND client_id = ${clientId}`, audit.at),
-          auditInsert(audit),
-        ]);
+        const granted = sql`subject = ${userId} AND client_id = ${clientId}`;
+        // Recorded when it withdraws a consent or revokes a token, such as one a first-party app got without one.
+        const removes = sql`EXISTS (SELECT 1 FROM consents WHERE user_id = ${userId} AND client_id = ${clientId})
+                            OR ${frag(liveGrantExists(granted))}`;
+        await batch(
+          removing(removes, audit, [
+            sql`DELETE FROM consents WHERE user_id = ${userId} AND client_id = ${clientId}`,
+            ...revokeGrants(granted, audit.at),
+          ]),
+        );
       },
     },
 
@@ -489,8 +510,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         ]);
       },
       async deleteRetired(before, audit) {
+        const where = sql`state = 'retired' AND state_changed_at < ${before}`;
         await batch(
-          audited([sql`DELETE FROM signing_keys WHERE state = 'retired' AND state_changed_at < ${before}`], audit),
+          removing(sql`EXISTS (SELECT 1 FROM signing_keys WHERE ${frag(where)})`, audit, [
+            sql`DELETE FROM signing_keys WHERE ${frag(where)}`,
+          ]),
         );
       },
     },
@@ -583,11 +607,14 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         return row !== undefined;
       },
       async removeTotp(userId, audit) {
-        await batch([
-          sql`DELETE FROM totp_factors WHERE user_id = ${userId}`,
-          sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`,
-          auditInsert(audit),
-        ]);
+        const exists = sql`EXISTS (SELECT 1 FROM totp_factors WHERE user_id = ${userId})
+                           OR EXISTS (SELECT 1 FROM recovery_codes WHERE user_id = ${userId})`;
+        await batch(
+          removing(exists, audit, [
+            sql`DELETE FROM totp_factors WHERE user_id = ${userId}`,
+            sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`,
+          ]),
+        );
       },
       async replaceRecoveryCodes(userId, hashes, audit) {
         await batch([...replaceRecoveryCodes(userId, hashes), auditInsert(audit)]);
@@ -639,6 +666,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
               RETURNING count, reset_at`,
         );
         return { count: num(row?.["count"]), resetAt: num(row?.["reset_at"]) };
+      },
+      async release(key, resetAt) {
+        await all(
+          sql`UPDATE rate_limits SET count = count - 1 WHERE key = ${key} AND reset_at = ${resetAt} AND count > 0`,
+        );
       },
       async peek(key, now) {
         const row = await first(sql`SELECT count FROM rate_limits WHERE key = ${key} AND reset_at > ${now}`);
@@ -723,16 +755,32 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       },
     },
 
-    async purge({ now, revokedGrantRetention }) {
-      await batch([
-        sql`DELETE FROM sessions WHERE expires_at <= ${now}`,
-        sql`DELETE FROM one_time_tokens WHERE expires_at <= ${now}`,
-        sql`DELETE FROM flows WHERE expires_at <= ${now}`,
-        sql`DELETE FROM rate_limits WHERE reset_at <= ${now}`,
-        sql`DELETE FROM oidc_interactions WHERE expires_at <= ${now}`,
-        ...OIDC_TOKEN_TABLES.map((table) => sql`DELETE FROM ${raw(table)} WHERE expires_at <= ${now}`),
-        sql`DELETE FROM oidc_revoked_grants WHERE revoked_at <= ${now - revokedGrantRetention}`,
-      ]);
+    async purge({ now, revokedGrantRetention, batchSize = PURGE_BATCH_SIZE }) {
+      const expired: readonly (readonly [table: string, key: string, column: string, until: number])[] = [
+        ["sessions", "id", "expires_at", now],
+        ["one_time_tokens", "hash", "expires_at", now],
+        ["flows", "hash", "expires_at", now],
+        ["rate_limits", "key", "reset_at", now],
+        ["oidc_interactions", "key", "expires_at", now],
+        ...OIDC_TOKEN_TABLES.map((table) => [table, "key", "expires_at", now] as const),
+        ["oidc_revoked_grants", "grant_id", "revoked_at", now - revokedGrantRetention],
+      ];
+      for (const [table, key, column, until] of expired) {
+        // A batch at a time, by primary key, which every database can delete by; a short batch means none is left.
+        // The outer condition rechecks expiry: on PostgreSQL a row the subquery picked can be made live again, such
+        // as a rate-limit counter restarted by a sign-in attempt, before the delete reaches it, and must then stay. The
+        // batch it leaves short ends this run early, and the next purge takes what is left.
+        let deleted = batchSize;
+        while (deleted === batchSize) {
+          // oxlint-disable-next-line no-await-in-loop -- whether to go on depends on the last batch, and one statement at a time keeps the purge light on a database serving sign-ins.
+          const rows = await all(
+            sql`DELETE FROM ${raw(table)} WHERE ${raw(key)} IN (
+                  SELECT ${raw(key)} FROM ${raw(table)} WHERE ${raw(column)} <= ${until} LIMIT ${batchSize}
+                ) AND ${raw(column)} <= ${until} RETURNING ${raw(key)}`,
+          );
+          deleted = rows.length;
+        }
+      }
     },
   };
 
@@ -794,6 +842,15 @@ function revokeGrants(condition: SqlStatement, at: number): readonly SqlStatemen
   );
 }
 
+// Whether a token matching the condition belongs to a grant not revoked yet, which `revokeGrants` would revoke.
+function liveGrantExists(condition: SqlStatement): SqlStatement {
+  const grants = OIDC_TOKEN_TABLES.map(
+    (table) => sql`SELECT grant_id FROM ${raw(table)} WHERE ${frag(condition)}`,
+  ).reduce((union, next) => sql`${frag(union)} UNION ALL ${frag(next)}`);
+  return sql`EXISTS (SELECT 1 FROM (${frag(grants)}) AS granted
+                     WHERE grant_id NOT IN (SELECT grant_id FROM oidc_revoked_grants))`;
+}
+
 function userExists(id: string): SqlStatement {
   return assertThat("not_found", sql`EXISTS (SELECT 1 FROM users WHERE id = ${id})`);
 }
@@ -820,10 +877,25 @@ function lastOwnerGuard(userId: string): SqlStatement {
   return assertThat("last_owner", sql`NOT ${frag(isActiveOwner)} OR ${frag(activeOwnerExists(userId))}`);
 }
 
+/** D1 binds at most 100 values a statement; a statement taking a list binds one more value beside it. */
+const MAX_LIST_LENGTH = 99;
+
+/**
+ * One statement per slice of `ids` short enough to bind, none when empty. Duplicates are dropped first, so no two
+ * slices insert the same row.
+ */
+function inChunks(ids: readonly string[], statement: (chunk: readonly string[]) => SqlStatement): SqlStatement[] {
+  const unique = [...new Set(ids)];
+  return Array.from({ length: Math.ceil(unique.length / MAX_LIST_LENGTH) }, (_, index) =>
+    statement(unique.slice(index * MAX_LIST_LENGTH, (index + 1) * MAX_LIST_LENGTH)),
+  );
+}
+
 function insertUserRoles(userId: string, roleIds: readonly string[]): readonly SqlStatement[] {
-  return roleIds.length === 0
-    ? []
-    : [sql`INSERT INTO user_roles (user_id, role_id) SELECT ${userId}, id FROM roles WHERE id IN (${roleIds})`];
+  return inChunks(
+    roleIds,
+    (chunk) => sql`INSERT INTO user_roles (user_id, role_id) SELECT ${userId}, id FROM roles WHERE id IN (${chunk})`,
+  );
 }
 
 function insertAppAccess(
@@ -832,12 +904,16 @@ function insertAppAccess(
   userIds: readonly string[],
 ): readonly SqlStatement[] {
   return [
-    ...(roleIds.length === 0
-      ? []
-      : [sql`INSERT INTO app_roles (client_id, role_id) SELECT ${clientId}, id FROM roles WHERE id IN (${roleIds})`]),
-    ...(userIds.length === 0
-      ? []
-      : [sql`INSERT INTO app_users (client_id, user_id) SELECT ${clientId}, id FROM users WHERE id IN (${userIds})`]),
+    ...inChunks(
+      roleIds,
+      (chunk) =>
+        sql`INSERT INTO app_roles (client_id, role_id) SELECT ${clientId}, id FROM roles WHERE id IN (${chunk})`,
+    ),
+    ...inChunks(
+      userIds,
+      (chunk) =>
+        sql`INSERT INTO app_users (client_id, user_id) SELECT ${clientId}, id FROM users WHERE id IN (${chunk})`,
+    ),
   ];
 }
 

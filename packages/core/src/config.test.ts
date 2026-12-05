@@ -42,6 +42,16 @@ describe("loadConfig", () => {
     );
   });
 
+  it.each([
+    ["https://10.0.0.5", {}],
+    ["https://[::1]", {}],
+    ["http://127.0.0.1:3000", { SYMBOLON_DEV_MODE: "true" }],
+  ])("shouldSayTheIssuer%sNeedsAHostName", (written, mode) => {
+    expect(() => loadConfig({ SYMBOLON_ISSUER: written, SYMBOLON_SECRET: SECRET, ...mode })).toThrow(
+      /SYMBOLON_ISSUER: .*host name/,
+    );
+  });
+
   it("shouldAllowPlainHttpInDevMode", () => {
     const config = loadConfig({
       SYMBOLON_ISSUER: "http://localhost:3000",

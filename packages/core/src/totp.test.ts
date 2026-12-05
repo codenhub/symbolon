@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createSigner, sha256 } from "./crypto";
 import {
   fromBase32,
   generateRecoveryCodes,
@@ -83,15 +84,36 @@ describe("totpUri", () => {
 });
 
 describe("recovery codes", () => {
+  // Test values only.
+  const SECRET = "r".repeat(44);
+  const OTHER_SECRET = "q".repeat(44);
+
   it("shouldMakeDistinctCodesThatHashTheSameHoweverTyped", async () => {
+    const signer = await createSigner(SECRET, "recovery_code");
     const codes = generateRecoveryCodes();
 
     expect(new Set(codes).size).toBe(RECOVERY_CODE_COUNT);
     expect(codes.every((code) => /^[a-z2-7]{5}-[a-z2-7]{5}$/.test(code))).toBe(true);
     const [code = ""] = codes;
-    const hash = await hashRecoveryCode(code);
+    const hash = await hashRecoveryCode(signer, "user-1", code);
     expect(hash).toBeDefined();
-    expect(await hashRecoveryCode(` ${code.toUpperCase().replace("-", " ")} `)).toBe(hash);
-    expect(await hashRecoveryCode("123456")).toBeUndefined();
+    expect(await hashRecoveryCode(signer, "user-1", ` ${code.toUpperCase().replace("-", " ")} `)).toBe(hash);
+    expect(await hashRecoveryCode(signer, "user-1", "123456")).toBeUndefined();
+  });
+
+  it("shouldKeyTheDigestByTheMasterSecretAndTheUser", async () => {
+    const signer = await createSigner(SECRET, "recovery_code");
+    const [code = ""] = generateRecoveryCodes();
+    const clean = code.replace("-", "");
+
+    const hash = await hashRecoveryCode(signer, "user-1", code);
+
+    // Not a digest anyone can compute from the code alone, as an unsalted SHA-256 was.
+    expect(hash).not.toBe(await sha256(clean));
+    expect(hash).not.toBe(await sha256(`recovery:${clean}`));
+    // Bound to the user: the same code stored for another user is another digest.
+    expect(await hashRecoveryCode(signer, "user-2", code)).not.toBe(hash);
+    // And to the master secret.
+    expect(await hashRecoveryCode(await createSigner(OTHER_SECRET, "recovery_code"), "user-1", code)).not.toBe(hash);
   });
 });
