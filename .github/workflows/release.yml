@@ -97,7 +97,9 @@ jobs:
 
   # Release notes live in the GitHub Release. The workflow opens it as a draft, with the merged pull requests
   # listed, and the maintainer writes what operators need to know before publishing it. A draft is visible only
-  # to the repository's maintainers, so nothing unreviewed reaches operators.
+  # to the repository's maintainers, so no unreviewed notes reach operators. The image, `latest` included, is
+  # pushed before the draft opens, so a release an operator must act on, such as a manual migration, is
+  # announced in its pull request before the tag is pushed.
   notes:
     name: Draft the release notes
     needs: image
