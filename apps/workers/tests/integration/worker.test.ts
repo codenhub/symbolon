@@ -62,6 +62,8 @@ function start(bindings: Record<string, string>, outbound?: (request: Request) =
       compatibilityDate: "2026-07-01",
       d1Databases: ["DB"],
       bindings,
+      // Lets a test send the Worker a cron event, as Cloudflare does.
+      unsafeTriggerHandlers: true,
       ...(outbound === undefined ? {} : { outboundService: outbound }),
     }),
   );
@@ -183,6 +185,20 @@ describe("the Worker", () => {
     expect(wrong.status).toBe(401);
     expect(right.status).toBe(303);
     expect(right.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-symbolon="))).toBe(true);
+  });
+
+  it("shouldPurgeWhatExpiredOnItsSchedule", async () => {
+    const mf = start({ SYMBOLON_ISSUER: "https://id.example.com", SYMBOLON_SECRET: SECRET });
+    await mf.dispatchFetch("https://id.example.com/healthz");
+    const db = await mf.getD1Database("DB");
+    const insert = db.prepare("INSERT INTO flows (hash, data, expires_at) VALUES (?, ?, ?)");
+    await db.batch([insert.bind("expired", "x", 1), insert.bind("live", "x", 4_000_000_000)]);
+
+    const response = await mf.dispatchFetch("https://id.example.com/cdn-cgi/local/scheduled?cron=17+*+*+*+*");
+
+    expect(response.status).toBe(200);
+    const left = await db.prepare("SELECT hash FROM flows ORDER BY hash").all();
+    expect(left.results.map(({ hash }: { hash: string }) => hash)).toEqual(["live"]);
   });
 
   it("shouldRefuseToServeWithAnInvalidConfiguration", async () => {

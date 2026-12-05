@@ -387,6 +387,8 @@ export interface PurgeOptions {
   readonly now: number;
   /** How long to keep a revoked grant's marker after the revocation, in seconds. */
   readonly revokedGrantRetention: number;
+  /** The most rows one statement deletes, so a backlog stays within a database's limits on one query. 500 when omitted. */
+  readonly batchSize?: number | undefined;
 }
 
 /** Everything Symbolon keeps. Each database has an adapter that implements it. */
@@ -421,7 +423,11 @@ export interface Store {
   readonly flows: FlowStore;
   /** The OIDC provider's records. */
   readonly oidc: OidcRecordStore;
-  /** Deletes expired sessions, tokens, flows, OIDC records and counters. */
+  /**
+   * Deletes expired sessions, tokens, flows, OIDC records and counters, and revoked grants' markers past their
+   * retention, a batch at a time until none is left. Not atomic: a purge that fails midway leaves what it had not
+   * reached yet for the next one. Safe to run from several instances at once.
+   */
   purge(options: PurgeOptions): Promise<void>;
   /** Releases the connection. The store is unusable afterwards. */
   close(): Promise<void>;

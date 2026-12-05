@@ -1,8 +1,15 @@
 import { ConfigError, createLogger, loadConfig } from "@symbolon/core";
-import { createHandler, ensureSetupToken, setupTokenNotice } from "@symbolon/server";
+import {
+  createHandler,
+  ensureSetupToken,
+  purgeExpired,
+  PURGE_INTERVAL_SECONDS,
+  setupTokenNotice,
+} from "@symbolon/server";
 
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
+import { startPurging } from "./purge-timer";
 import { serve } from "./serve";
 import { sendSmtp } from "./smtp";
 
@@ -43,7 +50,15 @@ async function main(): Promise<void> {
     announce(setupTokenNotice(config.issuer, setupToken));
   }
 
+  // Every instance purges; a purge is safe to run from several at once.
+  const stopPurging = startPurging({
+    purge: async (now) => purgeExpired(store, now),
+    logger,
+    every: PURGE_INTERVAL_SECONDS,
+  });
+
   const shutdown = (): void => {
+    stopPurging();
     server.close(() => {
       void store.close();
     });
