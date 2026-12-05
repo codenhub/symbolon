@@ -336,6 +336,26 @@ describe("invitations", () => {
     expect((await userAt(app, "new@example.com"))?.roles).toEqual([]);
   });
 
+  it("shouldAlsoWriteTheSenderIntoTheDataForThePreviousRelease", async () => {
+    const app = await instance();
+    await setUpMail(app);
+    await setMode(app, "open");
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await browser.submit("/admin/users/invite", { email: "invited@example.com" });
+    await new Browser(app.handler).submit("/register", { email: "signed-up@example.com" });
+
+    const [invited, signedUp] = await Promise.all(
+      app.mail.map(async (mail) =>
+        app.store.oneTimeTokens.find(await sha256(tokenOf(linkIn(mail))), "invitation", START),
+      ),
+    );
+
+    const sender = (data = "{}") => (JSON.parse(data) as { invitedBy?: string }).invitedBy;
+    expect([invited?.createdBy, sender(invited?.data)]).toEqual([owner.id, owner.id]);
+    expect(signedUp).toBeDefined();
+    expect([signedUp?.createdBy, sender(signedUp?.data)]).toEqual([undefined, undefined]);
+  });
+
   it("shouldLetAnyUserInviteOnlyInInviteOnlyMode", async () => {
     const app = await instance();
     await setUpMail(app);

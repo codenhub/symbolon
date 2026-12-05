@@ -36,7 +36,7 @@ const invitationData = json(
     id: string({ min: 1, max: 64 }),
     email: string({ min: 1, max: 254 }),
     roles: optional(array(string({ min: 1, max: 64 }), { max: MAX_INVITED_ROLES })),
-    // Where the sender was kept before the token's own `createdBy`; still read, never trusted.
+    // The sender, for the previous release, which kept it here rather than in the token's `createdBy`; never trusted.
     invitedBy: optional(string({ min: 1, max: 64 })),
   }),
 );
@@ -184,7 +184,10 @@ export async function mailAccountLink(context: Context, settings: StoredMail, re
     {
       hash: await sha256(token),
       purpose: "invitation",
-      data: JSON.stringify({ id, email: request.email, roles }),
+      // `invitedBy` is kept for instances of the previous release during a rolling upgrade, which read the sender
+      // only from the data; it can be dropped in a later release. This release never trusts it: the sender comes
+      // only from `createdBy`.
+      data: JSON.stringify({ id, email: request.email, roles, invitedBy: invitedBy?.id }),
       createdBy: invitedBy?.id,
       createdAt: context.now,
       expiresAt: context.now + (invitedBy === undefined ? CONFIRM_LINK_SECONDS : INVITATION_LINK_SECONDS),

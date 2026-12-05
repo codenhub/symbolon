@@ -175,7 +175,7 @@ A new release may migrate the database. By default the Node.js server applies pe
 docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.1 node main.js migrate
 ```
 
-It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
+It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request. While instances of the previous release still run against the migrated database, the invitations they send are stored without their sender, so the account an invitation creates gets no roles: send invitations once every instance runs the new release.
 
 Take a [backup](#backups) before upgrading: migrations only move forward.
 
