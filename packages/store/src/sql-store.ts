@@ -569,26 +569,21 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         const row = await first(sql`SELECT * FROM totp_factors WHERE user_id = ${userId}`);
         return row === undefined ? undefined : toTotp(row);
       },
-      async startTotp(factor) {
+      async enrollTotp(factor, recoveryCodeHashes, audit) {
+        // Write batches run one at a time on every database, so of two enrollments the second finds the first's
+        // confirmed row here and is refused, even when both carry the same sealed secret, as a form sent twice does.
+        // The upsert replaces only an unconfirmed row an earlier version kept.
         await batch([
           assertThat(
             "already_enrolled",
             sql`NOT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = ${factor.userId} AND is_confirmed = 1)`,
           ),
-          sql`DELETE FROM totp_factors WHERE user_id = ${factor.userId}`,
           sql`INSERT INTO totp_factors (user_id, encrypted_secret, is_confirmed, last_step, created_at)
-              VALUES (${factor.userId}, ${factor.encryptedSecret}, ${bool(factor.isConfirmed)}, ${factor.lastStep},
-                      ${factor.createdAt})`,
-        ]);
-      },
-      async confirmTotp(userId, step, recoveryCodeHashes, audit) {
-        await batch([
-          assertThat(
-            "not_found",
-            sql`EXISTS (SELECT 1 FROM totp_factors WHERE user_id = ${userId} AND is_confirmed = 0)`,
-          ),
-          sql`UPDATE totp_factors SET is_confirmed = 1, last_step = ${step} WHERE user_id = ${userId}`,
-          ...replaceRecoveryCodes(userId, recoveryCodeHashes),
+              VALUES (${factor.userId}, ${factor.encryptedSecret}, 1, ${factor.lastStep}, ${factor.createdAt})
+              ON CONFLICT (user_id) DO UPDATE SET
+                encrypted_secret = excluded.encrypted_secret, is_confirmed = 1, last_step = excluded.last_step,
+                created_at = excluded.created_at`,
+          ...replaceRecoveryCodes(factor.userId, recoveryCodeHashes),
           auditInsert(audit),
         ]);
       },

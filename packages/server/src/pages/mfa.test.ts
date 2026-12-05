@@ -271,3 +271,89 @@ describe("second factor storage", () => {
     expect(await app.store.mfa.countRecoveryCodes(other.id)).toBe(codes.length);
   });
 });
+
+/** The authenticator key a setup page shows. */
+function keyOn(page: string): string {
+  return /id="totp-key">([^<]+)</.exec(page)?.[1]?.replaceAll(" ", "") ?? "";
+}
+
+describe("authenticator setup", () => {
+  it("shouldShowEachBrowserAKeyOnlyItHasSeen", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const attacker = new Browser(app.handler);
+    const owner = new Browser(app.handler);
+    await signIn(attacker, user.email);
+    await signIn(owner, user.email);
+
+    const attackerPage = await (await attacker.get("/account/mfa/setup")).text();
+    const planted = keyOn(attackerPage);
+    const shown = keyOn(await (await owner.get("/account/mfa/setup")).text());
+
+    expect(planted).not.toBe("");
+    expect(shown).not.toBe(planted);
+    expect(keyOn(await (await owner.get("/account/mfa/setup")).text())).toBe(shown);
+    expect(await app.store.mfa.findTotp(user.id)).toBeUndefined();
+    expect((await enroll(app, owner)).secret).toBe(shown);
+    const late = await attacker.post("/account/mfa/setup", {
+      csrf: csrfOf(attackerPage),
+      code: await codeAt(app, planted),
+    });
+    expect(late.status).toBe(303);
+    const box = await createSecretBox("s".repeat(44));
+    expect(await box.open((await app.store.mfa.findTotp(user.id))?.encryptedSecret ?? "", `totp:${user.id}`)).toBe(
+      shown,
+    );
+  });
+
+  it("shouldNotShowASignInTheKeyStartedOnTheAccountPage", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const other = new Browser(app.handler);
+    await signIn(other, user.email);
+    const planted = keyOn(await (await other.get("/account/mfa/setup")).text());
+    await app.store.settings.set(MFA_REQUIRED_SETTING, true);
+    const browser = new Browser(app.handler);
+
+    const location = await passwordStep(browser);
+    const shown = keyOn(await (await browser.get(location)).text());
+
+    expect(shown).not.toBe("");
+    expect(shown).not.toBe(planted);
+    expect(keyOn(await (await browser.get(location)).text())).toBe(shown);
+    expect(await app.store.mfa.findTotp(user.id)).toBeUndefined();
+    expect((await enterCode(browser, location, await codeAt(app, planted))).status).toBe(400);
+    expect((await enterCode(browser, location, await codeAt(app, shown))).status).toBe(200);
+  });
+
+  it("shouldTakeOneOfTwoConfirmationsOfOneSetupAndKeepTheCodesItShowed", async () => {
+    const signer = await createSigner("s".repeat(44), "recovery_code");
+    const app = await instance();
+    const user = await addUser(app);
+    const browser = new Browser(app.handler);
+    await signIn(browser, user.email);
+    const page = await (await browser.get("/account/mfa/setup")).text();
+    const form = { csrf: csrfOf(page), code: await codeAt(app, keyOn(page)) };
+
+    const responses = await Promise.all([
+      browser.post("/account/mfa/setup", form),
+      browser.post("/account/mfa/setup", form),
+    ]);
+
+    expect(responses.map((response) => response.status).toSorted()).toEqual([200, 303]);
+    const shown = recoveryCodesOf(await (responses.find((response) => response.status === 200)?.text() ?? ""));
+    expect(shown).not.toHaveLength(0);
+    expect(await app.store.mfa.countRecoveryCodes(user.id)).toBe(shown.length);
+    const used = await Promise.all(
+      shown.map(async (code) =>
+        app.store.mfa.useRecoveryCode(
+          user.id,
+          (await hashRecoveryCode(signer, user.id, code)) ?? "",
+          audit("user.mfa_recovery_used"),
+        ),
+      ),
+    );
+    expect(used.every(Boolean)).toBe(true);
+    expect((await app.store.audit.list({ action: "user.mfa_enabled", limit: 10, offset: 0 })).total).toBe(1);
+  });
+});

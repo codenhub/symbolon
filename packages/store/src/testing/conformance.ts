@@ -768,22 +768,34 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "TOTP enrolls, confirms, and accepts each time step once, in increasing order",
+    name: "TOTP enrolls once, even when enrolled concurrently, and accepts each time step once, in increasing order",
     async run(store) {
       const member = await addUser(store);
-      const factor = { userId: member.id, encryptedSecret: "sealed", isConfirmed: false, lastStep: 0, createdAt: NOW };
-      await store.mfa.startTotp(factor);
-      await store.mfa.startTotp({ ...factor, encryptedSecret: "sealed-2" });
-      check(!(await store.mfa.useTotpStep(member.id, 5)), "an unconfirmed factor accepts no code");
-      await store.mfa.confirmTotp(member.id, 10, ["r1", "r2"], audit("mfa.enabled"));
-      const confirmed = await store.mfa.findTotp(member.id);
-      same(
-        [confirmed?.isConfirmed, confirmed?.encryptedSecret, confirmed?.lastStep],
-        [true, "sealed-2", 10],
-        "confirmed",
+      const factor = (step: number) => ({
+        userId: member.id,
+        encryptedSecret: `sealed-${step}`,
+        lastStep: step,
+        createdAt: NOW,
+      });
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor(10 + index), ["r1", "r2"], audit("mfa.enabled")),
+        ),
       );
-      await rejectsWith(store.mfa.startTotp(factor), "already_enrolled", "enroll twice");
-      await rejectsWith(store.mfa.confirmTotp(member.id, 11, [], audit("mfa.enabled")), "not_found", "confirm twice");
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 concurrent enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const confirmed = await store.mfa.findTotp(member.id);
+      same(confirmed?.isConfirmed, true, "confirmed");
+      same(confirmed?.encryptedSecret, `sealed-${confirmed?.lastStep ?? 0}`, "the secret and step of one enrollment");
+      same(await store.mfa.countRecoveryCodes(member.id), 2, "its recovery codes");
+      same((await store.audit.list({ action: "mfa.enabled", limit: 20, offset: 0 })).items.length, 1, "one entry");
+      await rejectsWith(store.mfa.enrollTotp(factor(30), [], audit("mfa.enabled")), "already_enrolled", "enroll twice");
+      await store.mfa.removeTotp(member.id, audit("mfa.disabled"));
+      await store.mfa.enrollTotp(factor(10), [], audit("mfa.enabled"));
       check(!(await store.mfa.useTotpStep(member.id, 10)), "the confirming step is spent");
       check(await store.mfa.useTotpStep(member.id, 11), "a newer step");
       check(!(await store.mfa.useTotpStep(member.id, 11)), "the same step again");
@@ -792,6 +804,32 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       await store.mfa.removeTotp(member.id, audit("mfa.disabled"));
       check((await store.mfa.findTotp(member.id)) === undefined, "removed");
       same(await store.mfa.countRecoveryCodes(member.id), 0, "recovery codes removed");
+    },
+  },
+  {
+    name: "of concurrent enrollments of one sealed secret, such as a form sent twice, one succeeds",
+    async run(store) {
+      const member = await addUser(store);
+      const factor = { userId: member.id, encryptedSecret: "sealed-once", lastStep: 10, createdAt: NOW };
+      const enrolled = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, index) =>
+          store.mfa.enrollTotp(factor, [`r${index}`], audit("mfa.enabled", member.id)),
+        ),
+      );
+      same(enrolled.filter((result) => result.status === "fulfilled").length, 1, "one of 10 enrollments");
+      for (const result of enrolled) {
+        if (result.status === "rejected") {
+          check(result.reason instanceof StoreError && result.reason.code === "already_enrolled", "already enrolled");
+        }
+      }
+      const winner = enrolled.findIndex((result) => result.status === "fulfilled");
+      same(await store.mfa.countRecoveryCodes(member.id), 1, "one set of recovery codes");
+      check(await store.mfa.useRecoveryCode(member.id, `r${winner}`, audit("mfa.recovery_used")), "the winner's codes");
+      same(
+        (await store.audit.list({ subjectId: member.id, action: "mfa.enabled", limit: 20, offset: 0 })).total,
+        1,
+        "one entry",
+      );
     },
   },
   {
@@ -813,14 +851,11 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       const registered = app();
       await store.apps.create(registered, audit("app.created"));
       await store.consents.save(member.id, registered.clientId, ["openid"], NOW, audit("consent.granted"));
-      await store.mfa.startTotp({
-        userId: member.id,
-        encryptedSecret: "sealed",
-        isConfirmed: false,
-        lastStep: 0,
-        createdAt: NOW,
-      });
-      await store.mfa.confirmTotp(member.id, 1, ["r1"], audit("mfa.enabled"));
+      await store.mfa.enrollTotp(
+        { userId: member.id, encryptedSecret: "sealed", lastStep: 1, createdAt: NOW },
+        ["r1"],
+        audit("mfa.enabled"),
+      );
       const signedIn = session(member.id);
       await store.sessions.create(signedIn, id("token"), undefined);
       await store.signingKeys.create(

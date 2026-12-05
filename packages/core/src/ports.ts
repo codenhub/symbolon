@@ -304,17 +304,17 @@ export interface MfaStore {
   /** A user's authenticator. */
   findTotp(userId: string): Promise<TotpFactor | undefined>;
   /**
-   * Starts enrolling an authenticator, replacing an unconfirmed one.
+   * Adds a user's authenticator once a code from it confirmed it, recording the step of that code, and replaces the
+   * recovery codes. Atomic: of concurrent enrollments, one succeeds. An unconfirmed authenticator an earlier version
+   * kept is replaced.
    *
    * @throws {StoreError} `already_enrolled` when the user has a confirmed authenticator.
    */
-  startTotp(factor: TotpFactor): Promise<void>;
-  /**
-   * Confirms an authenticator, recording the step of the code that confirmed it, and replaces the recovery codes.
-   *
-   * @throws {StoreError} `not_found` when no unconfirmed authenticator exists.
-   */
-  confirmTotp(userId: string, step: number, recoveryCodeHashes: readonly string[], audit: AuditEntry): Promise<void>;
+  enrollTotp(
+    factor: Omit<TotpFactor, "isConfirmed">,
+    recoveryCodeHashes: readonly string[],
+    audit: AuditEntry,
+  ): Promise<void>;
   /** Records that a code of this step was accepted. `false`, and nothing recorded, when the step is not newer than the last one. Atomic. */
   useTotpStep(userId: string, step: number): Promise<boolean>;
   /** Removes a user's authenticator and recovery codes. Recorded only when there was either. */
