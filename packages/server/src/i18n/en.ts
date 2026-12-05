@@ -322,6 +322,7 @@ export const en = {
     description: "Description",
     nameHint: "Apps that ask for the roles scope see this name.",
     nameTaken: "Another role has this name.",
+    renameHeld: "You hold this role, so another admin has to rename it.",
     permissions: "Permissions",
     permissionsHint: "You can only grant permissions you hold.",
     noPermissions: "None",

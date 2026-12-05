@@ -136,6 +136,8 @@ A new instance is closed: only administrators add users. To let others in, sign 
 
 With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
+Apps may grant rights by role name, so only an owner changes their own roles or renames a role they hold: for anyone else, another admin does.
+
 ## Branding
 
 Pages show the name "Symbolon" in black and white until you change it in **Settings → Branding**:
