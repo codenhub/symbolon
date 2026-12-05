@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 scope: How the invariants turn into code, for anyone writing or reviewing a change.
 ---
 
@@ -12,6 +12,7 @@ scope: How the invariants turn into code, for anyone writing or reviewing a chan
 
 - **Random values** come from `crypto.getRandomValues` or `crypto.randomUUID`, through the core's randomness port once there is one. Never `Math.random`.
 - **High-entropy tokens** (session ids, codes, reset tokens, client secrets, the setup token) are stored as a SHA-256 digest, never the value. A leaked database then holds nothing a client can present. `@codenhub/oidc` already does this for its codes and tokens.
+- **Short codes** a person types, such as recovery codes, carry too few bits for a plain digest: anyone holding the database could try every value. They are stored as an HMAC under a key derived from `SYMBOLON_SECRET`, over the user id and the code, so a leaked database alone reveals none, and a digest copied to another user does not match.
 - **Passwords** go through Argon2id on every runtime, as [the architecture](../architecture.md#users-and-sessions) describes, with the algorithm and parameters stored next to each hash so they can be upgraded on login.
 - **Recoverable secrets** (TOTP secrets, private signing keys) are encrypted with a key derived from `SYMBOLON_SECRET`, with an authenticated cipher (AES-GCM through Web Crypto), and a key id stored with each ciphertext so the master secret can be rotated later.
 - **Comparisons** of a secret or digest against input are constant-time.

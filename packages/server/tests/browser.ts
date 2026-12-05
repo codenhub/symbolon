@@ -144,6 +144,8 @@ export function linkIn(message: MailMessage | undefined): string {
 }
 
 /** A browser: keeps the cookies an instance sets, and sends them back as a browser would. */
+type FormFields = Record<string, string | readonly string[]>;
+
 export class Browser {
   readonly cookies = new Map<string, string>();
   readonly #handler: Handler;
@@ -159,12 +161,19 @@ export class Browser {
     return this.#send(new Request(`${ISSUER}${path}`, { headers: this.#headers(headers) }));
   }
 
-  async post(path: string, fields: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> {
+  /** Posts a form; a field given a list is sent once per value, as checkboxes are. */
+  async post(path: string, fields: FormFields, headers: Record<string, string> = {}): Promise<Response> {
+    const body = new URLSearchParams();
+    for (const [name, value] of Object.entries(fields)) {
+      for (const each of typeof value === "string" ? [value] : value) {
+        body.append(name, each);
+      }
+    }
     return this.#send(
       new Request(`${ISSUER}${path}`, {
         method: "POST",
         headers: this.#headers({ "Content-Type": "application/x-www-form-urlencoded", ...headers }),
-        body: new URLSearchParams(fields).toString(),
+        body: body.toString(),
       }),
     );
   }
@@ -186,7 +195,7 @@ export class Browser {
   }
 
   /** Gets a page and posts its form back with the token the page carried, as a person filling it in would. */
-  async submit(path: string, fields: Record<string, string>, action = path): Promise<Response> {
+  async submit(path: string, fields: FormFields, action = path): Promise<Response> {
     const page = await this.get(path);
     return this.post(action, { csrf: csrfOf(await page.text()), ...fields });
   }
