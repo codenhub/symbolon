@@ -1,6 +1,7 @@
 import { createVerifier, decodeBase64Url, encodeBase64Url, importKeySet } from "@codenhub/jwt";
 import { hashClientSecret } from "@codenhub/oidc/provider";
 import { randomId, randomToken, type App } from "@symbolon/core";
+import { createSqliteStore } from "@symbolon/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -17,6 +18,7 @@ import {
   START,
   type Instance,
 } from "../../tests/browser";
+import { createHandler } from "../create-handler";
 import { toClientRecord } from "./provider";
 
 // Test values only.
@@ -682,6 +684,25 @@ describe("protocol endpoints", () => {
       end_session_endpoint: `${ISSUER}/logout`,
       jwks_uri: `${ISSUER}/jwks`,
     });
+  });
+
+  it("shouldServeTheProtocolOnAnHttpLocalhostIssuerInDevMode", async () => {
+    const store = createSqliteStore({ path: ":memory:" });
+    await store.migrate();
+    const issuer = "http://localhost:3000";
+    const handler = createHandler({
+      config: { issuer, secret: "s".repeat(44), isDevMode: true },
+      store,
+      logger: { error: () => undefined },
+      announce: () => undefined,
+    });
+
+    const discovery = await handler(new Request(`${issuer}/.well-known/openid-configuration`));
+    const jwks = await handler(new Request(`${issuer}/jwks`));
+
+    expect(discovery.status).toBe(200);
+    expect(await discovery.json()).toMatchObject({ issuer, token_endpoint: `${issuer}/token` });
+    expect(jwks.status).toBe(200);
   });
 });
 

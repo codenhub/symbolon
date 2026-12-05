@@ -55,7 +55,7 @@ Manual usage scenarios, such as a playground used during development, are outsid
 
 - **Both runtimes.** Each journey runs on the Node.js build and on the Worker, in each engine's project, so the CI jobs stay one per engine. Password reset runs only on Node.js: the Worker sends mail only through Resend or Postmark, at their real addresses, and the journey reads the link from a local SMTP server.
 - **A fresh instance per test.** Each test starts its own: the Node.js server on an in-memory SQLite database, or `wrangler dev` with a D1 of its own, each with a secret made for the run, so no test sees another's accounts and tests run in parallel.
-- **Over HTTPS.** WebKit sends `Secure` cookies only over HTTPS, and `@codenhub/oidc` refuses an `http://` issuer, so the suite makes a throwaway certificate for `localhost` with `openssl` at start. The Node.js server sits behind a small TLS proxy in the test process, as it sits behind a reverse proxy in production; the Worker serves HTTPS through `wrangler dev --local-protocol https`. `openssl` must be on the `PATH`.
+- **Over HTTPS.** WebKit sends `Secure` cookies only over HTTPS, and a production issuer is `https://`, so the suite makes a throwaway certificate for `localhost` with `openssl` at start. The Node.js server sits behind a small TLS proxy in the test process, as it sits behind a reverse proxy in production; the Worker serves HTTPS through `wrangler dev --local-protocol https`. `openssl` must be on the `PATH`.
 
 ## Conformance suites
 

@@ -202,8 +202,8 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@codenhub/oidc':
-      specifier: ^0.1.0
-      version: 0.1.0
+      specifier: ^0.3.0
+      version: 0.3.0
     '@codenhub/styles':
       specifier: ^0.11.0
       version: 0.11.0
@@ -357,7 +357,7 @@ importers:
     dependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
         version: 0.6.0
@@ -382,7 +382,7 @@ importers:
         version: 0.1.0
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
         version: 0.6.0
@@ -416,7 +416,7 @@ importers:
     dependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@symbolon/core':
         specifier: workspace:*
         version: link:../core
@@ -439,7 +439,7 @@ importers:
     devDependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -464,7 +464,7 @@ importers:
     devDependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -483,7 +483,7 @@ importers:
     devDependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -495,7 +495,7 @@ importers:
     devDependencies:
       '@codenhub/oidc':
         specifier: 'catalog:'
-        version: 0.1.0(@codenhub/jwt@0.1.0)
+        version: 0.3.0(@codenhub/jwt@0.1.0)
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.1
@@ -641,8 +641,8 @@ packages:
     resolution: {integrity: sha512-TEcppUCNON3ujrh3s02hotUuVQ11xjVUm3o0WZ03kWvEfJJsHjtXqKN1GgQd111I5O8fGrOKp16DpPBidN9BJA==}
     engines: {node: '>=26'}
 
-  '@codenhub/oidc@0.1.0':
-    resolution: {integrity: sha512-8LLim6LdeBcZSSJauQ9pr/82512zFsQGrcD5qCzioiPRVYHkkFu/OkAAmqeqOE84OE9BEJjptm6cF3P1IsJaPA==}
+  '@codenhub/oidc@0.3.0':
+    resolution: {integrity: sha512-wMU/S7PyRZLWKu7nG3bTARLQnePxmNNtrhv9nN5NKAkN75Fs46pXHGaRforGZohbZQIf+e1g34jq8frd4fbc+Q==}
     engines: {node: '>=26'}
     peerDependencies:
       '@codenhub/jwt': ^0.1.0
@@ -2220,7 +2220,7 @@ snapshots:
 
   '@codenhub/jwt@0.1.0': {}
 
-  '@codenhub/oidc@0.1.0(@codenhub/jwt@0.1.0)':
+  '@codenhub/oidc@0.3.0(@codenhub/jwt@0.1.0)':
     dependencies:
       '@codenhub/jwt': 0.1.0
 

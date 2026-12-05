@@ -104,7 +104,7 @@ cp apps/node/.env.example apps/node/.env   # then fill in SYMBOLON_SECRET
 pnpm dev
 ```
 
-It listens on `http://localhost:3000`, prints the setup token at start-up, and is claimed at `/setup`, with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Its pages work, but every OIDC route answers 500, because `@codenhub/oidc` refuses an `http://` issuer until codenhub/codenhub#744 ships; sign in from an app against the Worker instead. Its cookies are `Secure`, which Chromium and Firefox send to `http://localhost` by exception; Safari and other WebKit browsers do not, so every form there answers 403. Use the Worker for those.
+It listens on `http://localhost:3000`, prints the setup token at start-up, and is claimed at `/setup`, with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Apps can sign in against it at that `http://` issuer, which dev mode allows on a loopback host only. Its cookies are `Secure`, which Chromium and Firefox send to `http://localhost` by exception; Safari and other WebKit browsers do not, so every form there answers 403. Use the Worker for those.
 
 Pages are served by both of those. After changing a class in `packages/server/src/pages`, `packages/server/src/admin` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
 
