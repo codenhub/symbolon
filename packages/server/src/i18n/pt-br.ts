@@ -328,6 +328,7 @@ export const ptBR = {
     description: "Descrição",
     nameHint: "Apps que pedem o escopo de funções veem este nome.",
     nameTaken: "Outra função tem este nome.",
+    renameHeld: "Você tem esta função, então outro administrador precisa renomeá-la.",
     permissions: "Permissões",
     permissionsHint: "Você só pode conceder permissões que tem.",
     noPermissions: "Nenhuma",

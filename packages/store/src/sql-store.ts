@@ -847,10 +847,25 @@ function lastOwnerGuard(userId: string): SqlStatement {
   return assertThat("last_owner", sql`NOT ${frag(isActiveOwner)} OR ${frag(activeOwnerExists(userId))}`);
 }
 
+/** D1 binds at most 100 values a statement; a statement taking a list binds one more value beside it. */
+const MAX_LIST_LENGTH = 99;
+
+/**
+ * One statement per slice of `ids` short enough to bind, none when empty. Duplicates are dropped first, so no two
+ * slices insert the same row.
+ */
+function inChunks(ids: readonly string[], statement: (chunk: readonly string[]) => SqlStatement): SqlStatement[] {
+  const unique = [...new Set(ids)];
+  return Array.from({ length: Math.ceil(unique.length / MAX_LIST_LENGTH) }, (_, index) =>
+    statement(unique.slice(index * MAX_LIST_LENGTH, (index + 1) * MAX_LIST_LENGTH)),
+  );
+}
+
 function insertUserRoles(userId: string, roleIds: readonly string[]): readonly SqlStatement[] {
-  return roleIds.length === 0
-    ? []
-    : [sql`INSERT INTO user_roles (user_id, role_id) SELECT ${userId}, id FROM roles WHERE id IN (${roleIds})`];
+  return inChunks(
+    roleIds,
+    (chunk) => sql`INSERT INTO user_roles (user_id, role_id) SELECT ${userId}, id FROM roles WHERE id IN (${chunk})`,
+  );
 }
 
 function insertAppAccess(
@@ -859,12 +874,16 @@ function insertAppAccess(
   userIds: readonly string[],
 ): readonly SqlStatement[] {
   return [
-    ...(roleIds.length === 0
-      ? []
-      : [sql`INSERT INTO app_roles (client_id, role_id) SELECT ${clientId}, id FROM roles WHERE id IN (${roleIds})`]),
-    ...(userIds.length === 0
-      ? []
-      : [sql`INSERT INTO app_users (client_id, user_id) SELECT ${clientId}, id FROM users WHERE id IN (${userIds})`]),
+    ...inChunks(
+      roleIds,
+      (chunk) =>
+        sql`INSERT INTO app_roles (client_id, role_id) SELECT ${clientId}, id FROM roles WHERE id IN (${chunk})`,
+    ),
+    ...inChunks(
+      userIds,
+      (chunk) =>
+        sql`INSERT INTO app_users (client_id, user_id) SELECT ${clientId}, id FROM users WHERE id IN (${chunk})`,
+    ),
   ];
 }
 

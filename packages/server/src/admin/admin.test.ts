@@ -221,6 +221,44 @@ describe("users", () => {
     expect(page).not.toContain(`action="/admin/users/${admin.id}/status"`);
   });
 
+  it("shouldKeepAUserManagerFromChangingTheirOwnRoles", async () => {
+    const app = await instance();
+    const manager = await addRole(app, "Manager", ["users:read", "users:write"]);
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { user, browser } = await signedIn(app, "manager@example.com", [manager.id]);
+
+    const page = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const added = await browser.submit(
+      `/admin/users/${user.id}`,
+      { role: wikiAdmin.id },
+      `/admin/users/${user.id}/roles`,
+    );
+
+    expect(page).not.toContain(`action="/admin/users/${user.id}/roles"`);
+    expect(added.status).toBe(403);
+    expect((await app.store.users.rolesOf(user.id)).map((role) => role.id)).toEqual([manager.id]);
+  });
+
+  // An owner can already change every app and role, so the rule above would only stand in a sole owner's way.
+  it("shouldLetAnOwnerChangeTheirOwnRolesAndRenameOnesTheyHold", async () => {
+    const app = await instance();
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { user, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const page = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const added = await browser.submit(
+      `/admin/users/${user.id}`,
+      { role: ["owner", wikiAdmin.id] },
+      `/admin/users/${user.id}/roles`,
+    );
+    const renamed = await browser.submit(`/admin/roles/${wikiAdmin.id}`, { name: "wiki-owner", description: "" });
+
+    expect(page).toContain(`action="/admin/users/${user.id}/roles"`);
+    expect(added.status).toBe(303);
+    expect(renamed.status).toBe(303);
+    expect((await app.store.roles.find(wikiAdmin.id))?.name).toBe("wiki-owner");
+  });
+
   it("shouldDisableAUserEndTheirSessionsAndTellTheirApps", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
@@ -319,6 +357,28 @@ describe("roles", () => {
     const roles = await app.store.roles.list();
     expect(roles.find((role) => role.name === "Readers")?.permissions).toEqual(["roles:read"]);
     expect(roles.some((role) => role.name === "Support")).toBe(false);
+  });
+
+  // Apps read roles by name, so taking a name takes what an app gives it (#68).
+  it("shouldKeepARoleEditorFromRenamingARoleTheyHold", async () => {
+    const app = await instance();
+    const editor = await addRole(app, "Editor", ["roles:read", "roles:write"]);
+    const wikiAdmin = await addRole(app, "wiki-admin", []);
+    const { browser } = await signedIn(app, "editor@example.com", [editor.id]);
+    const edit = (role: Role, fields: Record<string, string>) =>
+      browser.submit(`/admin/roles/${role.id}`, { description: "", ...fields });
+
+    const other = await edit(wikiAdmin, { name: "wiki-admin-old" });
+    const held = await edit(editor, { name: "wiki-admin", permission: "roles:write" });
+    const unchanged = await edit(editor, { name: "Editor", permission: "roles:write" });
+
+    expect(other.status).toBe(303);
+    expect(held.status).toBe(403);
+    expect(await held.text()).toContain("You hold this role");
+    expect(unchanged.status).toBe(303);
+    const names = (await app.store.roles.list()).map((role) => [role.id, role.name, role.permissions]);
+    expect(names).toContainEqual([editor.id, "Editor", ["roles:write"]]);
+    expect(names).toContainEqual([wikiAdmin.id, "wiki-admin-old", []]);
   });
 
   it("shouldRefuseANameAlreadyTaken", async () => {

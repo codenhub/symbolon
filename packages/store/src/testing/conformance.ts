@@ -547,6 +547,61 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    // D1 binds at most 100 values a statement, and the dashboard allows 100 users on a restricted app.
+    name: "a list of 100 ids saves an app's access and a user's roles, on create and on update",
+    async run(store) {
+      const members = [await addUser(store), await addUser(store), await addUser(store)];
+      const role = {
+        id: id("role"),
+        name: "support",
+        description: "",
+        permissions: [],
+        isBuiltin: false,
+        requiresMfa: false,
+        createdAt: NOW,
+        updatedAt: NOW,
+      };
+      await store.roles.create(role, audit("role.created"));
+      // The ids that exist sit first, in the middle and last, so each chunk of the list is read.
+      const listOf = (real: readonly string[]): string[] => {
+        const ids = Array.from({ length: 100 }, () => id("missing"));
+        real.forEach((realId, index) => {
+          ids[Math.round((index * 99) / Math.max(real.length - 1, 1))] = realId;
+        });
+        return ids;
+      };
+      const userIds = listOf(members.map((member) => member.id));
+      const roleIds = listOf(["admin", role.id]);
+      const sorted = (ids: readonly string[]): string[] => [...ids].sort();
+      const expectedUsers = sorted(members.map((member) => member.id));
+      const expectedRoles = sorted(["admin", role.id]);
+
+      const registered = app({ access: "restricted", allowedRoleIds: roleIds, allowedUserIds: userIds });
+      await store.apps.create(registered, audit("app.created"));
+      const created = await store.apps.find(registered.clientId);
+      same(sorted(created?.allowedUserIds ?? []), expectedUsers, "users on create");
+      same(sorted(created?.allowedRoleIds ?? []), expectedRoles, "roles on create");
+
+      const other = app({ access: "restricted" });
+      await store.apps.create(other, audit("app.created"));
+      await store.apps.update(
+        other.clientId,
+        { allowedRoleIds: roleIds, allowedUserIds: userIds },
+        NOW + 1,
+        audit("app.updated"),
+      );
+      const updated = await store.apps.find(other.clientId);
+      same(sorted(updated?.allowedUserIds ?? []), expectedUsers, "users on update");
+      same(sorted(updated?.allowedRoleIds ?? []), expectedRoles, "roles on update");
+
+      const member = await addUser(store, roleIds);
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on create");
+      await store.users.setRoles(member.id, [], audit("user.roles"));
+      await store.users.setRoles(member.id, roleIds, audit("user.roles"));
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on set");
+    },
+  },
+  {
     name: "app secrets are added and removed, and an app update keeps what it does not name",
     async run(store) {
       const registered = app();
