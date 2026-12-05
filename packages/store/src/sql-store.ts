@@ -158,14 +158,18 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
                 ),
               ]),
           ...(ends ? [lastOwnerGuard(id)] : []),
+          // A link sent before the address changed must not work after it. Checked before the UPDATE, against the
+          // stored address, since the admin user form sends the address with every save, changed or not.
+          ...(ends || patch.email === undefined
+            ? []
+            : [
+                sql`${frag(deleteAccountLinks(id))}
+                    AND EXISTS (SELECT 1 FROM users WHERE id = ${id} AND email <> ${patch.email})`,
+              ]),
           sql`UPDATE users SET ${userAssignments(patch)}updated_at = ${at} WHERE id = ${id}`,
           ...(ends ? [...revokeGrants(sql`subject = ${id}`, at), sql`DELETE FROM sessions WHERE user_id = ${id}`] : []),
-          // A link sent before the address changed, or to an account no longer active, must not work after it.
-          ...(ends
-            ? [sql`DELETE FROM one_time_tokens WHERE user_id = ${id}`]
-            : patch.email === undefined
-              ? []
-              : [deleteAccountLinks(id)]),
+          // A link sent to an account no longer active must not work after it.
+          ...(ends ? [sql`DELETE FROM one_time_tokens WHERE user_id = ${id}`] : []),
           auditInsert(audit),
         ]);
       },

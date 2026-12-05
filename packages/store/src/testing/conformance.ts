@@ -382,18 +382,29 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
   {
     name: "a new password, a new email or disabling deletes the user's links; another change keeps them",
     async run(store) {
-      const changes: readonly [string, (userId: string) => Promise<void>, boolean][] = [
-        ["password", (userId) => store.users.setPassword(userId, "new-hash", undefined, undefined), true],
+      const changes: readonly [string, (member: User) => Promise<void>, boolean][] = [
+        ["password", (member) => store.users.setPassword(member.id, "new-hash", undefined, undefined), true],
         [
           "email",
-          (userId) => store.users.update(userId, { email: `${id("new")}@example.com` }, NOW, audit("user.updated")),
+          (member) => store.users.update(member.id, { email: `${id("new")}@example.com` }, NOW, audit("user.updated")),
           true,
         ],
-        ["disabled", (userId) => store.users.update(userId, { status: "disabled" }, NOW, audit("user.updated")), true],
+        [
+          "disabled",
+          (member) => store.users.update(member.id, { status: "disabled" }, NOW, audit("user.updated")),
+          true,
+        ],
         [
           "name",
-          (userId) =>
-            store.users.update(userId, { name: "Renamed", isEmailVerified: true }, NOW, audit("user.updated")),
+          (member) =>
+            store.users.update(member.id, { name: "Renamed", isEmailVerified: true }, NOW, audit("user.updated")),
+          false,
+        ],
+        // The admin user form sends the address with every save, changed or not.
+        [
+          "same email",
+          (member) =>
+            store.users.update(member.id, { email: member.email, name: "Renamed" }, NOW, audit("user.updated")),
           false,
         ],
       ];
@@ -411,7 +422,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
           const links = [link(member.id, "password_reset"), link(member.id, "email_verification")];
           const others = link(other.id, "password_reset");
           await Promise.all([...links, others].map((token) => store.oneTimeTokens.create(token, undefined)));
-          await apply(member.id);
+          await apply(member);
           const left = await Promise.all(
             [...links, others].map((token) => store.oneTimeTokens.consume(token.hash, token.purpose, NOW)),
           );
