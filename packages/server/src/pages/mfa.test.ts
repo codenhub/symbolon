@@ -126,6 +126,24 @@ describe("second step", () => {
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
   });
 
+  it("shouldCheckAtMostFiveOfTheWrongCodesSentAtOnce", async () => {
+    const app = await instance();
+    const { browser } = await enrolledUser(app);
+    const location = await passwordStep(browser);
+    const csrf = csrfOf(await (await browser.get(location)).text());
+    const signInId = new URL(location, ISSUER).searchParams.get("sign_in") ?? "";
+
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        browser.post("/login/code", { csrf, sign_in: signInId, code: String(i).padStart(6, "0") }),
+      ),
+    );
+
+    const failed = await app.store.audit.list({ action: "user.mfa_failed", limit: 100, offset: 0 });
+    expect(failed.items).toHaveLength(5);
+    expect(responses.filter((response) => response.status === 401).length).toBeLessThanOrEqual(5);
+  });
+
   it("shouldStopAUsersSignInsForAWhileAfterTenWrongCodes", async () => {
     const app = await instance();
     const { secret, browser } = await enrolledUser(app);

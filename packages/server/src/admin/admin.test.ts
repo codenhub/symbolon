@@ -521,6 +521,172 @@ describe("keys", () => {
 });
 
 describe("audit", () => {
+  interface Fixture {
+    readonly app: Instance;
+    readonly owner: Browser;
+    readonly ownerId: string;
+    readonly member: User;
+    readonly role: Role;
+    readonly clientId: string;
+    readonly secretId: string;
+  }
+
+  const appFields = {
+    name: "Notes",
+    authMethod: "client_secret_basic",
+    redirectUris: "https://notes.example/callback",
+    postLogoutRedirectUris: "",
+    scope: "email",
+    backchannelLogoutUri: "",
+    "ttl.accessToken": "",
+    "ttl.idToken": "",
+    "ttl.refreshToken": "",
+    requirePkce: "1",
+    access: "all",
+    allowedUsers: "",
+  };
+
+  async function fixture(): Promise<Fixture> {
+    const app = await instance();
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const { user: member } = await signedIn(app, "member@example.com", []);
+    const role = await addRole(app, "Support", ["roles:read"]);
+    const clientId = shownValue(await (await browser.submit("/admin/apps/new", appFields)).text(), "field-client-id");
+    await app.store.consents.save(member.id, clientId, ["openid"], START, audit("consent.granted"));
+    const secretId = (await app.store.apps.find(clientId))?.secrets[0]?.id ?? "";
+    return { app, owner: browser, ownerId: owner.id, member, role, clientId, secretId };
+  }
+
+  // Each dashboard change, as an admin makes it, and the entry it must leave: its action, by the admin, about its
+  // target. `target` runs after the change, for a target the change creates.
+  const changes: readonly {
+    readonly action: string;
+    readonly change: (f: Fixture) => Promise<Response>;
+    readonly target: (f: Fixture) => Promise<string | undefined>;
+  }[] = [
+    {
+      action: "user.updated",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { name: "Renamed", email: f.member.email, verified: "1" }),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.roles_changed",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { role: f.role.id }, `/admin/users/${f.member.id}/roles`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.disabled",
+      change: (f) =>
+        f.owner.submit(`/admin/users/${f.member.id}`, { status: "disabled" }, `/admin/users/${f.member.id}/status`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.enabled",
+      change: async (f) => {
+        await f.app.store.users.update(f.member.id, { status: "disabled" }, START, audit("user.disabled"));
+        return f.owner.submit(
+          `/admin/users/${f.member.id}`,
+          { status: "active" },
+          `/admin/users/${f.member.id}/status`,
+        );
+      },
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.sessions_ended",
+      change: (f) => f.owner.submit(`/admin/users/${f.member.id}`, {}, `/admin/users/${f.member.id}/sessions/end`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "user.deleted",
+      change: (f) => f.owner.submit(`/admin/users/${f.member.id}/delete`, {}),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "role.created",
+      change: (f) => f.owner.submit("/admin/roles/new", { name: "Readers", description: "", permission: "roles:read" }),
+      target: async (f) => (await f.app.store.roles.list()).find((role) => role.name === "Readers")?.id,
+    },
+    {
+      action: "role.updated",
+      change: (f) =>
+        f.owner.submit(`/admin/roles/${f.role.id}`, { name: "Helpdesk", description: "", permission: "roles:read" }),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "role.mfa_required",
+      change: (f) => f.owner.submit(`/admin/roles/${f.role.id}`, { require: "1" }, `/admin/roles/${f.role.id}/mfa`),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "role.deleted",
+      change: (f) => f.owner.submit(`/admin/roles/${f.role.id}/delete`, {}),
+      target: async (f) => f.role.id,
+    },
+    {
+      action: "app.created",
+      change: (f) => f.owner.submit("/admin/apps/new", { ...appFields, name: "Calendar" }),
+      target: async (f) => (await f.app.store.apps.list()).find((each) => each.name === "Calendar")?.clientId,
+    },
+    {
+      action: "app.updated",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, { ...appFields, name: "Renamed" }),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.disabled",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, { enabled: "0" }, `/admin/apps/${f.clientId}/status`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.secret_created",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/secrets`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "app.secret_deleted",
+      change: (f) =>
+        f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/secrets/${f.secretId}/delete`),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "consent.revoked",
+      change: (f) =>
+        f.owner.submit(`/admin/apps/${f.clientId}`, {}, `/admin/apps/${f.clientId}/consents/${f.member.id}/delete`),
+      target: async (f) => f.member.id,
+    },
+    {
+      action: "app.deleted",
+      change: (f) => f.owner.submit(`/admin/apps/${f.clientId}/delete`, {}),
+      target: async (f) => f.clientId,
+    },
+    {
+      action: "signing_key.rotation_started",
+      change: async (f) => {
+        await f.owner.get("/jwks");
+        return f.owner.submit("/admin/keys", {}, "/admin/keys/rotate");
+      },
+      target: async (f) => (await f.app.store.signingKeys.list()).find((key) => key.state === "next")?.kid,
+    },
+  ];
+
+  // Invariant 7: each change passes its entry to the store call that makes it.
+  it.each(changes)("I7 shouldRecordTheAdminsEntryFor[$action]", async ({ action, change, target }) => {
+    const f = await fixture();
+    const entries = async () => (await f.app.store.audit.list({ action, limit: 10, offset: 0 })).items;
+    const before = new Set((await entries()).map((entry) => entry.id));
+
+    const response = await change(f);
+
+    expect(response.status, "the change succeeded").toBeLessThan(400);
+    const added = (await entries()).filter((entry) => !before.has(entry.id));
+    expect(added.map((entry) => [entry.actor, entry.targetId])).toEqual([
+      [{ type: "user", id: f.ownerId }, await target(f)],
+    ]);
+  });
+
   it("shouldFilterByAction", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);

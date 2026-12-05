@@ -213,6 +213,13 @@ function builtinRoles(now: string): readonly string[] {
   ];
 }
 
+const PURGE_INDEXES = [
+  "CREATE INDEX flows_expires ON flows (expires_at)",
+  "CREATE INDEX rate_limits_reset ON rate_limits (reset_at)",
+  "CREATE INDEX one_time_tokens_expires ON one_time_tokens (expires_at)",
+  "CREATE INDEX oidc_revoked_grants_revoked ON oidc_revoked_grants (revoked_at)",
+];
+
 /** Every migration, in the order they apply. Append only: an applied migration is never edited or removed. */
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -236,6 +243,12 @@ export const MIGRATIONS: readonly Migration[] = [
     id: "0004_role_require_mfa",
     sqlite: ["ALTER TABLE roles ADD COLUMN require_mfa INTEGER NOT NULL DEFAULT 0"],
     postgres: ["ALTER TABLE roles ADD COLUMN require_mfa INTEGER NOT NULL DEFAULT 0"],
+  },
+  {
+    // The columns the purge deletes by that had no index of their own.
+    id: "0005_purge_indexes",
+    sqlite: PURGE_INDEXES,
+    postgres: PURGE_INDEXES,
   },
 ];
 

@@ -15,6 +15,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "id.example.com", "custom_domain": true }],
+  // Deletes what has expired, every hour. Without it the database only grows, until D1's size limit stops
+  // every write, sign-in included.
+  "triggers": { "crons": ["17 * * * *"] },
   "vars": {
     "SYMBOLON_ISSUER": "https://id.example.com",
   },

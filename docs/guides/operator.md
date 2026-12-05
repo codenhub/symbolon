@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -12,16 +12,16 @@ scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 
 Symbolon reads a few environment variables, the ones it needs before the database exists. Everything else will live in the database and be edited from the dashboard.
 
-| Variable                   | Required | Meaning                                                                                                                                                                                                                                                                                                               |
-| -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYMBOLON_ISSUER`          | yes      | The public URL of the instance, such as `https://id.example.com`. It is the OIDC issuer, so changing it later breaks every app's configuration. A trailing slash is dropped; a path (such as `https://example.com/id`), query, fragment or credentials are refused, since Symbolon is served at the root of its host. |
-| `SYMBOLON_SECRET`          | yes      | The master secret, at least 32 characters. See [the master secret](#the-master-secret).                                                                                                                                                                                                                               |
-| `SYMBOLON_DEV_MODE`        | no       | `true` allows an `http://` issuer, for local development only. Default `false`.                                                                                                                                                                                                                                       |
-| `SYMBOLON_DATABASE`        | no       | Node.js only. A SQLite file path, or a `postgres://` URL. Default `./data/symbolon.db`; the Docker image sets `/data/symbolon.db`.                                                                                                                                                                                    |
-| `SYMBOLON_PORT`            | no       | Node.js only. An integer from 1 to 65535. Default `3000`.                                                                                                                                                                                                                                                             |
-| `SYMBOLON_HOST`            | no       | Node.js only. The interface to listen on, an IP address or a host name. Default `127.0.0.1`; the Docker image sets `0.0.0.0`.                                                                                                                                                                                         |
-| `SYMBOLON_AUTO_MIGRATE`    | no       | Node.js only. `false` stops the server from migrating the database when it starts; see [upgrades](#upgrades). Default `true`.                                                                                                                                                                                         |
-| `SYMBOLON_TRUSTED_PROXIES` | no       | Node.js only. How many reverse proxies stand in front of the server, from 0 to 10; see [the client address](#the-client-address). Default `0`.                                                                                                                                                                        |
+| Variable                   | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYMBOLON_ISSUER`          | yes      | The public URL of the instance, such as `https://id.example.com`. It is the OIDC issuer, so changing it later breaks every app's configuration. It needs a host name: an IP address, such as `https://10.0.0.5`, is refused. A trailing slash is dropped; a path (such as `https://example.com/id`), query, fragment or credentials are refused, since Symbolon is served at the root of its host. |
+| `SYMBOLON_SECRET`          | yes      | The master secret, at least 32 characters. See [the master secret](#the-master-secret).                                                                                                                                                                                                                                                                                                            |
+| `SYMBOLON_DEV_MODE`        | no       | `true` allows an `http://` issuer, for local development only. Default `false`.                                                                                                                                                                                                                                                                                                                    |
+| `SYMBOLON_DATABASE`        | no       | Node.js only. A SQLite file path, or a `postgres://` URL. Default `./data/symbolon.db`; the Docker image sets `/data/symbolon.db`.                                                                                                                                                                                                                                                                 |
+| `SYMBOLON_PORT`            | no       | Node.js only. An integer from 1 to 65535. Default `3000`.                                                                                                                                                                                                                                                                                                                                          |
+| `SYMBOLON_HOST`            | no       | Node.js only. The interface to listen on, an IP address or a host name. Default `127.0.0.1`; the Docker image sets `0.0.0.0`.                                                                                                                                                                                                                                                                      |
+| `SYMBOLON_AUTO_MIGRATE`    | no       | Node.js only. `false` stops the server from migrating the database when it starts; see [upgrades](#upgrades). Default `true`.                                                                                                                                                                                                                                                                      |
+| `SYMBOLON_TRUSTED_PROXIES` | no       | Node.js only. How many reverse proxies stand in front of the server, from 0 to 10; see [the client address](#the-client-address). Default `0`.                                                                                                                                                                                                                                                     |
 
 Symbolon refuses to start with an `http://` issuer unless dev mode is on, or with any variable it cannot read, and the error names the variable, never its value.
 
@@ -45,7 +45,7 @@ Symbolon has no owner yet. Open https://id.example.com/setup within 60 minutes a
 
 With Docker, read it with `docker logs symbolon`. Open `/setup`, enter the token, and choose the owner's name, email and password, at least 12 characters. The owner is signed in at once.
 
-The token works once, for an hour. Opening `/setup` once it has expired prints a new one, as does restarting the server. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
+The token works once, for an hour. Opening `/setup` or restarting the server once it has expired prints a new one; until then, use the one already printed. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
 
 On Workers there is no startup: run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout, then open `/setup`, and the token appears in the tail. A token is printed only when one is created, so if you opened `/setup` before starting the tail, wait an hour for it to expire or claim the instance with the first.
 
@@ -110,7 +110,7 @@ pnpm --filter @symbolon/workers run deploy
 
 The Worker needs a [Workers paid plan](https://developers.cloudflare.com/workers/platform/pricing/). Every sign-in, sign-up and password change runs Argon2id on a password, which takes about 50 to 75 ms of CPU time, and the Free plan stops a request after 10 ms with error 1102.
 
-The Worker migrates D1 on the first request each instance serves. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
+The Worker migrates D1 on the first request each instance serves. Every hour, the cron trigger in `wrangler.jsonc` deletes expired sessions, links and tokens; keep it, or D1 grows until its size limit stops every write, sign-in included. A container does the same on its own, on start and then hourly. It answers only on that custom domain: `workers_dev` and `preview_urls` are off, so no `*.workers.dev` name serves the same instance under another origin.
 
 ## Mail
 
@@ -178,7 +178,13 @@ A new release may migrate the database. By default the Node.js server applies pe
 docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.1 node main.js migrate
 ```
 
-It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
+It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. With one of the compose files, run it through compose instead, with the same file and variables as `up`, so that it finds the project's volume and, for PostgreSQL, its database. Compose prefixes the names of both with the project, so `docker run` finds neither:
+
+```sh
+docker compose -f deploy/compose/sqlite.yml run --rm symbolon node main.js migrate
+```
+
+A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
 
 Take a [backup](#backups) before upgrading: migrations only move forward.
 

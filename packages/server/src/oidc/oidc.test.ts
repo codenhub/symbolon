@@ -2,7 +2,7 @@ import { createVerifier, decodeBase64Url, encodeBase64Url, importKeySet } from "
 import { hashClientSecret } from "@codenhub/oidc/provider";
 import { randomId, randomToken, type App } from "@symbolon/core";
 import { createSqliteStore } from "@symbolon/store-sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   addUser,
@@ -134,9 +134,23 @@ async function exchange(app: Instance, code: string, verifier: string | undefine
   );
 }
 
+async function refresh(app: Instance, refreshToken: string): Promise<Response> {
+  return app.handler(
+    new Request(`${ISSUER}/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}`,
+      },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
+    }),
+  );
+}
+
 interface Tokens {
   readonly access_token: string;
   readonly id_token: string;
+  readonly refresh_token?: string;
 }
 
 async function verifyIdToken(app: Instance, token: string): Promise<Record<string, unknown>> {
@@ -347,6 +361,44 @@ describe("authorization", () => {
     expect(await app.store.sessions.listForUser(user.id)).toHaveLength(1);
   });
 
+  it("shouldSignInAgainOnlyWhenTheSignInIsOlderThanMaxAge", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    app.clock.now += 600;
+
+    const recent = await follow(browser, await browser.get((await request({ max_age: "600" })).url));
+    const tooOld = await follow(browser, await browser.get((await request({ max_age: "599" })).url));
+    const tooOldSilent = await follow(
+      browser,
+      await browser.get((await request({ max_age: "599", prompt: "none" })).url),
+    );
+
+    expect(atApp(recent).get("code")).not.toBeNull();
+    expect(await tooOld.text()).toContain('action="/login"');
+    expect(atApp(tooOldSilent).get("error")).toBe("login_required");
+  });
+
+  it("shouldRefuseAnIdTokenHintForAnotherUser", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+    const memberToken = (await signInToApp(app, member)).id_token;
+    const other = new Browser(app.handler);
+    await signIn(other, "other@example.com");
+
+    const forOther = await follow(other, await other.get((await request({ id_token_hint: memberToken })).url));
+    const forMember = await follow(member, await member.get((await request({ id_token_hint: memberToken })).url));
+
+    expect(atApp(forOther).get("error")).toBe("login_required");
+    expect(atApp(forMember).get("code")).not.toBeNull();
+  });
+
   it("shouldReportWhenTheUserSignedInNotWhenTheAppAsked", async () => {
     const app = await instance();
     await addUser(app);
@@ -506,6 +558,34 @@ describe("authorization", () => {
       targetId: CLIENT_ID,
       details: { reason: "code_replayed" },
     });
+  });
+
+  // `purgeExpired` keeps a revoked grant's marker only as long as a first refresh token can live, which holds
+  // only while rotation never extends a token past its grant's first one.
+  it("shouldKeepTheFirstRefreshTokensEndThroughEveryRotation", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true, scopes: ["openid", "offline_access"] });
+    // Spied before the first request, which builds the provider on the store's methods.
+    const saved = vi.spyOn(app.store.oidc, "saveRefreshToken");
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    const { url, verifier } = await request({ scope: "openid offline_access" });
+    const code = atApp(await follow(browser, await browser.get(url))).get("code") ?? "";
+    let tokens = (await (await exchange(app, code, verifier)).json()) as Tokens;
+
+    for (let rotation = 0; rotation < 2; rotation += 1) {
+      app.clock.now += 3600;
+      // oxlint-disable-next-line no-await-in-loop -- each rotation spends the token the previous one issued.
+      const response = await refresh(app, tokens.refresh_token ?? "");
+      expect(response.status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      tokens = (await response.json()) as Tokens;
+    }
+
+    const expiries = saved.mock.calls.map(([, record]) => record.expiresAt);
+    expect(expiries).toHaveLength(3);
+    expect(expiries[2]).toBe(expiries[0]);
   });
 });
 
