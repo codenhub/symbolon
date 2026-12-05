@@ -273,10 +273,11 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
   },
   {
     // SQLite and D1 fold only ASCII letters, PostgreSQL folds every letter its locale knows. Whatever the engine,
-    // each search below must find the user: the term is folded the same way as the stored name, by the database.
-    name: "a user search finds names that start with a non-ASCII letter, typed as written or in ASCII capitals",
+    // each search below must find the user: the term is folded by the database, like the stored name, and by
+    // JavaScript, for a capital the database leaves alone.
+    name: "a user search finds names with non-ASCII letters, typed as written or in capitals",
     async run(store) {
-      const names = ["Élodie", "Ωmega", "Иван", "Straße", "Zoë"];
+      const names = ["Élodie", "Ωmega", "Иван", "Straße", "Zoë", "José"];
       const users = await Promise.all(names.map((name, index) => addUser(store, [], { name, createdAt: NOW + index })));
       const ids = new Map(users.map((created) => [created.name, created.id]));
       const searches: [string, string][] = [
@@ -287,6 +288,8 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         ["Иван", "Иван"],
         ["STRAßE", "Straße"],
         ["Zoë", "Zoë"],
+        ["ZOË", "Zoë"],
+        ["JOSÉ", "José"],
       ];
       const results = await Promise.all(searches.map(([search]) => store.users.list({ search, limit: 10, offset: 0 })));
       for (const [index, [search, name]] of searches.entries()) {
