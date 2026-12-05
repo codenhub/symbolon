@@ -67,8 +67,15 @@ export default {
 
   // The cron trigger in wrangler.jsonc runs it every hour.
   async scheduled(controller: { readonly scheduledTime: number }, env: Env): Promise<void> {
+    let store: Store;
     try {
-      const { store } = await instance(env);
+      ({ store } = await instance(env));
+    } catch (error) {
+      // The same event as a request that finds the instance unable to start, so one alert covers both.
+      logger.error("startup_failed", { error });
+      throw error;
+    }
+    try {
       await purgeExpired(store, Math.floor(controller.scheduledTime / 1000));
     } catch (error) {
       logger.error("purge_failed", { error });
