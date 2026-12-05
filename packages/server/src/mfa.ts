@@ -179,30 +179,66 @@ export async function isMfaLocked(context: Context, userId: string): Promise<boo
   return count >= MFA_FAILURES_PER_USER;
 }
 
+/** A code check that holds its place in the sign-in's and the user's counters until its answer is known. */
+export interface CodeAttempt {
+  /**
+   * Keeps the attempt counted and records the wrong code.
+   *
+   * @returns Whether the sign-in may try again.
+   */
+  failed(): Promise<boolean>;
+  /** Takes the attempt back from the user's counter. */
+  succeeded(): Promise<void>;
+}
+
 /**
- * Counts a wrong code against a sign-in and its user.
+ * Counts a code attempt against a sign-in and its user before the code is checked, so codes sent at once cannot
+ * all pass a count none of them has made yet.
  *
  * @param context - The request.
  * @param userId - The user.
  * @param signInId - The sign-in flow's id.
- * @returns Whether the sign-in may try again.
+ * @returns The attempt to settle once the code is checked, or `undefined` when the sign-in or the user has tried
+ *   too many wrong codes. A refused attempt is taken back from the counters it was within.
  */
-export async function countMfaFailure(context: Context, userId: string, signInId: string): Promise<boolean> {
+export async function beginCodeAttempt(
+  context: Context,
+  userId: string,
+  signInId: string,
+): Promise<CodeAttempt | undefined> {
   const { store } = context.services;
-  const [forSignIn] = await Promise.all([
-    store.rateLimits.hit(`mfa_sign_in:${await sha256(signInId)}`, MFA_FAILURE_WINDOW_SECONDS, context.now),
-    store.rateLimits.hit(await userFailuresKey(userId), MFA_FAILURE_WINDOW_SECONDS, context.now),
+  const signInKey = `mfa_sign_in:${await sha256(signInId)}`;
+  const userKey = await userFailuresKey(userId);
+  const [forSignIn, forUser] = await Promise.all([
+    store.rateLimits.hit(signInKey, MFA_FAILURE_WINDOW_SECONDS, context.now),
+    store.rateLimits.hit(userKey, MFA_FAILURE_WINDOW_SECONDS, context.now),
   ]);
-  await store.audit.record({
-    id: randomId(),
-    at: context.now,
-    action: "user.mfa_failed",
-    actor: { type: "anonymous" },
-    targetType: "user",
-    targetId: userId,
-    ip: context.ip,
-  });
-  return forSignIn.count < MFA_ATTEMPTS_PER_SIGN_IN && !(await isMfaLocked(context, userId));
+  const isSignInOver = forSignIn.count > MFA_ATTEMPTS_PER_SIGN_IN;
+  const isUserOver = forUser.count > MFA_FAILURES_PER_USER;
+  if (isSignInOver || isUserOver) {
+    await Promise.all([
+      isSignInOver ? undefined : store.rateLimits.release(signInKey, forSignIn.resetAt),
+      isUserOver ? undefined : store.rateLimits.release(userKey, forUser.resetAt),
+    ]);
+    return undefined;
+  }
+  return {
+    async failed() {
+      await store.audit.record({
+        id: randomId(),
+        at: context.now,
+        action: "user.mfa_failed",
+        actor: { type: "anonymous" },
+        targetType: "user",
+        targetId: userId,
+        ip: context.ip,
+      });
+      return forSignIn.count < MFA_ATTEMPTS_PER_SIGN_IN && forUser.count < MFA_FAILURES_PER_USER;
+    },
+    async succeeded() {
+      await store.rateLimits.release(userKey, forUser.resetAt);
+    },
+  };
 }
 
 async function userFailuresKey(userId: string): Promise<string> {

@@ -930,7 +930,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "rate-limit counters count within a window, restart after it, and count concurrent hits exactly",
+    name: "rate-limit counters count within a window, restart after it, count concurrent hits exactly, and take one back",
     async run(store) {
       same(await store.rateLimits.hit("k", 60, NOW), { count: 1, resetAt: NOW + 60 }, "first hit");
       same(await store.rateLimits.hit("k", 60, NOW + 59), { count: 2, resetAt: NOW + 60 }, "same window");
@@ -939,6 +939,21 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same(await store.rateLimits.hit("k", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "new window");
       await store.rateLimits.reset("k");
       same(await store.rateLimits.peek("k", NOW + 60), 0, "reset");
+      await store.rateLimits.hit("r", 60, NOW);
+      const { resetAt } = await store.rateLimits.hit("r", 60, NOW);
+      await store.rateLimits.release("r", resetAt);
+      same(await store.rateLimits.peek("r", NOW), 1, "release");
+      await store.rateLimits.release("r", resetAt);
+      await store.rateLimits.release("r", resetAt);
+      same(await store.rateLimits.peek("r", NOW), 0, "release stops at zero");
+      const old = await store.rateLimits.hit("r", 60, NOW + 59);
+      same(await store.rateLimits.hit("r", 60, NOW + 60), { count: 1, resetAt: NOW + 120 }, "new window after a count");
+      await store.rateLimits.release("r", old.resetAt);
+      same(await store.rateLimits.peek("r", NOW + 60), 1, "release from an earlier window");
+      const cr = await store.rateLimits.hit("cr", 60, NOW);
+      await Promise.all(Array.from({ length: 19 }, () => store.rateLimits.hit("cr", 60, NOW)));
+      await Promise.all(Array.from({ length: 15 }, () => store.rateLimits.release("cr", cr.resetAt)));
+      same(await store.rateLimits.peek("cr", NOW), 5, "concurrent releases");
       const counts = await Promise.all(Array.from({ length: 20 }, () => store.rateLimits.hit("c", 60, NOW)));
       same(
         counts.map((hit) => hit.count).sort((a, b) => a - b),
@@ -1002,6 +1017,18 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       );
       same(await store.rateLimits.peek("old", NOW - 1), 0, "counter purged");
       check(await isRevoked(store, tokens.accessKey), "a revocation marker within its retention stays");
+    },
+  },
+  {
+    name: "purging deletes a backlog larger than one batch",
+    async run(store) {
+      const hashes = Array.from({ length: 12 }, (_, index) => `old-${index}`);
+      await Promise.all(hashes.map((hash) => store.flows.save(hash, "x", NOW)));
+      await store.flows.save("live", "x", NOW + 10);
+      await store.purge({ now: NOW, revokedGrantRetention: 10 ** 10, batchSize: 5 });
+      const left = await Promise.all(hashes.map((hash) => store.flows.find(hash, NOW - 1)));
+      same(left.filter((data) => data !== undefined).length, 0, "every expired flow purged");
+      same(await store.flows.find("live", NOW), "x", "the live flow stays");
     },
   },
 ];

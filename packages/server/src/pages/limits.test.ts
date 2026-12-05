@@ -77,6 +77,47 @@ describe("sign-in limits", () => {
     expect(await reached(app)).toEqual(["sign_in_pair"]);
   });
 
+  it("shouldCheckAtMostTenOfTheWrongPasswordsSentAtOnce", async () => {
+    const app = await instance();
+    await addUser(app);
+
+    const responses = await settled(
+      Promise.all(
+        Array.from({ length: 30 }, () => signIn(new Browser(app.handler, "203.0.113.7"), "member@example.com", WRONG)),
+      ),
+    );
+
+    expect(app.hasher.checked).toHaveLength(10);
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      ...Array.from({ length: 10 }, () => 401),
+      ...Array.from({ length: 20 }, () => 429),
+    ]);
+    expect(await reached(app)).toEqual(["sign_in_pair"]);
+  });
+
+  it("shouldNotCountARefusedAttemptAgainstTheAddressEverywhere", async () => {
+    const app = await instance();
+    await addUser(app);
+    const attacker = new Browser(app.handler, "203.0.113.7");
+    await failTimes(attacker, "member@example.com", 10);
+
+    // Refused attempts check no password, so they cost the address nothing elsewhere.
+    await inOrder(100, async () => {
+      expect((await signIn(attacker, "member@example.com", WRONG)).status).toBe(429);
+    });
+
+    expect((await signIn(new Browser(app.handler, "198.51.100.1"), "member@example.com")).status).toBe(303);
+  });
+
+  it("shouldNotCountARightPasswordAgainstTheNetwork", async () => {
+    const app = await instance();
+    await inOrder(60, (i) => addUser(app, { email: `member${i}@example.com` }));
+
+    await inOrder(60, async (i) => {
+      expect((await signIn(new Browser(app.handler, "203.0.113.7"), `member${i}@example.com`)).status).toBe(303);
+    });
+  });
+
   it("shouldRefuseAnAddressWithNoAccountTheSameWay_I3", async () => {
     const app = await instance();
     await addUser(app);

@@ -357,6 +357,14 @@ export interface RateLimitStore {
    * @returns The attempts in the current window, this one included, and when the window ends.
    */
   hit(key: string, window: number, now: number): Promise<{ readonly count: number; readonly resetAt: number }>;
+  /**
+   * Takes back one attempt, such as one counted before it was checked and that turned out not to count. Atomic;
+   * does nothing once another window has started or the count is zero, so a release never takes from a window
+   * the attempt was not counted in.
+   *
+   * @param resetAt - The `resetAt` that {@link RateLimitStore.hit} returned for the attempt.
+   */
+  release(key: string, resetAt: number): Promise<void>;
   /** The attempts in the current window, without counting one. */
   peek(key: string, now: number): Promise<number>;
   /** Forgets a key, such as after a successful sign-in. */
@@ -387,6 +395,8 @@ export interface PurgeOptions {
   readonly now: number;
   /** How long to keep a revoked grant's marker after the revocation, in seconds. */
   readonly revokedGrantRetention: number;
+  /** The most rows one statement deletes, so a backlog stays within a database's limits on one query. 500 when omitted. */
+  readonly batchSize?: number | undefined;
 }
 
 /** Everything Symbolon keeps. Each database has an adapter that implements it. */
@@ -421,7 +431,11 @@ export interface Store {
   readonly flows: FlowStore;
   /** The OIDC provider's records. */
   readonly oidc: OidcRecordStore;
-  /** Deletes expired sessions, tokens, flows, OIDC records and counters. */
+  /**
+   * Deletes expired sessions, tokens, flows, OIDC records and counters, and revoked grants' markers past their
+   * retention, a batch at a time until none is left. Not atomic: a purge that fails midway leaves what it had not
+   * reached yet for the next one. Safe to run from several instances at once.
+   */
   purge(options: PurgeOptions): Promise<void>;
   /** Releases the connection. The store is unusable afterwards. */
   close(): Promise<void>;

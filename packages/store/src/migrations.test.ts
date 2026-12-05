@@ -24,6 +24,7 @@ const RELEASED_DIGESTS: Readonly<Record<string, string>> = {
   "0002_domain": "7df1658b7ba85e0f2ac003ce0731eca9fd4f199b5a97e884dcb8d526ca0f961f",
   "0003_app_require_pkce": "a90a4104038d1fd9a56df7fd960ac2d975064705a04083a26df899cf7ede2b0d",
   "0004_role_require_mfa": "26f8c519b26c6ab68388344035c793612279ebe35819e210b525539f9ab47eea",
+  "0005_purge_indexes": "9c0bd01ba61c13d0129135c63bf1e69825d24a1556b0e1ae362af8a886205e98",
 };
 
 async function digest(migration: Migration): Promise<string> {
