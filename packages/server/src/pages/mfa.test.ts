@@ -267,6 +267,59 @@ describe("required second factor", () => {
     expect(done.status).toBe(303);
   });
 
+  // Only one of two upgrades of the same hash is kept; the other sign-in must still reach its session (#109).
+  it("shouldKeepBothPendingSignInsWhenTwoSignInsUpgradeTheHashAtOnce", async () => {
+    const app = await instance();
+    const { user, secret, codes, browser } = await enrolledUser(app);
+    await app.store.users.setPassword(user.id, `$test$v1$${PASSWORD}`, undefined, undefined);
+    // Each hash differs, as a salted one does, and neither is made until both sign-ins have checked the old one.
+    const { hash } = app.hasher;
+    let salt = 0;
+    let started = 0;
+    let bothStarted: () => void = () => {};
+    const barrier = new Promise<void>((resolve) => (bothStarted = resolve));
+    app.hasher.hash = async (password) => {
+      salt += 1;
+      const encoded = `${await hash(password)}$${salt}`;
+      started += 1;
+      if (started === 2) {
+        bothStarted();
+      }
+      await barrier;
+      return encoded;
+    };
+    const other = new Browser(app.handler);
+
+    const [first, second] = await Promise.all([passwordStep(browser), passwordStep(other)]);
+    const done = [
+      await enterCode(browser, first, await codeAt(app, secret)),
+      await enterCode(other, second, codes[0] ?? ""),
+    ];
+
+    expect(started).toBe(2);
+    expect(done.map((response) => response.status)).toEqual([303, 303]);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(true);
+    expect(other.cookies.has(SESSION_COOKIE)).toBe(true);
+  });
+
+  it("shouldEndASignInWhoseHashUpgradeLostToANewPassword", async () => {
+    const app = await instance();
+    const { user, browser } = await enrolledUser(app);
+    await app.store.users.setPassword(user.id, `$test$v1$${PASSWORD}`, undefined, undefined);
+    const { hash } = app.hasher;
+    app.hasher.hash = async (password) => {
+      await app.store.users.setPassword(user.id, `$test$v2$${PASSWORD} anew`, undefined, undefined);
+      return hash(password);
+    };
+
+    const location = await passwordStep(browser);
+    const page = await browser.get(location);
+
+    expect(location).toMatch(/^\/login\/code\?sign_in=/);
+    expect(page.status).toBe(400);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
   it("shouldHaveEveryoneSetOneUpWhenTheInstanceRequiresIt", async () => {
     const app = await instance();
     await addUser(app);
