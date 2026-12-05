@@ -202,7 +202,9 @@ export interface SessionStore {
   delete(id: string, audit: AuditEntry | undefined): Promise<void>;
   /**
    * Ends every session of a user except one, and revokes the tokens apps got in them. Ending them all revokes every
-   * token the user holds, so an account taken over is cut off every app.
+   * token the user holds, so an account taken over is cut off every app. Either way, the user's password reset and
+   * address confirmation links are deleted, as a new password deletes them, so an email change asked for from an
+   * ended session cannot be confirmed.
    *
    * @param exceptId - The session to keep; `undefined` ends them all.
    */
