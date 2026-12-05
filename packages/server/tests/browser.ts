@@ -143,9 +143,9 @@ export function linkIn(message: MailMessage | undefined): string {
   return link;
 }
 
-/** A browser: keeps the cookies an instance sets, and sends them back as a browser would. */
 type FormFields = Record<string, string | readonly string[]>;
 
+/** A browser: keeps the cookies an instance sets, and sends them back as a browser would. */
 export class Browser {
   readonly cookies = new Map<string, string>();
   readonly #handler: Handler;
