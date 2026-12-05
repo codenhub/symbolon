@@ -1,8 +1,15 @@
 import { ConfigError, createLogger, loadConfig } from "@symbolon/core";
-import { createHandler, ensureSetupToken, setupTokenNotice } from "@symbolon/server";
+import {
+  createHandler,
+  ensureSetupToken,
+  purgeExpired,
+  PURGE_INTERVAL_SECONDS,
+  setupTokenNotice,
+} from "@symbolon/server";
 
 import { loadNodeConfig } from "./node-config";
 import { openStore } from "./open-store";
+import { startPurging } from "./purge-timer";
 import { serve } from "./serve";
 import { sendSmtp } from "./smtp";
 
@@ -43,7 +50,15 @@ async function main(): Promise<void> {
     announce(setupTokenNotice(config.issuer, setupToken));
   }
 
+  // Every instance purges; a purge is safe to run from several at once.
+  const stopPurging = startPurging({
+    purge: async (now) => purgeExpired(store, now),
+    logger,
+    every: PURGE_INTERVAL_SECONDS,
+  });
+
   const shutdown = (): void => {
+    stopPurging();
     server.close(() => {
       void store.close();
     });
@@ -52,8 +67,16 @@ async function main(): Promise<void> {
   process.once("SIGINT", shutdown);
 }
 
+// `node main.js` serves, `node main.js migrate` migrates, and anything else is refused, so a mistyped
+// `migrat` does not start a server, and on a new release migrate the database, when the operator meant to wait.
+const command = process.argv[2];
+if (command !== undefined && command !== "migrate") {
+  console.error("Unknown command. Run `node main.js` to start the server, or `node main.js migrate` to migrate.");
+  process.exit(1);
+}
+
 try {
-  await (process.argv[2] === "migrate" ? migrate() : main());
+  await (command === "migrate" ? migrate() : main());
 } catch (error) {
   // A ConfigError names variables, never values, so it is safe to print whole. Anything else is printed as
   // its name and message only, without its properties, which for a driver error can include the connection

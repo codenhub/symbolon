@@ -559,6 +559,61 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    // D1 binds at most 100 values a statement, and the dashboard allows 100 users on a restricted app.
+    name: "a list of 100 ids saves an app's access and a user's roles, on create and on update",
+    async run(store) {
+      const members = [await addUser(store), await addUser(store), await addUser(store)];
+      const role = {
+        id: id("role"),
+        name: "support",
+        description: "",
+        permissions: [],
+        isBuiltin: false,
+        requiresMfa: false,
+        createdAt: NOW,
+        updatedAt: NOW,
+      };
+      await store.roles.create(role, audit("role.created"));
+      // The ids that exist sit first, in the middle and last, so each chunk of the list is read.
+      const listOf = (real: readonly string[]): string[] => {
+        const ids = Array.from({ length: 100 }, () => id("missing"));
+        real.forEach((realId, index) => {
+          ids[Math.round((index * 99) / Math.max(real.length - 1, 1))] = realId;
+        });
+        return ids;
+      };
+      const userIds = listOf(members.map((member) => member.id));
+      const roleIds = listOf(["admin", role.id]);
+      const sorted = (ids: readonly string[]): string[] => [...ids].sort();
+      const expectedUsers = sorted(members.map((member) => member.id));
+      const expectedRoles = sorted(["admin", role.id]);
+
+      const registered = app({ access: "restricted", allowedRoleIds: roleIds, allowedUserIds: userIds });
+      await store.apps.create(registered, audit("app.created"));
+      const created = await store.apps.find(registered.clientId);
+      same(sorted(created?.allowedUserIds ?? []), expectedUsers, "users on create");
+      same(sorted(created?.allowedRoleIds ?? []), expectedRoles, "roles on create");
+
+      const other = app({ access: "restricted" });
+      await store.apps.create(other, audit("app.created"));
+      await store.apps.update(
+        other.clientId,
+        { allowedRoleIds: roleIds, allowedUserIds: userIds },
+        NOW + 1,
+        audit("app.updated"),
+      );
+      const updated = await store.apps.find(other.clientId);
+      same(sorted(updated?.allowedUserIds ?? []), expectedUsers, "users on update");
+      same(sorted(updated?.allowedRoleIds ?? []), expectedRoles, "roles on update");
+
+      const member = await addUser(store, roleIds);
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on create");
+      await store.users.setRoles(member.id, [], audit("user.roles"));
+      await store.users.setRoles(member.id, roleIds, audit("user.roles"));
+      same(sorted((await store.users.rolesOf(member.id)).map((found) => found.id)), expectedRoles, "roles on set");
+    },
+  },
+  {
     name: "app secrets are added and removed, and an app update keeps what it does not name",
     async run(store) {
       const registered = app();
@@ -799,6 +854,69 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "removing what is already gone records no second audit entry",
+    async run(store) {
+      const member = await addUser(store);
+      const registered = app();
+      await store.apps.create(registered, audit("app.created"));
+      await store.consents.save(member.id, registered.clientId, ["openid"], NOW, audit("consent.granted"));
+      await store.mfa.startTotp({
+        userId: member.id,
+        encryptedSecret: "sealed",
+        isConfirmed: false,
+        lastStep: 0,
+        createdAt: NOW,
+      });
+      await store.mfa.confirmTotp(member.id, 1, ["r1"], audit("mfa.enabled"));
+      const signedIn = session(member.id);
+      await store.sessions.create(signedIn, id("token"), undefined);
+      await store.signingKeys.create(
+        {
+          kid: id("kid"),
+          alg: "RS256",
+          publicJwk: "{}",
+          encryptedPrivateJwk: "sealed",
+          state: "retired",
+          createdAt: NOW,
+          stateChangedAt: NOW,
+        },
+        audit("key.created"),
+      );
+      const secretId = registered.secrets[0]?.id ?? "";
+
+      const removals: readonly (readonly [string, (entry: AuditEntry) => Promise<void>])[] = [
+        ["app.secret_deleted", (entry) => store.apps.removeSecret(registered.clientId, secretId, entry)],
+        ["consent.revoked", (entry) => store.consents.revoke(member.id, registered.clientId, entry)],
+        ["mfa.disabled", (entry) => store.mfa.removeTotp(member.id, entry)],
+        ["session.ended", (entry) => store.sessions.delete(signedIn.id, entry)],
+        ["key.deleted", (entry) => store.signingKeys.deleteRetired(NOW + 1, entry)],
+      ];
+      const totals = await Promise.all(
+        removals.map(async ([action, remove]) => {
+          await remove(audit(action));
+          await remove(audit(action));
+          return [action, (await store.audit.list({ action, limit: 10, offset: 0 })).total] as const;
+        }),
+      );
+      same(
+        totals,
+        removals.map(([action]) => [action, 1]),
+        "one entry for each removal made twice",
+      );
+
+      // Revoking an app's tokens is recorded even without a consent, as for an app that asks for none.
+      const unconsented = await addUser(store);
+      const tokens = await issueTokens(store, { subject: unconsented.id, clientId: registered.clientId });
+      await store.consents.revoke(unconsented.id, registered.clientId, audit("consent.revoked", unconsented.id));
+      check(await isRevoked(store, tokens.accessKey), "tokens revoked without a consent");
+      same(
+        (await store.audit.list({ action: "consent.revoked", limit: 10, offset: 0 })).total,
+        2,
+        "a revocation of tokens alone is recorded",
+      );
+    },
+  },
+  {
     name: "audit entries list newest first, filtered by subject and action",
     async run(store) {
       const entry = (at: number, action: string, actorId: string, targetId?: string): AuditEntry => ({
@@ -898,6 +1016,18 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       check(await isRevoked(store, tokens.accessKey), "a revocation marker within its retention stays");
     },
   },
+  {
+    name: "purging deletes a backlog larger than one batch",
+    async run(store) {
+      const hashes = Array.from({ length: 12 }, (_, index) => `old-${index}`);
+      await Promise.all(hashes.map((hash) => store.flows.save(hash, "x", NOW)));
+      await store.flows.save("live", "x", NOW + 10);
+      await store.purge({ now: NOW, revokedGrantRetention: 10 ** 10, batchSize: 5 });
+      const left = await Promise.all(hashes.map((hash) => store.flows.find(hash, NOW - 1)));
+      same(left.filter((data) => data !== undefined).length, 0, "every expired flow purged");
+      same(await store.flows.find("live", NOW), "x", "the live flow stays");
+    },
+  },
 ];
 
 /**
@@ -992,7 +1122,7 @@ export const storeUpgradeCases: readonly StoreUpgradeCase[] = [
   {
     name: "upgrading moves an invitation's sender from its data to its token, and drops one whose sender is gone",
     async run(database) {
-      await migrateUntil(database, "0005_one_time_token_creator");
+      await migrateUntil(database, "0006_one_time_token_creator");
       await database.exec(
         `INSERT INTO users (id, email, is_email_verified, name, status, created_at, updated_at)
          VALUES ('sender', 'sender@example.test', 1, '', 'active', 0, 0)`,

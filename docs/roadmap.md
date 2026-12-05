@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -18,21 +18,21 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - RP-initiated and back-channel logout, which `@codenhub/oidc` 0.1.0 provides.
 - The schema of 0.1 and the whole store, written once over a driver per database, with `OidcStore` passing `@codenhub/oidc/testing`'s conformance cases on each.
 - The logger port, which redacts secret-bearing fields and URL credentials (invariant 2).
+- Signing keys, encrypted at rest under the master secret, published in the JWKS and rotated from the dashboard.
+- The setup token and the first owner; users, sessions and the server-rendered pages, with CSRF protection.
+- The OIDC endpoints through `@codenhub/oidc/provider`, with consent, and apps and client secrets managed from the dashboard.
+- MFA and recovery codes, roles and permissions, the audit log, the dashboard, email flows, brute-force limits, account export and deletion, branding, and English and Brazilian Portuguese.
+- The security suite, and the operator and integration guides.
 
 ## Toward 0.0.1
 
-0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes.
+0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes. What it needs is in place, except the test that proves it:
 
-1. **Signing keys and the master secret:** key generation on first run, encryption at rest, JWKS.
-2. **The setup token and the first admin.**
-3. **Users, sessions and the login page,** server-rendered, with CSRF protection.
-4. **Apps and client secrets,** through a minimal admin API.
-5. **The OIDC endpoints** through `@codenhub/oidc/provider`, with consent.
-6. **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker.
+- **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker. The browser suite covers forms and the health check against the Node.js build so far.
 
 ## Toward 0.1
 
-Everything else in [section 3 of the scope](scope.md#3-scope-for-01), in roughly this order: MFA and recovery codes, roles and permissions, the audit log, the dashboard, email flows, brute-force protection, account export and deletion, key rotation, branding and i18n, the security suite in full, the OpenID conformance plans, and the operator and integration guides.
+Everything else in [section 3 of the scope](scope.md#3-scope-for-01). What remains: the OpenID conformance plans, run by hand against a deployed instance.
 
 ## Decisions waiting on code
 

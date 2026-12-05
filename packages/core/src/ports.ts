@@ -194,7 +194,7 @@ export interface SessionStore {
     },
     audit: AuditEntry | undefined,
   ): Promise<void>;
-  /** Ends a session. Nothing happens when it does not exist. */
+  /** Ends a session. Nothing happens, and nothing is recorded, when it does not exist. */
   delete(id: string, audit: AuditEntry | undefined): Promise<void>;
   /**
    * Ends every session of a user except one, and revokes the tokens apps got in them. Ending them all revokes every
@@ -232,7 +232,7 @@ export interface AppStore {
    * @throws {StoreError} `not_found`.
    */
   addSecret(clientId: string, secret: AppSecret, audit: AuditEntry): Promise<void>;
-  /** Removes a client secret. Nothing happens when it does not exist. */
+  /** Removes a client secret. Nothing happens, and nothing is recorded, when it does not exist. */
   removeSecret(clientId: string, secretId: string, audit: AuditEntry): Promise<void>;
   /**
    * Deletes an app, its consents, and its OIDC records, whose grants are revoked.
@@ -252,7 +252,7 @@ export interface ConsentStore {
   listForApp(clientId: string, query: { readonly limit: number; readonly offset: number }): Promise<Page<Consent>>;
   /** Saves what a user granted an app: every scope, replacing the earlier list. */
   save(userId: string, clientId: string, scopes: readonly string[], at: number, audit: AuditEntry): Promise<void>;
-  /** Withdraws a consent, and revokes every token the app holds for the user. */
+  /** Withdraws a consent, and revokes every token the app holds for the user. Recorded only when there was either. */
   revoke(userId: string, clientId: string, audit: AuditEntry): Promise<void>;
 }
 
@@ -272,7 +272,7 @@ export interface SigningKeyStore {
    * @throws {StoreError} `not_found` when there is no `next` key.
    */
   promoteNext(at: number, audit: AuditEntry): Promise<void>;
-  /** Deletes retired keys whose state changed before `before`, which then leave the JWKS. */
+  /** Deletes retired keys whose state changed before `before`, which then leave the JWKS. Recorded only when one is deleted. */
   deleteRetired(before: number, audit: AuditEntry | undefined): Promise<void>;
 }
 
@@ -336,7 +336,7 @@ export interface MfaStore {
   confirmTotp(userId: string, step: number, recoveryCodeHashes: readonly string[], audit: AuditEntry): Promise<void>;
   /** Records that a code of this step was accepted. `false`, and nothing recorded, when the step is not newer than the last one. Atomic. */
   useTotpStep(userId: string, step: number): Promise<boolean>;
-  /** Removes a user's authenticator and recovery codes. */
+  /** Removes a user's authenticator and recovery codes. Recorded only when there was either. */
   removeTotp(userId: string, audit: AuditEntry): Promise<void>;
   /** Replaces a user's recovery codes. */
   replaceRecoveryCodes(userId: string, hashes: readonly string[], audit: AuditEntry): Promise<void>;
@@ -406,6 +406,8 @@ export interface PurgeOptions {
   readonly now: number;
   /** How long to keep a revoked grant's marker after the revocation, in seconds. */
   readonly revokedGrantRetention: number;
+  /** The most rows one statement deletes, so a backlog stays within a database's limits on one query. 500 when omitted. */
+  readonly batchSize?: number | undefined;
 }
 
 /** Everything Symbolon keeps. Each database has an adapter that implements it. */
@@ -440,7 +442,11 @@ export interface Store {
   readonly flows: FlowStore;
   /** The OIDC provider's records. */
   readonly oidc: OidcRecordStore;
-  /** Deletes expired sessions, tokens, flows, OIDC records and counters. */
+  /**
+   * Deletes expired sessions, tokens, flows, OIDC records and counters, and revoked grants' markers past their
+   * retention, a batch at a time until none is left. Not atomic: a purge that fails midway leaves what it had not
+   * reached yet for the next one. Safe to run from several instances at once.
+   */
   purge(options: PurgeOptions): Promise<void>;
   /** Releases the connection. The store is unusable afterwards. */
   close(): Promise<void>;
