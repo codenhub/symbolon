@@ -84,6 +84,13 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
   const first = async (statement: SqlStatement): Promise<SqlRow | undefined> => (await all(statement))[0];
   const audited = (statements: readonly SqlStatement[], audit: AuditEntry | undefined): readonly SqlStatement[] =>
     audit === undefined ? statements : [...statements, auditInsert(audit)];
+  // A removal is recorded only when `exists` holds, so removing what is already gone writes no second entry. The
+  // entry goes first, while the condition still sees what the statements are about to remove.
+  const removing = (
+    exists: SqlStatement,
+    audit: AuditEntry | undefined,
+    statements: readonly SqlStatement[],
+  ): readonly SqlStatement[] => (audit === undefined ? statements : [auditInsertIf(audit, exists), ...statements]);
 
   return {
     migrate: () => lifecycle.migrate(),
@@ -328,7 +335,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         );
       },
       async delete(id, audit) {
-        await batch(audited([sql`DELETE FROM sessions WHERE id = ${id}`], audit));
+        await batch(
+          removing(sql`EXISTS (SELECT 1 FROM sessions WHERE id = ${id})`, audit, [
+            sql`DELETE FROM sessions WHERE id = ${id}`,
+          ]),
+        );
       },
       async deleteForUser(userId, exceptId, audit) {
         const condition =
@@ -405,10 +416,12 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         await batch([appExists(clientId), insertSecret(clientId, secret), auditInsert(audit)]);
       },
       async removeSecret(clientId, secretId, audit) {
-        await batch([
-          sql`DELETE FROM app_secrets WHERE client_id = ${clientId} AND id = ${secretId}`,
-          auditInsert(audit),
-        ]);
+        const where = sql`client_id = ${clientId} AND id = ${secretId}`;
+        await batch(
+          removing(sql`EXISTS (SELECT 1 FROM app_secrets WHERE ${frag(where)})`, audit, [
+            sql`DELETE FROM app_secrets WHERE ${frag(where)}`,
+          ]),
+        );
       },
       async delete(clientId, audit) {
         await batch([
@@ -451,11 +464,16 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         ]);
       },
       async revoke(userId, clientId, audit) {
-        await batch([
-          sql`DELETE FROM consents WHERE user_id = ${userId} AND client_id = ${clientId}`,
-          ...revokeGrants(sql`subject = ${userId} AND client_id = ${clientId}`, audit.at),
-          auditInsert(audit),
-        ]);
+        const granted = sql`subject = ${userId} AND client_id = ${clientId}`;
+        // Recorded when it withdraws a consent or revokes a token, such as one a first-party app got without one.
+        const removes = sql`EXISTS (SELECT 1 FROM consents WHERE user_id = ${userId} AND client_id = ${clientId})
+                            OR ${frag(liveGrantExists(granted))}`;
+        await batch(
+          removing(removes, audit, [
+            sql`DELETE FROM consents WHERE user_id = ${userId} AND client_id = ${clientId}`,
+            ...revokeGrants(granted, audit.at),
+          ]),
+        );
       },
     },
 
@@ -483,8 +501,11 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         ]);
       },
       async deleteRetired(before, audit) {
+        const where = sql`state = 'retired' AND state_changed_at < ${before}`;
         await batch(
-          audited([sql`DELETE FROM signing_keys WHERE state = 'retired' AND state_changed_at < ${before}`], audit),
+          removing(sql`EXISTS (SELECT 1 FROM signing_keys WHERE ${frag(where)})`, audit, [
+            sql`DELETE FROM signing_keys WHERE ${frag(where)}`,
+          ]),
         );
       },
     },
@@ -577,11 +598,14 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
         return row !== undefined;
       },
       async removeTotp(userId, audit) {
-        await batch([
-          sql`DELETE FROM totp_factors WHERE user_id = ${userId}`,
-          sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`,
-          auditInsert(audit),
-        ]);
+        const exists = sql`EXISTS (SELECT 1 FROM totp_factors WHERE user_id = ${userId})
+                           OR EXISTS (SELECT 1 FROM recovery_codes WHERE user_id = ${userId})`;
+        await batch(
+          removing(exists, audit, [
+            sql`DELETE FROM totp_factors WHERE user_id = ${userId}`,
+            sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`,
+          ]),
+        );
       },
       async replaceRecoveryCodes(userId, hashes, audit) {
         await batch([...replaceRecoveryCodes(userId, hashes), auditInsert(audit)]);
@@ -786,6 +810,15 @@ function revokeGrants(condition: SqlStatement, at: number): readonly SqlStatemen
           SELECT DISTINCT grant_id, CAST(${at} AS BIGINT) FROM ${raw(table)} WHERE ${frag(condition)}
           ON CONFLICT (grant_id) DO NOTHING`,
   );
+}
+
+// Whether a token matching the condition belongs to a grant not revoked yet, which `revokeGrants` would revoke.
+function liveGrantExists(condition: SqlStatement): SqlStatement {
+  const grants = OIDC_TOKEN_TABLES.map(
+    (table) => sql`SELECT grant_id FROM ${raw(table)} WHERE ${frag(condition)}`,
+  ).reduce((union, next) => sql`${frag(union)} UNION ALL ${frag(next)}`);
+  return sql`EXISTS (SELECT 1 FROM (${frag(grants)}) AS granted
+                     WHERE grant_id NOT IN (SELECT grant_id FROM oidc_revoked_grants))`;
 }
 
 function userExists(id: string): SqlStatement {

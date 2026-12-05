@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 scope: Test categories, where each lives, the conformance and security suites, and coverage expectations.
 ---
 
@@ -23,11 +23,11 @@ This document defines how Symbolon is tested: what kinds of tests exist, where t
 | Unit        | Next to the code it tests           | With the default suite                   | One module, its dependencies replaced by the memory store or a fake port. |
 | Integration | In the package or app it belongs to | With the default suite                   | A real boundary: a database, `node:http`, workerd.                        |
 | Conformance | Each adapter's integration tests    | With the default suite                   | Every store adapter against the shared suites. See below.                 |
-| Security    | `packages/server/tests/security/`   | Planned; no tests exist yet              | The hostile-input suite. See below.                                       |
+| Security    | `packages/server/tests/security/`   | With the default suite                   | The hostile-input suite. See below.                                       |
 | Browser     | `tests/e2e`, a workspace package    | Apart from the default suite, on its own | Full user journeys in Chromium, Firefox and WebKit, against both builds.  |
 | OpenID      | Not in the repository               | By hand, against a deployed instance     | The OpenID conformance suite's Basic OP and Config OP plans.              |
 
-The default suite is what the gate's test step runs. Add a category only when the project has tests for it, and mark one that is only planned as such, as the security suite is: an empty suite, or a script that passes without running anything, misleads more than a missing one.
+The default suite is what the gate's test step runs. Add a category only when the project has tests for it, and mark one that is only planned as such: an empty suite, or a script that passes without running anything, misleads more than a missing one.
 
 Manual usage scenarios, such as a playground used during development, are outside these categories.
 
