@@ -1,5 +1,5 @@
 # Copy to apps/workers/.dev.vars for `wrangler dev`. The .dev.vars file is git-ignored.
-# Workaround for codenhub/codenhub#744: the OIDC routes refuse an http:// issuer, so `pnpm dev` here serves HTTPS.
+# `pnpm dev` here serves HTTPS, so WebKit browsers, which send `Secure` cookies only over HTTPS, work too.
 # Open https://localhost:8787, not the 127.0.0.1 address wrangler prints: cookies belong to the host you open.
 SYMBOLON_ISSUER=https://localhost:8787
 # Generate one: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"

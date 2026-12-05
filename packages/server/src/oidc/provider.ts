@@ -95,6 +95,9 @@ export function createOidcProvider(options: OidcProviderOptions): () => Promise<
   const build = (keys: ProviderKeys): Provider =>
     createProvider({
       issuer: options.config.issuer,
+      // Lets dev mode's `http://localhost` issuer serve the OpenID routes; the provider still refuses `http` on
+      // any host other than a loopback one, and loadConfig refuses `http` outside dev mode.
+      allowInsecureLoopback: options.config.isDevMode,
       signingKeys: keys.signingKeys,
       verificationKeys: keys.verificationKeys,
       store: {

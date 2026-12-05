@@ -16,7 +16,7 @@ let made: Certificate | undefined;
 
 /**
  * A throwaway certificate for `localhost`, made once per test process with the `openssl` command, so the
- * instances serve the HTTPS issuer the OIDC routes require (codenhub/symbolon#56). Its key never leaves the
+ * instances serve an HTTPS issuer, as in production, and WebKit sends their `Secure` cookies. Its key never leaves the
  * temporary directory. This process trusts it from then on, so the test's own apps can call the instance.
  */
 export function certificate(): Certificate {
