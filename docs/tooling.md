@@ -38,7 +38,7 @@ Setup needs pnpm on the `PATH`, installed apart from Node.js, with the standalon
 | `pnpm test`          | `vitest run`: every package's and app's Vitest project, in one run. No browser.                                             |
 | `pnpm test:watch`    | `vitest`, in watch mode.                                                                                                    |
 | `pnpm test:coverage` | `vitest run --coverage`, with a V8 coverage report in `coverage/`.                                                          |
-| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against a freshly built Node.js server.                                               |
+| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against freshly built Node.js and Worker instances over HTTPS. Needs `openssl`.       |
 | `pnpm build`         | `pnpm -r --if-present run build`: the Node.js bundle and the Worker dry run. A package without a `build` script is skipped. |
 | `pnpm verify`        | The checks above in the order [Workspace](workspace.md#root-scripts) gives. Not `test:e2e`.                                 |
 | `pnpm prepare`       | `git config core.hooksPath .githooks`, reporting rather than failing when git cannot.                                       |

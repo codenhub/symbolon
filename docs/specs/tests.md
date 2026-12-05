@@ -18,14 +18,14 @@ This document defines how Symbolon is tested: what kinds of tests exist, where t
 
 ## Categories
 
-| Category    | Where                               | Runs                                     | Covers                                                                      |
-| ----------- | ----------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
-| Unit        | Next to the code it tests           | With the default suite                   | One module, its dependencies replaced by the memory store or a fake port.   |
-| Integration | In the package or app it belongs to | With the default suite                   | A real boundary: a database, `node:http`, workerd.                          |
-| Conformance | Each adapter's integration tests    | With the default suite                   | Every store adapter against the shared suites. See below.                   |
-| Security    | `packages/server/tests/security/`   | Planned; no tests exist yet              | The hostile-input suite. See below.                                         |
-| Browser     | `tests/e2e`, a workspace package    | Apart from the default suite, on its own | Full user journeys in Chromium, Firefox and WebKit, against a built server. |
-| OpenID      | Not in the repository               | By hand, against a deployed instance     | The OpenID conformance suite's Basic OP and Config OP plans.                |
+| Category    | Where                               | Runs                                     | Covers                                                                    |
+| ----------- | ----------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------- |
+| Unit        | Next to the code it tests           | With the default suite                   | One module, its dependencies replaced by the memory store or a fake port. |
+| Integration | In the package or app it belongs to | With the default suite                   | A real boundary: a database, `node:http`, workerd.                        |
+| Conformance | Each adapter's integration tests    | With the default suite                   | Every store adapter against the shared suites. See below.                 |
+| Security    | `packages/server/tests/security/`   | Planned; no tests exist yet              | The hostile-input suite. See below.                                       |
+| Browser     | `tests/e2e`, a workspace package    | Apart from the default suite, on its own | Full user journeys in Chromium, Firefox and WebKit, against both builds.  |
+| OpenID      | Not in the repository               | By hand, against a deployed instance     | The OpenID conformance suite's Basic OP and Config OP plans.              |
 
 The default suite is what the gate's test step runs. Add a category only when the project has tests for it, and mark one that is only planned as such, as the security suite is: an empty suite, or a script that passes without running anything, misleads more than a missing one.
 
@@ -40,7 +40,7 @@ Manual usage scenarios, such as a playground used during development, are outsid
 ### Integration tests
 
 - Integration tests live inside the package or app they belong to. Do not add a repository-root `tests/` directory by default.
-- When a journey or orchestration genuinely spans packages, a dedicated workspace package for those tests is allowed, rather than placing them in one of the packages they cross. `tests/e2e` is one: each journey crosses every package. It runs against the Node.js server; the Worker is covered by its integration tests in workerd.
+- When a journey or orchestration genuinely spans packages, a dedicated workspace package for those tests is allowed, rather than placing them in one of the packages they cross. `tests/e2e` is one: each journey crosses every package. [Browser tests](#browser-tests) says what it runs against.
 
 ### Browser tests
 
@@ -48,6 +48,14 @@ Manual usage scenarios, such as a playground used during development, are outsid
 - A suite SHOULD cover every engine its users run, because catching what one engine does differently is what the suite is for. Cookie and redirect behavior is where engines differ most, and an identity provider is made of both.
 - In CI, a failed browser test is retried once and a pass on the retry is reported as flaky, not as passed; locally it is not retried. [Stack tests](stack-tests.md#browser-suites) gives the setting and the evidence behind it.
 - Add visual regression tests once a component has an agreed visual design, not for placeholder interfaces.
+
+### The journeys
+
+`tests/e2e/specs/journeys/` holds the journeys of 0.0.1 and 0.1: the owner sets up a fresh instance and signs back in; an admin registers an app and a user signs in to it through consent, the app reads their tokens and userinfo and signs them out of both, once with `@codenhub/oidc/client` and once with `openid-client`; a user turns on an authenticator and then needs its code to sign in; a user resets a forgotten password from the emailed link; a user signs out of their other sessions and an admin ends a user's sessions; and a user without the permission is refused on the dashboard.
+
+- **Both runtimes.** Each journey runs on the Node.js build and on the Worker, in each engine's project, so the CI jobs stay one per engine. Password reset runs only on Node.js: the Worker sends mail only through Resend or Postmark, at their real addresses, and the journey reads the link from a local SMTP server.
+- **A fresh instance per test.** Each test starts its own: the Node.js server on an in-memory SQLite database, or `wrangler dev` with a D1 of its own, each with a secret made for the run, so no test sees another's accounts and tests run in parallel.
+- **Over HTTPS.** WebKit sends `Secure` cookies only over HTTPS, and `@codenhub/oidc` refuses an `http://` issuer, so the suite makes a throwaway certificate for `localhost` with `openssl` at start. The Node.js server sits behind a small TLS proxy in the test process, as it sits behind a reverse proxy in production; the Worker serves HTTPS through `wrangler dev --local-protocol https`. `openssl` must be on the `PATH`.
 
 ## Conformance suites
 
@@ -68,7 +76,7 @@ A new adapter is not done until both suites pass on it in CI.
 
 ## Both runtimes
 
-The Workers build is tested in workerd, not only on Node.js: `apps/workers/tests/integration/` bundles the Worker with esbuild and runs it in Miniflare against a real D1. A test that matters on both runtimes is written once, in `server` against the memory store, and exercised again end to end on each runtime.
+The Workers build is tested in workerd, not only on Node.js: `apps/workers/tests/integration/` bundles the Worker with esbuild and runs it in Miniflare against a real D1. A test that matters on both runtimes is written once, in `server` against the memory store, and exercised again end to end on each runtime, by the integration tests and by [the journeys](#the-journeys).
 
 ## Security suite
 
