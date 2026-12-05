@@ -422,7 +422,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
-    name: "a new password, a new email or disabling deletes the user's links; another change keeps them",
+    name: "a new password, a new email, disabling or ending sessions deletes the user's links; another change keeps them",
     async run(store) {
       const changes: readonly [string, (member: User) => Promise<void>, boolean][] = [
         ["password", (member) => store.users.setPassword(member.id, "new-hash", undefined, undefined), true],
@@ -442,6 +442,10 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
             store.users.update(member.id, { name: "Renamed", isEmailVerified: true }, NOW, audit("user.updated")),
           false,
         ],
+        // An email change asked for from a session someone else took must not outlive ending it: confirming needs no
+        // session.
+        ["ending others", (member) => store.sessions.deleteForUser(member.id, id("session"), undefined), true],
+        ["ending all", (member) => store.sessions.deleteForUser(member.id, undefined, undefined), true],
         // The admin user form sends the address with every save, changed or not.
         [
           "same email",

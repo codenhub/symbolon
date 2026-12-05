@@ -373,7 +373,13 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
             : sql`session_id IN (SELECT id FROM sessions WHERE ${frag(condition)})`;
         await batch(
           audited(
-            [...revokeGrants(granted, audit?.at ?? nowSeconds()), sql`DELETE FROM sessions WHERE ${frag(condition)}`],
+            [
+              ...revokeGrants(granted, audit?.at ?? nowSeconds()),
+              sql`DELETE FROM sessions WHERE ${frag(condition)}`,
+              // A link asked for from an ended session, such as an email change, must not work after it: confirming
+              // one needs no session.
+              deleteAccountLinks(userId),
+            ],
             audit,
           ),
         );
