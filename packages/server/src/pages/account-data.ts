@@ -2,7 +2,7 @@ import { object, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type AuditEntry, type User } from "@symbolon/core";
 
 import { storeError } from "../admin/layout";
-import { countSignInFailure, forgetSignInFailures, maySignIn } from "../limits";
+import { beginSignIn } from "../limits";
 import { endingEverySession } from "../oidc/logout";
 import { pendingInvitations } from "../registration";
 import type { SignedIn } from "../sessions";
@@ -200,7 +200,8 @@ export const accountDataRoutes: readonly AppRoute[] = [
       }
       // The password guards an end that cannot be undone, and counts against the sign-in limits like one typed
       // at sign-in, so a stolen session cannot guess it.
-      if (!(await maySignIn(context, user.email))) {
+      const attempt = await beginSignIn(context, user.email);
+      if (attempt === undefined) {
         return deletePage(context, {}, 429, t("login.tooMany"));
       }
       const found = await store.users.findById(user.id);
@@ -216,10 +217,10 @@ export const accountDataRoutes: readonly AppRoute[] = [
           ip: context.ip,
           details: { reason: "wrong_password" },
         });
-        await countSignInFailure(context, user.email);
+        await attempt.failed();
         return deletePage(context, { password: t("deleteAccount.wrongPassword") }, 400);
       }
-      await forgetSignInFailures(context, user.email);
+      await attempt.succeeded();
       try {
         // The entry keeps no address: the deletion clears the user's from every entry about them.
         await endingEverySession(context, user.id, () =>

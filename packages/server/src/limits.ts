@@ -77,10 +77,15 @@ async function isAtLimit(context: Context, limit: Limit, ...parts: readonly stri
 }
 
 /** Counts one attempt, and records in the audit log, once a window, when the count reaches `reachedAt`. */
-async function count(context: Context, limit: Limit, parts: readonly string[], reachedAt: number): Promise<number> {
+async function count(
+  context: Context,
+  limit: Limit,
+  key: string,
+  reachedAt: number,
+): Promise<{ readonly count: number; readonly resetAt: number }> {
   const { store } = context.services;
-  const { count: counted } = await store.rateLimits.hit(await keyOf(limit, ...parts), limit.window, context.now);
-  if (counted === reachedAt) {
+  const counted = await store.rateLimits.hit(key, limit.window, context.now);
+  if (counted.count === reachedAt) {
     await store.audit.record({
       id: randomId(),
       at: context.now,
@@ -114,38 +119,52 @@ async function signInCounters(context: Context, email: string): Promise<readonly
   return counters;
 }
 
-/**
- * Whether a password may be tried for this address from this client now. The same for an address with no
- * account, so the answer says nothing about which accounts exist (invariant 3).
- */
-export async function maySignIn(context: Context, email: string): Promise<boolean> {
-  const reached = await Promise.all(
-    (await signInCounters(context, email)).map(([limit, parts]) => isAtLimit(context, limit, ...parts)),
-  );
-  return !reached.includes(true);
+/** A password check that holds its place in the sign-in counters until its answer is known. */
+export interface SignInAttempt {
+  /** Keeps the attempt counted, then waits before the answer: from the fourth failure from the same client, one second, doubling up to eight. The wait is time, not CPU, on every runtime. */
+  failed(): Promise<void>;
+  /** Forgets the wrong passwords the client typed for the address, and takes the attempt back everywhere else. */
+  succeeded(): Promise<void>;
 }
 
 /**
- * Counts a wrong password for an address, then waits before the answer: from the fourth failure from the same
- * client, one second, doubling up to eight. The wait is time, not CPU, on every runtime.
+ * Counts a password attempt for this address from this client before the password is checked, so attempts sent
+ * at once cannot all pass a count none of them has made yet. The same for an address with no account, so the
+ * answer says nothing about which accounts exist (invariant 3).
+ *
+ * @returns The attempt to settle once the password is checked, or `undefined` when a limit refuses it. A refused
+ *   attempt is taken back from the counters it was within, so refusals cost the address nothing elsewhere.
  */
-export async function countSignInFailure(context: Context, email: string): Promise<void> {
-  const counts = await Promise.all(
-    (await signInCounters(context, email)).map(([limit, parts]) => count(context, limit, parts, limit.max)),
+export async function beginSignIn(context: Context, email: string): Promise<SignInAttempt | undefined> {
+  const counters = await Promise.all(
+    (await signInCounters(context, email)).map(async ([limit, parts]) => {
+      const key = await keyOf(limit, ...parts);
+      return { limit, key, ...(await count(context, limit, key, limit.max + 1)) };
+    }),
   );
-  const failures = counts[0] ?? 0;
-  if (failures > UNDELAYED_FAILURES) {
-    const delay = Math.min(1000 * 2 ** (failures - UNDELAYED_FAILURES - 1), MAX_DELAY_MS);
-    await new Promise((resolve) => setTimeout(resolve, delay));
+  const { store } = context.services;
+  const release = (within: typeof counters): Promise<unknown> =>
+    Promise.all(within.map(({ key, resetAt }) => store.rateLimits.release(key, resetAt)));
+  if (counters.some(({ limit, count: counted }) => counted > limit.max)) {
+    await release(counters.filter(({ limit, count: counted }) => counted <= limit.max));
+    return undefined;
   }
-}
-
-/** Forgets the wrong passwords a client typed for an address, once it typed the right one. */
-export async function forgetSignInFailures(context: Context, email: string): Promise<void> {
-  const [pair] = await signInCounters(context, email);
-  if (pair !== undefined && pair[0] === SIGN_IN_PAIR) {
-    await context.services.store.rateLimits.reset(await keyOf(pair[0], ...pair[1]));
-  }
+  return {
+    async failed() {
+      const failures = counters[0]?.count ?? 0;
+      if (failures > UNDELAYED_FAILURES) {
+        const delay = Math.min(1000 * 2 ** (failures - UNDELAYED_FAILURES - 1), MAX_DELAY_MS);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    },
+    async succeeded() {
+      const [pair, ...others] = counters;
+      await Promise.all([
+        pair?.limit === SIGN_IN_PAIR ? store.rateLimits.reset(pair.key) : release(pair === undefined ? [] : [pair]),
+        release(others),
+      ]);
+    },
+  };
 }
 
 /**
@@ -160,8 +179,10 @@ export async function mayMailAddress(context: Context, email: string): Promise<b
   if (network !== undefined) {
     counters.push([MAIL_NETWORK, [network]]);
   }
-  const counts = await Promise.all(counters.map(([limit, parts]) => count(context, limit, parts, limit.max + 1)));
-  return counts.every((counted, index) => counted <= (counters[index]?.[0].max ?? 0));
+  const counts = await Promise.all(
+    counters.map(async ([limit, parts]) => count(context, limit, await keyOf(limit, ...parts), limit.max + 1)),
+  );
+  return counts.every((counted, index) => counted.count <= (counters[index]?.[0].max ?? 0));
 }
 
 /**
@@ -172,7 +193,7 @@ export async function mayMailAddress(context: Context, email: string): Promise<b
  */
 export async function mayInvite(context: Context, userId: string, isAdmin: boolean): Promise<boolean> {
   const limit = isAdmin ? INVITATIONS_BY_ADMIN : INVITATIONS_BY_USER;
-  return (await count(context, limit, [userId], limit.max + 1)) <= limit.max;
+  return (await count(context, limit, await keyOf(limit, userId), limit.max + 1)).count <= limit.max;
 }
 
 /** Whether the client has sent too many failed token requests lately to be answered now. */
@@ -185,6 +206,6 @@ export async function isTokenEndpointLimited(context: Context): Promise<boolean>
 export async function countTokenFailure(context: Context): Promise<void> {
   const network = clientNetwork(context.ip);
   if (network !== undefined) {
-    await count(context, TOKEN_FAILURES, [network], TOKEN_FAILURES.max);
+    await count(context, TOKEN_FAILURES, await keyOf(TOKEN_FAILURES, network), TOKEN_FAILURES.max);
   }
 }

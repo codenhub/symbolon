@@ -180,6 +180,7 @@ export function createHandler(options: HandlerOptions): Handler {
       hasher,
       csrf: await createSigner(options.config.secret, "csrf"),
       devices: await createSigner(options.config.secret, "device"),
+      recoveryCodes: await createSigner(options.config.secret, "recovery_code"),
       box,
       announce: options.announce,
       // Made before the first sign-in, by the same hasher, so even the first missing account costs what a real

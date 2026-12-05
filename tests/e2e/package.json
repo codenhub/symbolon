@@ -10,7 +10,10 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "devDependencies": {
+    "@codenhub/oidc": "catalog:",
     "@playwright/test": "catalog:",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "openid-client": "catalog:",
+    "wrangler": "catalog:"
   }
 }
