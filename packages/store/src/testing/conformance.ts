@@ -1,6 +1,9 @@
 import type { ClientRecord, OidcStore } from "@codenhub/oidc/provider";
 import { StoreError, type App, type AuditEntry, type Session, type Store, type User } from "@symbolon/core";
 
+import { MIGRATIONS, MIGRATIONS_TABLE } from "../migrations";
+import type { SqlValue } from "../sql";
+
 /** One behavior every store adapter must have. */
 export interface StoreConformanceCase {
   /** What the case checks, usable as a test title. */
@@ -312,6 +315,14 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
         undefined,
       );
       const tokens = await issueTokens(store, { subject: member.id, clientId: registered.clientId });
+      const sent = {
+        hash: id("token"),
+        purpose: "invitation" as const,
+        createdBy: member.id,
+        createdAt: NOW,
+        expiresAt: NOW + 60,
+      };
+      await store.oneTimeTokens.create(sent, undefined);
 
       await store.users.delete(member.id, audit("user.deleted", member.id));
 
@@ -319,6 +330,7 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
       same(await store.sessions.listForUser(member.id), [], "sessions gone");
       same(await store.consents.listForUser(member.id), [], "consents gone");
       same(await store.oneTimeTokens.listLive("password_reset", NOW), [], "one-time tokens gone");
+      check((await store.oneTimeTokens.find(sent.hash, "invitation", NOW)) === undefined, "invitations sent gone");
       same((await store.apps.find(registered.clientId))?.allowedUserIds, [], "app access gone");
       check(await isRevoked(store, tokens.accessKey), "access token revoked");
       check((await store.oidc.consumeRefreshToken(tokens.refreshKey)) === undefined, "refresh token revoked");
@@ -741,6 +753,41 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "one-time tokens are found by digest, and those users created are listed a page at a time",
+    async run(store) {
+      const [first, second] = [await addUser(store), await addUser(store)];
+      const token = (hash: string, createdAt: number, createdBy?: string) => ({
+        hash,
+        purpose: "invitation" as const,
+        data: `{"n":"${hash}"}`,
+        createdBy,
+        createdAt,
+        expiresAt: NOW + 60,
+      });
+      const signUp = token("sign-up", NOW + 5);
+      const sent = [token("a", NOW + 1, first.id), token("b", NOW + 2, second.id), token("c", NOW + 3, first.id)];
+      for (const each of [signUp, ...sent]) {
+        // oxlint-disable-next-line no-await-in-loop -- in order, so their creation times are as written.
+        await store.oneTimeTokens.create(each, undefined);
+      }
+      await store.oneTimeTokens.create({ ...token("old", NOW - 10, first.id), expiresAt: NOW }, undefined);
+
+      same(await store.oneTimeTokens.find("sign-up", "invitation", NOW), signUp, "found by digest");
+      check((await store.oneTimeTokens.find("sign-up", "password_reset", NOW)) === undefined, "only for its purpose");
+      check((await store.oneTimeTokens.find("sign-up", "invitation", NOW + 60)) === undefined, "only while live");
+      check((await store.oneTimeTokens.find("old", "invitation", NOW)) === undefined, "an expired one");
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 0 }, NOW);
+      same([page.items.map((item) => item.hash), page.total], [["c", "b"], 3], "newest first, sign-ups left out");
+      const next = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 2, offset: 2 }, NOW);
+      same(next.items, [sent[0]], "the next page");
+      const mine = await store.oneTimeTokens.listCreated(
+        { purpose: "invitation", createdBy: first.id, limit: 10, offset: 0 },
+        NOW,
+      );
+      same([mine.items.map((item) => item.hash), mine.total], [["c", "a"], 2], "one user's");
+    },
+  },
+  {
     name: "consuming a one-time token records its audit entry only when the token is consumed",
     async run(store) {
       const token = { hash: id("token"), purpose: "invitation" as const, createdAt: NOW, expiresAt: NOW + 60 };
@@ -1072,3 +1119,93 @@ export function oidcStoreFor(store: Store, clients: readonly ClientRecord[]): Oi
 export function isOidcRecordCase(name: string): boolean {
   return !name.startsWith("findClient");
 }
+
+/** A database no store has opened yet, which an upgrade case fills as an earlier release would have. */
+export interface UpgradeDatabase {
+  /** Which statements of each migration the database runs. */
+  readonly dialect: "sqlite" | "postgres";
+  /**
+   * Runs one statement on the database.
+   *
+   * @param statement - The SQL, with `?` placeholders.
+   * @param params - One value per placeholder, in order.
+   */
+  exec(statement: string, params?: readonly SqlValue[]): Promise<void>;
+  /**
+   * Opens a store on the database, without migrating it. The caller closes it, and the database.
+   *
+   * @returns The store.
+   */
+  open(): Promise<Store>;
+}
+
+/** One behavior every store adapter must have when it migrates a database that already holds rows. */
+export interface StoreUpgradeCase {
+  /** What the case checks, usable as a test title. */
+  readonly name: string;
+  /**
+   * Runs the case against an empty database.
+   *
+   * @param database - A database no other case has used.
+   * @throws {Error} When the upgrade does not behave as the case requires.
+   */
+  run(database: UpgradeDatabase): Promise<void>;
+}
+
+/** Applies, and records as applied, every migration before `id`, as a release without it would have. */
+async function migrateUntil(database: UpgradeDatabase, id: string): Promise<void> {
+  const index = MIGRATIONS.findIndex((migration) => migration.id === id);
+  check(index !== -1, `no migration ${id}`);
+  await database.exec(`CREATE TABLE ${MIGRATIONS_TABLE} (id TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)`);
+  for (const migration of MIGRATIONS.slice(0, index)) {
+    for (const statement of migration[database.dialect]) {
+      // oxlint-disable-next-line no-await-in-loop -- statements apply in order.
+      await database.exec(statement);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- recorded after its statements.
+    await database.exec(`INSERT INTO ${MIGRATIONS_TABLE} (id, applied_at) VALUES (?, 0)`, [migration.id]);
+  }
+}
+
+/** The cases every adapter runs against a database an earlier release left, with rows in it. */
+export const storeUpgradeCases: readonly StoreUpgradeCase[] = [
+  {
+    name: "upgrading moves an invitation's sender from its data to its token, and drops one whose sender is gone",
+    async run(database) {
+      await migrateUntil(database, "0006_one_time_token_creator");
+      await database.exec(
+        `INSERT INTO users (id, email, is_email_verified, name, status, created_at, updated_at)
+         VALUES ('sender', 'sender@example.test', 1, '', 'active', 0, 0)`,
+      );
+      const insert = async (hash: string, purpose: string, data: object, createdAt: number): Promise<void> =>
+        database.exec(
+          "INSERT INTO one_time_tokens (hash, purpose, user_id, data, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [hash, purpose, purpose === "invitation" ? null : "sender", JSON.stringify(data), createdAt, NOW + 60],
+        );
+      const invitation = (id: string, invitedBy?: string): object => ({
+        id,
+        email: `${id}@example.test`,
+        roles: [],
+        invitedBy,
+      });
+      await insert("sent", "invitation", invitation("sent", "sender"), NOW + 1);
+      await insert("orphaned", "invitation", invitation("orphaned", "gone"), NOW + 2);
+      await insert("sign-up", "invitation", invitation("sign-up"), NOW + 3);
+      await insert("verify", "email_verification", { email: "sender@example.test" }, NOW + 4);
+
+      const store = await database.open();
+      await store.migrate();
+
+      const page = await store.oneTimeTokens.listCreated({ purpose: "invitation", limit: 10, offset: 0 }, NOW);
+      same(
+        page.items.map((token) => [token.hash, token.createdBy]),
+        [["sent", "sender"]],
+        "the sender moved to the token",
+      );
+      check((await store.oneTimeTokens.find("orphaned", "invitation", NOW)) === undefined, "an orphan dropped");
+      const signUp = await store.oneTimeTokens.find("sign-up", "invitation", NOW);
+      check(signUp !== undefined && signUp.createdBy === undefined, "a sign-up kept, without a sender");
+      check(await store.oneTimeTokens.hasLive("email_verification", NOW), "other tokens kept");
+    },
+  },
+];

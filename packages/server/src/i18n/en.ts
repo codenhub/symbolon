@@ -249,6 +249,7 @@ export const en = {
     inviteSubmit: "Send the invitation",
     inviteNeedsMail: "Inviting needs email. Set it up in the settings, or add the user and give them their link.",
     invitations: "Invitations",
+    invitationsNewest: "The {shown} newest of {total} invitations waiting.",
     invitedBy: "Invited by",
     invitationExpires: "Expires",
     invitationAction: "Action",

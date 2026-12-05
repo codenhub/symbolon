@@ -135,7 +135,7 @@ A new instance is closed: only administrators add users. To let others in, sign 
 - **Signed-in users can invite others.** The account page gets an **Invite someone** button. Invited accounts start with no roles.
 - **Anyone can sign up.** The sign-in page gets a **Create an account** link. Each address is confirmed by email before its account exists, so this needs [mail](#mail).
 
-With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. Invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled or deleted, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
+With mail set up, **Users → Invite a user** emails a link that works for a week, with the roles you choose. The newest invitations waiting to be used are listed under the users, where they can be revoked. An invitation stops working if its sender is disabled, and is deleted with its sender, and gives only the roles its sender can still grant. Without mail, **Add a user** creates the account and shows a link to hand over.
 
 Apps may grant rights by role name, so only an owner changes their own roles or renames a role they hold: for anyone else, another admin does.
 
@@ -184,7 +184,7 @@ It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DA
 docker compose -f deploy/compose/sqlite.yml run --rm symbolon node main.js migrate
 ```
 
-A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request.
+A server started with `SYMBOLON_AUTO_MIGRATE=false` on a database that is behind its release fails on the first request that needs a missing table, so migrate before starting it. The Worker always migrates on its first request. While instances of the previous release still run against the migrated database, the invitations they send are stored without their sender, so the account an invitation creates gets no roles: send invitations once every instance runs the new release.
 
 Take a [backup](#backups) before upgrading: migrations only move forward.
 

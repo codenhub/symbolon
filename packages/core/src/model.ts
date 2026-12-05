@@ -203,6 +203,8 @@ export interface OneTimeToken {
   readonly userId?: string | undefined;
   /** Non-secret data the purpose needs, as JSON, such as the role ids an invitation grants. */
   readonly data?: string | undefined;
+  /** The user who created it, such as an invitation's sender; `undefined` for one nobody signed in created. */
+  readonly createdBy?: string | undefined;
   /** When it was created. */
   readonly createdAt: number;
   /** When it stops working. */

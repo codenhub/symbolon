@@ -1,5 +1,13 @@
 import { email, object, optional, pipe, searchParams, string } from "@codenhub/validation";
-import { randomId, randomToken, sha256, type Role, type User, type UserStatus } from "@symbolon/core";
+import {
+  randomId,
+  randomToken,
+  sha256,
+  type OneTimeToken,
+  type Role,
+  type User,
+  type UserStatus,
+} from "@symbolon/core";
 
 import { INVITATION_LINK_SECONDS } from "../emails";
 import { mayInvite } from "../limits";
@@ -8,7 +16,7 @@ import { endingEverySession } from "../oidc/logout";
 import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors } from "../pages/forms";
 import { errorPage } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
-import { mailAccountLink, pendingInvitations } from "../registration";
+import { mailAccountLink, pendingInvitations, type Invitation } from "../registration";
 import { isSessionLive, sessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -241,12 +249,12 @@ function inviteNeedsMail(context: Context): Response {
   });
 }
 
-// The invitations still waiting, for the users list. Their addresses are shown to `users:read`, which sees
-// every user's address anyway.
+// The newest invitations still waiting, for the users list. Their addresses are shown to `users:read`, which
+// sees every user's address anyway.
 async function invitationList(context: Context): Promise<Html | false> {
   const { t } = context;
   const { store } = context.services;
-  const pending = await pendingInvitations(store, context.now);
+  const { items: pending, total } = await pendingInvitations(store, { limit: PAGE_SIZE, offset: 0 }, context.now);
   if (pending.length === 0) {
     return false;
   }
@@ -292,8 +300,28 @@ async function invitationList(context: Context): Promise<Html | false> {
         rows,
         "",
       )}
+      ${
+        total > pending.length &&
+        html`
+          <p class="hint">${t("users.invitationsNewest", { shown: pending.length, total })}</p>
+        `
+      }
     </section>
   `;
+}
+
+async function findInvitation(
+  context: Context,
+  id: string,
+): Promise<{ token: OneTimeToken; invitation: Invitation } | undefined> {
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    // oxlint-disable-next-line no-await-in-loop -- each page starts where the one before ended.
+    const page = await pendingInvitations(context.services.store, { limit: PAGE_SIZE, offset }, context.now);
+    const found = page.items.find(({ invitation }) => invitation.id === id);
+    if (found !== undefined || offset + PAGE_SIZE >= page.total) {
+      return found;
+    }
+  }
 }
 
 async function userPage(
@@ -749,7 +777,7 @@ export const userRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { store } = context.services;
       const id = context.params["id"] ?? "";
-      const found = (await pendingInvitations(store, context.now)).find(({ invitation }) => invitation.id === id);
+      const found = await findInvitation(context, id);
       if (found === undefined) {
         return notFound(context);
       }

@@ -13,6 +13,7 @@ import {
   START,
   type Instance,
 } from "../../tests/browser";
+import { PAGE_SIZE } from "../admin/layout";
 import { CONFIRM_LINK_SECONDS } from "../emails";
 import { MAIL_SETTING } from "../mail";
 import { REGISTRATION_SETTING, type RegistrationMode } from "../registration";
@@ -61,6 +62,27 @@ async function userAt(app: Instance, email: string): Promise<{ user: User; roles
   return found === undefined
     ? undefined
     : { user: found.user, roles: (await app.store.users.rolesOf(found.user.id)).map((role) => role.id) };
+}
+
+// An invitation stored as sending one would, without the mail: `sentBy` is who the token says sent it.
+async function storeInvitation(
+  app: Instance,
+  options: { email: string; sentBy?: string | undefined; data?: object; at?: number },
+): Promise<string> {
+  const token = randomId();
+  const at = options.at ?? START;
+  await app.store.oneTimeTokens.create(
+    {
+      hash: await sha256(token),
+      purpose: "invitation",
+      data: JSON.stringify({ id: randomId(), email: options.email, roles: [], ...options.data }),
+      createdBy: options.sentBy,
+      createdAt: at,
+      expiresAt: at + 86_400,
+    },
+    undefined,
+  );
+  return `/join?token=${token}`;
 }
 
 async function actions(app: Instance): Promise<string[]> {
@@ -277,6 +299,61 @@ describe("invitations", () => {
     expect((await join(app, linkIn(app.mail[0]))).status).toBe(400);
     expect(await actions(app)).toContain("user.invitation_revoked");
     expect(await (await browser.get("/admin/users")).text()).not.toContain("new@example.com");
+  });
+
+  it("shouldListTheNewestInvitationsAndRevokeAnyOfThem", async () => {
+    const app = await instance();
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const oldest = await storeInvitation(app, { email: "oldest@example.com", sentBy: owner.id });
+    for (let index = 1; index <= PAGE_SIZE; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each is newer than the one before.
+      await storeInvitation(app, { email: `new${index}@example.com`, sentBy: owner.id, at: START + index });
+    }
+    const oldestToken = await app.store.oneTimeTokens.find(await sha256(tokenOf(oldest)), "invitation", START);
+    const oldestId = (JSON.parse(oldestToken?.data ?? "{}") as { id?: string }).id ?? "";
+
+    const list = await (await browser.get("/admin/users")).text();
+    const revoked = await browser.submit("/admin/users", {}, `/admin/users/invitations/${oldestId}/revoke`);
+
+    expect(list).toContain(`new${PAGE_SIZE}@example.com`);
+    expect(list).not.toContain("oldest@example.com");
+    expect(list).toContain(`The ${PAGE_SIZE} newest of ${PAGE_SIZE + 1} invitations waiting.`);
+    expect(revoked.headers.get("Location")).toBe("/admin/users?done=invitationRevoked");
+    expect((await join(app, oldest)).status).toBe(400);
+  });
+
+  it("shouldNotTakeTheSenderFromTheLinksData", async () => {
+    const app = await instance();
+    const owner = await addUser(app, { email: "owner@example.com" });
+    await app.store.users.setRoles(owner.id, ["owner"], audit("user.roles_changed"));
+    await setMode(app, "open");
+    const link = await storeInvitation(app, {
+      email: "new@example.com",
+      data: { invitedBy: owner.id, roles: ["owner"] },
+    });
+
+    expect((await join(app, link)).status).toBe(200);
+    expect((await userAt(app, "new@example.com"))?.roles).toEqual([]);
+  });
+
+  it("shouldAlsoWriteTheSenderIntoTheDataForThePreviousRelease", async () => {
+    const app = await instance();
+    await setUpMail(app);
+    await setMode(app, "open");
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await browser.submit("/admin/users/invite", { email: "invited@example.com" });
+    await new Browser(app.handler).submit("/register", { email: "signed-up@example.com" });
+
+    const [invited, signedUp] = await Promise.all(
+      app.mail.map(async (mail) =>
+        app.store.oneTimeTokens.find(await sha256(tokenOf(linkIn(mail))), "invitation", START),
+      ),
+    );
+
+    const sender = (data = "{}") => (JSON.parse(data) as { invitedBy?: string }).invitedBy;
+    expect([invited?.createdBy, sender(invited?.data)]).toEqual([owner.id, owner.id]);
+    expect(signedUp).toBeDefined();
+    expect([signedUp?.createdBy, sender(signedUp?.data)]).toEqual([undefined, undefined]);
   });
 
   it("shouldLetAnyUserInviteOnlyInInviteOnlyMode", async () => {

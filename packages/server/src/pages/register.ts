@@ -179,12 +179,10 @@ function invalidLinkPage(context: Context): Response {
   return messagePage(context, context.t("join.invalidTitle"), context.t("join.invalid"), 400);
 }
 
-// The address a link was sent to, shown on its page. Found among the live links, since opening the page must
-// not spend it.
+// The address a link was sent to, shown on its page. Looked up without spending the link, which opening the
+// page must not do.
 async function addressOf(context: Context, token: string): Promise<string | undefined> {
-  const hash = await sha256(token);
-  const live = await context.services.store.oneTimeTokens.listLive("invitation", context.now);
-  const found = live.find((candidate) => candidate.hash === hash);
+  const found = await context.services.store.oneTimeTokens.find(await sha256(token), "invitation", context.now);
   return found === undefined ? undefined : readInvitation(found)?.email;
 }
 
