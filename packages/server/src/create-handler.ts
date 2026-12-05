@@ -179,6 +179,7 @@ export function createHandler(options: HandlerOptions): Handler {
       logger: options.logger,
       hasher,
       csrf: await createSigner(options.config.secret, "csrf"),
+      devices: await createSigner(options.config.secret, "device"),
       recoveryCodes: await createSigner(options.config.secret, "recovery_code"),
       box,
       announce: options.announce,

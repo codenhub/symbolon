@@ -12,7 +12,9 @@ import {
   START,
   type Instance,
 } from "../../tests/browser";
+import { DEVICE_SECONDS } from "../devices";
 import { REGISTRATION_SETTING } from "../registration";
+import { DEVICE_COOKIE, SESSION_COOKIE } from "../web/cookies";
 
 const audit = { id: "", at: START, action: "test", actor: { type: "system" as const } };
 const WRONG = `${PASSWORD}!`;
@@ -204,6 +206,143 @@ describe("sign-in limits", () => {
 
     expect(refused.status).toBe(429);
     expect(await app.store.users.findById(user.id)).toBeDefined();
+  });
+});
+
+describe("known browsers", () => {
+  /** A hundred wrong passwords for the address, ten from each of ten networks: the limit for it everywhere. */
+  async function lockEverywhere(app: Instance, email = "member@example.com"): Promise<void> {
+    await inOrder(10, (network) => failTimes(new Browser(app.handler, `203.0.113.${network}`), email, 10));
+  }
+
+  /** A browser that signed in to the address once, from a network of its own, and signed out since. */
+  async function knownBrowser(app: Instance, ip = "198.51.100.1", email = "member@example.com"): Promise<Browser> {
+    const browser = new Browser(app.handler, ip);
+    expect((await signIn(browser, email)).status).toBe(303);
+    // Signing out leaves the browser known.
+    expect((await browser.submit("/", {}, "/signout")).status).toBe(303);
+    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    return browser;
+  }
+
+  it("shouldLetABrowserThatSignedInBeforeSignInWhileItsAddressIsLockedEverywhere", async () => {
+    const app = await instance();
+    await addUser(app);
+    const owner = await knownBrowser(app);
+    await lockEverywhere(app);
+
+    const stranger = await signIn(new Browser(app.handler, "198.51.100.2"), "member@example.com");
+    const known = await signIn(owner, "member@example.com");
+
+    expect(stranger.status).toBe(429);
+    expect(known.status).toBe(303);
+  });
+
+  it("shouldSetTheCookieOnlyAfterTheRightPasswordAsAHostOnlyHttpOnlyCookie", async () => {
+    const app = await instance();
+    await addUser(app);
+    const browser = new Browser(app.handler, "198.51.100.1");
+
+    await settled(signIn(browser, "member@example.com", WRONG));
+    expect(browser.cookies.has(DEVICE_COOKIE)).toBe(false);
+    const response = await signIn(browser, "member@example.com");
+
+    const header = response.headers.getSetCookie().find((cookie) => cookie.startsWith(`${DEVICE_COOKIE}=`));
+    expect(header).toMatch(/; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Lax$/);
+    expect(header).toContain(`Max-Age=${DEVICE_SECONDS};`);
+    // The cookie names no address: it holds an expiry and a signature.
+    expect(header).not.toContain("example");
+  });
+
+  it("shouldGiveNoExemptionToACookieForgedTamperedWithOrForAnotherAddress", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addUser(app, { email: "other@example.com" });
+    const otherAddress = await knownBrowser(app, "198.51.100.1", "other@example.com");
+    const tampered = await knownBrowser(app, "198.51.100.2");
+    const cookie = tampered.cookies.get(DEVICE_COOKIE) ?? "";
+    const expiry = cookie.slice(0, cookie.indexOf("_"));
+    const signature = cookie.slice(cookie.indexOf("_") + 1);
+    tampered.cookies.set(DEVICE_COOKIE, `${(Number.parseInt(expiry, 36) + DEVICE_SECONDS).toString(36)}_${signature}`);
+    const forged = new Browser(app.handler, "198.51.100.3");
+    forged.cookies.set(DEVICE_COOKIE, `${expiry}_${"A".repeat(43)}`);
+    await lockEverywhere(app);
+
+    const answers = await Promise.all(
+      [otherAddress, tampered, forged].map(async (browser) => (await signIn(browser, "member@example.com")).status),
+    );
+
+    expect(answers).toEqual([429, 429, 429]);
+  });
+
+  it("shouldStopExemptingABrowserOnceItsCookieExpires", async () => {
+    const app = await instance();
+    await addUser(app);
+    const owner = await knownBrowser(app);
+    app.clock.now += DEVICE_SECONDS;
+    await lockEverywhere(app);
+
+    expect((await signIn(owner, "member@example.com")).status).toBe(429);
+  });
+
+  it("shouldExemptNoBrowserWhoseNetworkIsUnknown", async () => {
+    const app = await instance();
+    await addUser(app);
+    // Without a client address, the per-address counter is the only one left.
+    const owner = new Browser(app.handler);
+    expect((await signIn(owner, "member@example.com")).status).toBe(303);
+    await owner.submit("/", {}, "/signout");
+    await lockEverywhere(app);
+
+    expect((await signIn(owner, "member@example.com")).status).toBe(429);
+  });
+
+  it("shouldStillLimitAKnownBrowserByItsNetworkAndByItsAddressFromThatNetwork", async () => {
+    const app = await instance();
+    await addUser(app);
+    const owner = await knownBrowser(app, "198.51.100.1");
+    await failTimes(owner, "member@example.com", 10);
+    const pair = await settled(signIn(owner, "member@example.com"));
+    const roaming = await knownBrowser(app, "198.51.100.2");
+    const neighbour = new Browser(app.handler, "198.51.100.2");
+    await inOrder(50, (i) => failTimes(neighbour, `guess${i}@example.com`, 1));
+    const network = await signIn(roaming, "member@example.com");
+
+    expect([pair.status, network.status]).toEqual([429, 429]);
+  });
+
+  it("shouldCountAKnownBrowsersWrongPasswordsAgainstItsCookieNotItsAddress", async () => {
+    const app = await instance();
+    await addUser(app);
+    const owner = await knownBrowser(app);
+    // The cookie copied to ten networks, as from a stolen browser profile: ten wrong passwords an hour in all.
+    const copies = Array.from({ length: 11 }, (_, network) => {
+      const copy = new Browser(app.handler, `203.0.113.${network}`);
+      copy.cookies.set(DEVICE_COOKIE, owner.cookies.get(DEVICE_COOKIE) ?? "");
+      return copy;
+    });
+    await inOrder(10, (network) => failTimes(copies[network] as Browser, "member@example.com", 1));
+
+    const refused = await signIn(copies[10] as Browser, "member@example.com");
+    const stranger = await signIn(new Browser(app.handler, "198.51.100.2"), "member@example.com");
+    app.clock.now += 60 * 60;
+    const later = await signIn(copies[10] as Browser, "member@example.com");
+
+    expect([refused.status, stranger.status, later.status]).toEqual([429, 303, 303]);
+    expect(await reached(app)).toEqual(["sign_in_device"]);
+  });
+
+  it("shouldLetAKnownBrowserDeleteItsAccountWhileItsAddressIsLockedEverywhere", async () => {
+    const app = await instance();
+    const user = await addUser(app);
+    const owner = new Browser(app.handler, "198.51.100.1");
+    await signIn(owner, "member@example.com");
+    await lockEverywhere(app);
+
+    const response = await owner.submit("/account/delete", { confirm: "member@example.com", password: PASSWORD });
+
+    expect(response.status).toBe(200);
+    expect(await app.store.users.findById(user.id)).toBeUndefined();
   });
 });
 

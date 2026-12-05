@@ -15,6 +15,8 @@ export interface Services {
   readonly hasher: PasswordHasher;
   /** Signs and checks CSRF tokens. */
   readonly csrf: Signer;
+  /** Signs and checks the cookies of browsers that signed in before. */
+  readonly devices: Signer;
   /** Digests recovery codes, so a leaked database alone does not reveal them. */
   readonly recoveryCodes: Signer;
   /** Encrypts what the server must read back, such as authenticators' secrets, under the master secret. */

@@ -1,5 +1,6 @@
 import { randomId, sha256 } from "@symbolon/core";
 
+import { knownBrowser } from "./devices";
 import type { Context } from "./web/context";
 
 /*
@@ -23,8 +24,12 @@ const SIGN_IN_PAIR: Limit = { name: "sign_in_pair", max: 10, window: 15 * MINUTE
 // Wrong passwords from one network, across addresses: one attacker trying many accounts.
 const SIGN_IN_NETWORK: Limit = { name: "sign_in_network", max: 50, window: 15 * MINUTE };
 // Wrong passwords for one address from anywhere: an attack spread over many networks. Set high, so locking a
-// person out costs an attacker 100 attempts an hour, and lasts only that hour.
+// person out costs an attacker 100 attempts an hour, and lasts only that hour. A browser that signed in to the
+// address before is exempt, so the owner's own browsers are not locked out at all.
 const SIGN_IN_ADDRESS: Limit = { name: "sign_in_address", max: 100, window: HOUR };
+// Wrong passwords from a browser that signed in to the address before, in place of the per-address counter: its
+// cookie, copied from a stolen browser profile to many networks, still gets only these guesses.
+const SIGN_IN_DEVICE: Limit = { name: "sign_in_device", max: 10, window: HOUR };
 const MAIL_ADDRESS: Limit = { name: "mail_address", max: 3, window: HOUR };
 const MAIL_NETWORK: Limit = { name: "mail_network", max: 20, window: HOUR };
 const INVITATIONS_BY_USER: Limit = { name: "invitations_by_user", max: 10, window: 24 * HOUR };
@@ -96,16 +101,24 @@ async function count(
   return counted;
 }
 
-function signInCounters(context: Context, email: string): readonly [Limit, readonly string[]][] {
+/**
+ * The counters a password for this address from this client counts against, the per-pair one first. A browser
+ * that signed in to the address before is counted per cookie instead of per address, unless its network is unknown
+ * and the per-address counter is the only one.
+ */
+async function signInCounters(context: Context, email: string): Promise<readonly [Limit, readonly string[]][]> {
   const network = clientNetwork(context.ip);
   const address = email.toLowerCase();
-  return network === undefined
-    ? [[SIGN_IN_ADDRESS, [address]]]
-    : [
-        [SIGN_IN_PAIR, [network, address]],
-        [SIGN_IN_NETWORK, [network]],
-        [SIGN_IN_ADDRESS, [address]],
-      ];
+  if (network === undefined) {
+    return [[SIGN_IN_ADDRESS, [address]]];
+  }
+  const counters: [Limit, readonly string[]][] = [
+    [SIGN_IN_PAIR, [network, address]],
+    [SIGN_IN_NETWORK, [network]],
+  ];
+  const device = await knownBrowser(context, email);
+  counters.push(device === undefined ? [SIGN_IN_ADDRESS, [address]] : [SIGN_IN_DEVICE, [device]]);
+  return counters;
 }
 
 /** A password check that holds its place in the sign-in counters until its answer is known. */
@@ -126,7 +139,7 @@ export interface SignInAttempt {
  */
 export async function beginSignIn(context: Context, email: string): Promise<SignInAttempt | undefined> {
   const counters = await Promise.all(
-    signInCounters(context, email).map(async ([limit, parts]) => {
+    (await signInCounters(context, email)).map(async ([limit, parts]) => {
       const key = await keyOf(limit, ...parts);
       return { limit, key, ...(await count(context, limit, key, limit.max + 1)) };
     }),
