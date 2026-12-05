@@ -1,5 +1,5 @@
 import { object, searchParams, string } from "@codenhub/validation";
-import { randomId, totpUri, type User } from "@symbolon/core";
+import { randomId, sha256, totpUri, type User } from "@symbolon/core";
 import { encode } from "uqr";
 
 import { beginCodeAttempt, checkSecondFactor, confirmTotp, openTotp, startTotp } from "../mfa";
@@ -159,8 +159,15 @@ async function findSignIn(
   if (id === null || found === undefined || found.flow.kind !== "sign_in" || found.flow.stage !== stage) {
     return undefined;
   }
-  const user = (await context.services.store.users.findById(found.flow.userId))?.user;
-  if (user === undefined || user.status !== "active") {
+  const account = await context.services.store.users.findById(found.flow.userId);
+  const user = account?.user;
+  // A new password since the first step cuts off whoever knew the old one, as it ends their sessions.
+  if (
+    user === undefined ||
+    user.status !== "active" ||
+    account?.passwordHash === undefined ||
+    (await sha256(account.passwordHash)) !== found.flow.passwordDigest
+  ) {
     return undefined;
   }
   const authorize = await loginFlow(context, found.flow.authorizeFlow ?? null);

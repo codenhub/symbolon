@@ -1,5 +1,5 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
-import { MAX_PASSWORD_LENGTH, randomId, type User } from "@symbolon/core";
+import { MAX_PASSWORD_LENGTH, randomId, sha256, type User } from "@symbolon/core";
 
 import { beginSignIn } from "../limits";
 import { mailSettings } from "../mail";
@@ -250,8 +250,12 @@ export const loginRoutes: readonly AppRoute[] = [
         const alert = user.status === "disabled" ? t("login.disabled") : t("login.failed");
         return loginPage(context, { email, next, flow, alert, status: 403 });
       }
+      // The hash the account has from here on, unless a new password was set meanwhile, which the second step
+      // then sees.
+      let proved = stored;
       if (check.needsRehash) {
-        await store.users.rehashPassword(user.id, await hasher.hash(password), stored);
+        proved = await hasher.hash(password);
+        await store.users.rehashPassword(user.id, proved, stored);
       }
       // A second factor, when the user has one or must set one up, comes before any session: until then the
       // request is as signed in, or out, as it was.
@@ -264,7 +268,14 @@ export const loginRoutes: readonly AppRoute[] = [
       if (stage !== undefined) {
         const signIn = await createFlow(
           context,
-          { kind: "sign_in", userId: user.id, stage, next, authorizeFlow: flow?.id },
+          {
+            kind: "sign_in",
+            userId: user.id,
+            passwordDigest: await sha256(proved),
+            stage,
+            next,
+            authorizeFlow: flow?.id,
+          },
           context.now + SIGN_IN_SECONDS,
         );
         return redirect(`/login/${stage === "verify" ? "code" : "setup"}?sign_in=${signIn}`);
