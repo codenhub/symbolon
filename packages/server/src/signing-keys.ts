@@ -31,9 +31,12 @@ export const KEY_PREPUBLISH_SECONDS = 86_400;
 /**
  * How long a retired key stays published. It must outlive every ID token it signed: 86400 seconds is the longest
  * ID token lifetime `@codenhub/oidc` accepts, for the provider or any app, and another instance may go on signing
- * with the key for up to {@link KEY_REFRESH_SECONDS} after it retires, until it reads the keys again.
+ * with the key for up to {@link KEY_REFRESH_SECONDS} after it retires, until it reads the keys again. Five more
+ * minutes cover what that exact bound does not: instance clocks that disagree, and a token signed a moment after
+ * its instance read the keys, such as one waiting on a slow store write. A key published a little longer costs
+ * nothing; one removed early fails every app verifying a token still valid.
  */
-export const RETIRED_KEY_SECONDS = 86_400 + KEY_REFRESH_SECONDS;
+export const RETIRED_KEY_SECONDS = 86_400 + KEY_REFRESH_SECONDS + 300;
 
 // RS256 is the algorithm OpenID Connect requires every provider to support and every relying party to accept.
 const ALG = "RS256";

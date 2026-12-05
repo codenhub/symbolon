@@ -98,8 +98,9 @@ describe("createSigningKeys", () => {
     clock.now += KEY_REFRESH_SECONDS - 2;
     expect((await other.current()).signingKeys[0]?.publicKey.kid).toBe(oldKid);
 
-    // An ID token it signs now lives for up to a day, the longest lifetime the provider accepts.
-    clock.now += 86_400;
+    // An ID token it signs now lives for up to a day, the longest lifetime the provider accepts, and its
+    // instance's clock may run a few minutes behind this one.
+    clock.now += 86_400 + 240;
     expect((await keys.current()).verificationKeys.map((key) => key.kid)).toContain(oldKid);
   });
 
