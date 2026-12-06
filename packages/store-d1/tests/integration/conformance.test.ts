@@ -6,10 +6,11 @@ import { afterEach, describe, it } from "vitest";
 
 import { createD1Store, type D1DatabaseLike, type D1PreparedStatementLike } from "../../src/index";
 
-// Workaround for codenhub/symbolon#124: Miniflare frees the workerd object behind a proxy about 100 ms after the
-// proxy is garbage collected here, even while a call that uses it, such as a batch of its statements, is still
-// queued. That call then fails in workerd with "AssertionError: false == true", in the proxy's `Native` reviver.
-// Keeping every statement until the instance is disposed keeps them alive for their calls.
+// Workaround for cloudflare/workers-sdk#16230 (codenhub/symbolon#124): Miniflare frees the workerd object behind
+// a proxy about 100 ms after the proxy is garbage collected here, even while a call that uses it, such as a batch
+// of its statements, is still queued. That call then fails in workerd with "AssertionError: false == true", in
+// the proxy's `Native` reviver. Keeping every statement until the instance is disposed keeps them alive for their
+// calls.
 function keepingStatements(db: D1DatabaseLike, kept: D1PreparedStatementLike[]): D1DatabaseLike {
   const inner = new WeakMap<D1PreparedStatementLike, D1PreparedStatementLike>();
   const keep = (statement: D1PreparedStatementLike): D1PreparedStatementLike => {
