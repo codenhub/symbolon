@@ -78,10 +78,13 @@ async function proceed(context: Context, found: Found): Promise<Response> {
   const silent = isSilent(flow);
 
   // OpenID Connect Core §3.1.2.1: `prompt=login` and `max_age` ask for a sign-in during this request, or a recent one.
+  // A sign-in during this flow satisfies both, whatever the clock of the instance that recorded it said.
+  const signedInDuringFlow = signedIn !== undefined && flow.signedInSession === signedIn.session.id;
   const needsLogin =
     signedIn === undefined ||
-    (interaction.prompt.includes("login") && flow.signedInSession !== signedIn.session.id) ||
-    (interaction.maxAge !== undefined && signedIn.session.authTime < interaction.createdAt - interaction.maxAge);
+    (!signedInDuringFlow &&
+      (interaction.prompt.includes("login") ||
+        (interaction.maxAge !== undefined && signedIn.session.authTime < interaction.createdAt - interaction.maxAge)));
   if (needsLogin) {
     return silent ? finish(context, found, { error: "login_required" }) : redirect(`/login?flow=${found.id}`);
   }
@@ -110,9 +113,10 @@ async function proceed(context: Context, found: Found): Promise<Response> {
   }
 
   // Instances sharing a store can disagree on the time by a little: a sign-in recorded by one whose clock is ahead
-  // would be in the future here, and one under `prompt=login` by one whose clock is behind would precede the request.
-  // The provider refuses both, so the time reported is brought within them, off by at most the difference.
-  const earliest = interaction.prompt.includes("login") ? interaction.createdAt : 0;
+  // would be in the future here, and one during this flow by one whose clock is behind would precede the request,
+  // which the provider refuses under `prompt=login` or `max_age`. The time reported is brought within those bounds,
+  // off by at most the difference.
+  const earliest = signedInDuringFlow ? interaction.createdAt : 0;
   return finish(context, found, {
     subject: user.id,
     authTime: Math.min(Math.max(session.authTime, earliest), context.now),

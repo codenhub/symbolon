@@ -453,6 +453,31 @@ describe("authorization", () => {
     expect((await verifyIdToken(app, tokens.id_token))["auth_time"]).toBe(START);
   });
 
+  it("shouldFinishMaxAgeZeroSignedInOnAnInstanceWhoseClockIsBehindTheOneThatStartedIt", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    const { url, verifier } = await request({ max_age: "0" });
+    const login = await follow(browser, await browser.get(url));
+    const flow = /name="flow" value="([^"]+)"/.exec(await login.text())?.[1] ?? "";
+    const form = await browser.get(`/login?flow=${flow}`);
+
+    // The sign-in reaches an instance whose clock is a second behind the one that started the flow.
+    app.clock.now -= 1;
+    const signedIn = await browser.post("/login", {
+      csrf: csrfOf(await form.text()),
+      email: "member@example.com",
+      password: PASSWORD,
+      flow,
+    });
+    app.clock.now += 1;
+    const params = atApp(await follow(browser, signedIn));
+
+    const tokens = (await (await exchange(app, params.get("code") ?? "", verifier)).json()) as Tokens;
+    expect((await verifyIdToken(app, tokens.id_token))["auth_time"]).toBe(START);
+  });
+
   it("shouldLetOnlyTheListedUsersAndRolesUseARestrictedApp", async () => {
     const app = await instance();
     const user = await addUser(app);
