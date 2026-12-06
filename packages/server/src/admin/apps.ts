@@ -152,18 +152,20 @@ async function checkValues(
   } else if (name.length > MAX_APP_NAME_LENGTH) {
     errors["name"] = t("field.tooLong");
   }
+  const provider = await context.services.provider();
+  const isRedirectUri = (value: string): boolean => isAcceptableRedirectUri(provider, value);
   const redirectUris = [...new Set(lines(values.redirectUris))];
   if (redirectUris.length === 0) {
     errors["redirectUris"] = t("apps.redirectUrisRequired");
-  } else if (redirectUris.length > MAX_URIS || !redirectUris.every(isAcceptableRedirectUri)) {
+  } else if (redirectUris.length > MAX_URIS || !redirectUris.every(isRedirectUri)) {
     errors["redirectUris"] = t("apps.redirectUrisInvalid", { max: MAX_URIS });
   }
   const postLogoutRedirectUris = [...new Set(lines(values.postLogoutRedirectUris))];
-  if (postLogoutRedirectUris.length > MAX_URIS || !postLogoutRedirectUris.every(isAcceptableRedirectUri)) {
+  if (postLogoutRedirectUris.length > MAX_URIS || !postLogoutRedirectUris.every(isRedirectUri)) {
     errors["postLogoutRedirectUris"] = t("apps.redirectUrisInvalid", { max: MAX_URIS });
   }
   const backchannel = values.backchannelLogoutUri.trim();
-  if (backchannel !== "" && !isHttpsUrl(backchannel)) {
+  if (backchannel !== "" && !isHttpsUrl(provider, backchannel)) {
     errors["backchannelLogoutUri"] = t("apps.backchannelInvalid");
   }
   const ttl: Partial<Record<TtlName, number>> = {};

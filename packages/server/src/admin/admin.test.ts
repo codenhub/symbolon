@@ -16,7 +16,6 @@ import {
 } from "../../tests/browser";
 import { MFA_REQUIRED_SETTING } from "../mfa";
 import { RECENT_AUTH_SECONDS } from "../sessions";
-import { isAcceptableRedirectUri, isHttpsUrl } from "./urls";
 
 const BACKCHANNEL_URI = "https://notes.example/backchannel";
 
@@ -435,16 +434,77 @@ describe("apps", () => {
     expect(JSON.stringify(entries.items)).not.toContain(secret);
   });
 
+  it("shouldAcceptHttpsLoopbackHttpAndCustomSchemeRedirectUris", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const accepted = [
+      "https://app.example/cb?x=1",
+      "http://127.0.0.1:8080/cb",
+      "http://[::1]/cb",
+      "com.example.app:/callback",
+    ];
+
+    const response = await browser.submit("/admin/apps/new", {
+      ...fields,
+      redirectUris: accepted.join("\n"),
+      postLogoutRedirectUris: accepted.join("\n"),
+      backchannelLogoutUri: "https://app.example/logout",
+    });
+
+    expect(response.status).toBe(200);
+    const [stored] = await app.store.apps.list();
+    expect(stored?.redirectUris).toEqual(accepted);
+    expect(stored?.postLogoutRedirectUris).toEqual(accepted);
+    expect(stored?.backchannelLogoutUri).toBe("https://app.example/logout");
+  });
+
   it("shouldRefuseRedirectUrisTheProviderOrPlainHttpWouldBreak", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const refused = [
+      "http://notes.example/callback",
+      "https://notes.example/cb#",
+      "https://notes.example/cb#x",
+      "https:///notes.example/cb",
+      "https:notes.example/cb",
+      "https://user:pass@notes.example/cb",
+      "https://notes.example\\cb",
+      "https://notes.example/c b",
+      `https://notes.example/${"a".repeat(2000)}`,
+      "data:text/html,x",
+      "JavaScript:alert(1)",
+      "/relative",
+    ];
 
-    for (const redirectUris of ["http://notes.example/callback", "https://notes.example/cb#x", "javascript:alert(1)"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one form after another, as a person would send them.
-      const response = await browser.submit("/admin/apps/new", { ...fields, redirectUris });
-
-      expect(response.status).toBe(400);
+    const notRefused: string[] = [];
+    for (const uri of refused) {
+      for (const field of ["redirectUris", "postLogoutRedirectUris"]) {
+        // oxlint-disable-next-line no-await-in-loop -- one form after another, as a person would send them.
+        const response = await browser.submit("/admin/apps/new", { ...fields, [field]: uri });
+        if (response.status !== 400) {
+          notRefused.push(`${field}: ${uri}`);
+        }
+      }
     }
+
+    expect(notRefused).toEqual([]);
+    expect(await app.store.apps.list()).toEqual([]);
+  });
+
+  it("shouldRefuseABackchannelLogoutUriThatIsNotHttps", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const notRefused: string[] = [];
+    for (const backchannelLogoutUri of ["http://localhost/logout", "https://app.example/logout#x", "logout"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one form after another, as a person would send them.
+      const response = await browser.submit("/admin/apps/new", { ...fields, backchannelLogoutUri });
+      if (response.status !== 400) {
+        notRefused.push(backchannelLogoutUri);
+      }
+    }
+
+    expect(notRefused).toEqual([]);
     expect(await app.store.apps.list()).toEqual([]);
   });
 
@@ -696,34 +756,6 @@ describe("audit", () => {
 
     expect(page).toContain("wrong_password");
     expect(page).not.toContain('<code class="code">user.signed_in</code>');
-  });
-});
-
-describe("isAcceptableRedirectUri", () => {
-  it("shouldAcceptHttpsLoopbackHttpAndCustomSchemes", () => {
-    expect(isAcceptableRedirectUri("https://app.example/cb?x=1")).toBe(true);
-    expect(isAcceptableRedirectUri("http://127.0.0.1:8080/cb")).toBe(true);
-    expect(isAcceptableRedirectUri("http://[::1]/cb")).toBe(true);
-    expect(isAcceptableRedirectUri("com.example.app:/callback")).toBe(true);
-  });
-
-  it("shouldRefuseWhatTheProviderRefusesAndPlainHttpElsewhere", () => {
-    const refused = [
-      "http://app.example/cb",
-      "https://app.example/cb#",
-      "https:///app.example/cb",
-      "https:app.example/cb",
-      "https://user:pass@app.example/cb",
-      "https://app.example\\cb",
-      "https://app.example/c b",
-      "data:text/html,x",
-      "JavaScript:alert(1)",
-      "/relative",
-    ];
-
-    expect(refused.filter((value) => isAcceptableRedirectUri(value))).toEqual([]);
-    expect(isHttpsUrl("https://app.example/logout")).toBe(true);
-    expect(isHttpsUrl("http://localhost/logout")).toBe(false);
   });
 });
 
