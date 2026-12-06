@@ -220,6 +220,9 @@ const PURGE_INDEXES = [
   "CREATE INDEX oidc_revoked_grants_revoked ON oidc_revoked_grants (revoked_at)",
 ];
 
+const CREATED_INDEX =
+  "CREATE INDEX one_time_tokens_created ON one_time_tokens (purpose, expires_at) WHERE created_by IS NOT NULL";
+
 /** Every migration, in the order they apply. Append only: an applied migration is never edited or removed. */
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -256,6 +259,14 @@ export const MIGRATIONS: readonly Migration[] = [
     id: "0006_one_time_token_creator",
     sqlite: tokenCreator("json_extract(data, '$.invitedBy')"),
     postgres: tokenCreator("(data::json ->> 'invitedBy')"),
+  },
+  {
+    // The dashboard's pending invitations, without reading every open sign-up link, which shares their purpose
+    // with no sender. On `(purpose, expires_at)`, the columns of `one_time_tokens_purpose`, so SQLite prefers it
+    // without statistics: on `(purpose, created_at)` it never chose it, and nothing runs `ANALYZE` (#107).
+    id: "0007_one_time_token_created_index",
+    sqlite: [CREATED_INDEX],
+    postgres: [CREATED_INDEX],
   },
 ];
 
