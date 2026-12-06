@@ -258,6 +258,12 @@ export const loginRoutes: readonly AppRoute[] = [
       if (check.needsRehash) {
         proved = await hasher.hash(password);
         await store.users.rehashPassword(user.id, proved, stored);
+        // Another sign-in may have upgraded the hash first, so this one was not kept. The hash kept instead is
+        // bound only if it is of the same password: a new one must still end this sign-in.
+        const kept = (await store.users.findById(user.id))?.passwordHash;
+        if (kept !== undefined && kept !== proved && (await hasher.verify(password, kept)).isMatch) {
+          proved = kept;
+        }
       }
       // A second factor, when the user has one or must set one up, comes before any session: until then the
       // request is as signed in, or out, as it was.
