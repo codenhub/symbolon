@@ -33,7 +33,7 @@ Generate it once, keep it with your backups, and never commit it:
 openssl rand -base64 32
 ```
 
-It encrypts the data that must be recoverable, such as signing keys, TOTP secrets and the mail password or API key. Losing it makes that data unreadable: a restored database without its secret has to be set up again. Rotating it is not supported yet.
+It encrypts the data that must be recoverable, such as signing keys, TOTP secrets and the mail password or API key. Losing it makes that data unreadable: a restored database without its secret has to be set up again. Rotating it is not supported yet. Changing it also makes every recovery code fail, as a wrong code with nothing saying why, so each user who has them must get new ones.
 
 ## First run
 
