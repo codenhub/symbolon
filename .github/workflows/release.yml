@@ -40,12 +40,17 @@ jobs:
 
       # Being on main does not mean CI passed there: a merge can land while a check on main fails or still runs.
       # Only a commit whose CI run on main succeeded is released. A tag pushed before that run finishes fails
-      # here; re-run this job once it has passed.
+      # here; re-run this job once it has passed. A merge-queue run counts too: the queue lands the exact commit
+      # it checked, and with a required queue the push trigger is removed, so it is the only run main gets.
       - name: Check CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')"
+          passed=0
+          for event in push merge_group; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=$event&status=success" --jq '.total_count')"
+            passed=$((passed + count))
+          done
           if [ "$passed" = "0" ]; then
             echo "::error::CI has not passed on main for $GITHUB_SHA. Wait for it, then re-run this job."
             exit 1
