@@ -4,23 +4,49 @@ import { isOidcRecordCase, oidcStoreFor, storeConformanceCases, storeUpgradeCase
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, it } from "vitest";
 
-import { createD1Store, type D1DatabaseLike } from "../../src/index";
+import { createD1Store, type D1DatabaseLike, type D1PreparedStatementLike } from "../../src/index";
+
+// Workaround for codenhub/symbolon#124: Miniflare frees the workerd object behind a proxy about 100 ms after the
+// proxy is garbage collected here, even while a call that uses it, such as a batch of its statements, is still
+// queued. That call then fails in workerd with "AssertionError: false == true", in the proxy's `Native` reviver.
+// Keeping every statement until the instance is disposed keeps them alive for their calls.
+function keepingStatements(db: D1DatabaseLike, kept: D1PreparedStatementLike[]): D1DatabaseLike {
+  const inner = new WeakMap<D1PreparedStatementLike, D1PreparedStatementLike>();
+  const keep = (statement: D1PreparedStatementLike): D1PreparedStatementLike => {
+    kept.push(statement);
+    const wrapper: D1PreparedStatementLike = {
+      bind: (...values) => keep(statement.bind(...values)),
+      first: <Row>() => statement.first<Row>(),
+      all: <Row>() => statement.all<Row>(),
+      run: () => statement.run(),
+    };
+    inner.set(wrapper, statement);
+    return wrapper;
+  };
+  return {
+    prepare: (query) => keep(db.prepare(query)),
+    batch: <Row>(statements: D1PreparedStatementLike[]) =>
+      db.batch<Row>(statements.map((statement) => inner.get(statement) ?? statement)),
+  };
+}
 
 // A real D1 database, in workerd, through Miniflare. Each case gets a Miniflare instance of its own, whose
 // in-memory database starts empty.
 describe("createD1Store", () => {
   let worker: Miniflare | undefined;
+  let kept: D1PreparedStatementLike[] = [];
 
   afterEach(async () => {
     await worker?.dispose();
     worker = undefined;
+    kept = [];
   });
 
   async function freshDatabase(): Promise<D1DatabaseLike> {
     worker = new Miniflare(
       convertV4MiniflareOptions({ modules: true, script: "export default {}", d1Databases: ["DB"] }),
     );
-    return (await worker.getD1Database("DB")) as unknown as D1DatabaseLike;
+    return keepingStatements((await worker.getD1Database("DB")) as unknown as D1DatabaseLike, kept);
   }
 
   async function freshStore(): Promise<Store> {
