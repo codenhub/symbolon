@@ -310,6 +310,10 @@ async function invitationList(context: Context): Promise<Html | false> {
   `;
 }
 
+// The id lives in the token's data, so the store cannot look it up and this walks pages by offset. An invitation
+// removed during the walk shifts later ones up a place, so the target can fall between two pages and the admin gets
+// a 404 that a retry clears. That needs more than a page of invitations and a removal at that moment, too rare for
+// a store method of its own (#108).
 async function findInvitation(
   context: Context,
   id: string,
