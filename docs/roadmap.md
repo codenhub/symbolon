@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-04
+last_updated: 2026-12-06
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -23,12 +23,11 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 - The OIDC endpoints through `@codenhub/oidc/provider`, with consent, and apps and client secrets managed from the dashboard.
 - MFA and recovery codes, roles and permissions, the audit log, the dashboard, email flows, brute-force limits, account export and deletion, branding, and English and Brazilian Portuguese.
 - The security suite, and the operator and integration guides.
+- The browser journeys in `tests/e2e`, on the Node.js build and the Worker: the owner sets up a fresh instance with the setup token, an admin registers an app, and a user signs in to it through OpenID Connect and out again, among the others [the tests specification](specs/tests.md#the-journeys) lists.
 
 ## Toward 0.0.1
 
-0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes. What it needs is in place, except the test that proves it:
-
-- **The end-to-end journey** in `tests/e2e`, against the Node.js build and the Worker. The browser suite covers forms and the health check against the Node.js build so far.
+0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes. The journeys above prove it, so what remains is the release itself.
 
 ## Toward 0.1
 
