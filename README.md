@@ -11,7 +11,7 @@ A self-hosted, free and open-source identity provider. Deploy it and get one acc
 
 There is no paid tier, no hosted edition and no telemetry: every feature is in the open-source build. Later, Symbolon will let apps store data on the user's account rather than their own, with the user deciding which app can read or write what.
 
-> **Status:** pre-release. The identity provider is built and its browser journeys pass on both runtimes; the first release and the OpenID conformance run for 0.1 remain. See the [roadmap](docs/roadmap.md).
+> **Status:** 0.0.1, the first release. The identity provider is built and its browser journeys pass on both runtimes; the OpenID conformance run for 0.1 remains. See the [roadmap](docs/roadmap.md).
 
 ## Runs on
 
