@@ -1,6 +1,6 @@
 ---
-status: DRAFT
-last_updated: 2026-12-07
+status: IMPLEMENTED
+last_updated: 2026-12-09
 scope: Running the OpenID conformance suite's Basic OP and Config OP plans against a deployed Symbolon, and the results to expect.
 ---
 
@@ -18,6 +18,8 @@ The OpenID Foundation's conformance suite checks that an OpenID Provider answers
 
 Sign in as the owner, and create one user for the suite to sign in as, with a name: the `profile` claims leave out an empty name, and the suite warns when `name` is missing. Any email works. The suite asks the instance to sign in `buffy@<the instance's host>` as a hint; the hint changes nothing in Symbolon, so the account need not use that address.
 
+A user created in the dashboard has no password. Open the user, choose **Create a password link**, and set the password from the link in a private window, so the owner's session stays signed in.
+
 Register three apps in the dashboard, which the plan calls `client`, `client2` and `client_secret_post`:
 
 | App                  | Client authentication |
@@ -31,10 +33,12 @@ Each one has:
 - **Redirect URI** `https://www.certification.openid.net/test/a/<alias>/callback`.
 - **Scopes** `profile`, `email` and `offline_access`, so the refresh-token test runs instead of being skipped.
 - **Require PKCE** off. Every test but one sends a `nonce` and no PKCE challenge, and an app that requires PKCE refuses those requests. With PKCE off, Symbolon still requires the `nonce`, which is what the one expected failure below is about.
-- **Access** restricted to the test user.
+- **Access** restricted to the test user, listed by the email it signs in with. A user the app does not list sees "No access" after signing in, and every test stops there.
 - **First-party** off, so the consent tests see the consent page.
 
-Copy each app's client ID and its secret, which the dashboard shows once.
+Copy each app's client ID and its secret, which the dashboard shows once. The client authentication cannot be changed after registration: an app registered with the wrong one is deleted and registered again, or `oidcc-server-client-secret-post` fails with `invalid_client`.
+
+A wrong test password locks sign-in for the suite's address for up to an hour ([the brute-force limits](architecture.md#brute-force-limits)), so try the test user's password in a private window before starting a plan.
 
 ## Running the plans
 
@@ -64,9 +68,47 @@ Some tests need you at the browser:
 - **Error pages.** `oidcc-ensure-registered-redirect-uri` and `oidcc-ensure-request-object-with-redirect-uri` send a redirect URI the app did not register. Symbolon shows an error page instead of redirecting anywhere, and the suite asks for a screenshot of it.
 - **Cookies.** The display, locales and login-hint tests ask you to clear the instance's cookies first, so they start signed out.
 
+### Without a browser
+
+The suite can sign in by itself. Add a `browser` block to the plan configuration, and the suite's own scripted browser signs in and allows consent in every test. Only the four screenshots are left to upload. With `<host>` and the test user's email and password:
+
+```json
+"browser": [
+  {
+    "match": "https://<host>/authorize*",
+    "tasks": [
+      {
+        "task": "Login",
+        "optional": true,
+        "match": "https://<host>/login*",
+        "commands": [
+          ["text", "name", "email", "<email>", "optional"],
+          ["text", "name", "password", "<password>", "optional"],
+          ["click", "css", "form[action='/login'] button[type=submit]"]
+        ]
+      },
+      {
+        "task": "Consent",
+        "optional": true,
+        "match": "https://<host>/consent*",
+        "commands": [["click", "css", "button[name=decision][value=allow]"]]
+      },
+      {
+        "task": "Verify Complete",
+        "optional": true,
+        "match": "https://www.certification.openid.net/test/*/callback*",
+        "commands": [["wait", "id", "submission_complete", 10]]
+      }
+    ]
+  }
+]
+```
+
+"Verify Complete" is optional so that the two error-page tests stop on Symbolon's error page. It matches the callback by its full address, because the error page's own address carries the callback in its query. The plans can then run from the suite's API, with a token from its tokens page: `POST /api/plan?planName=…&variant=…` with the configuration as the body, then `POST /api/runner?test=…&plan=…` for each module, and `GET /api/info/<id>` until it is `FINISHED`. The password goes into the configuration stored on the suite, so use this only with a user made for the run.
+
 ## Expected results
 
-A test passes when the suite marks it passed, review, warning or skipped. These results are expected; anything else failing is a regression to file.
+A test passes when the suite marks it passed, review, warning or skipped. Every test not listed here passes. These results are expected; anything else failing is a regression to file.
 
 | Test                                                                                    | Result  | Why                                                                                                                                                                                                                                                        |
 | --------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,6 +117,13 @@ A test passes when the suite marks it passed, review, warning or skipped. These 
 | The unsigned request object and `request_uri` tests                                     | Skipped | Symbolon answers `request_not_supported` and `request_uri_not_supported`.                                                                                                                                                                                  |
 | `oidcc-ensure-registered-redirect-uri`, `oidcc-ensure-request-object-with-redirect-uri` | Review  | The screenshot of Symbolon's error page.                                                                                                                                                                                                                   |
 | `oidcc-prompt-login`, `oidcc-max-age-1`                                                 | Review  | The screenshot of the second sign-in.                                                                                                                                                                                                                      |
-| `oidcc-claims-essential`                                                                | Passed  | Symbolon ignores the `claims` parameter and releases `name` through the `profile` scope.                                                                                                                                                                   |
+| `oidcc-claims-essential`                                                                | Warning | Symbolon ignores the `claims` parameter and releases `name` only through the `profile` scope, which this test does not request.                                                                                                                            |
+| `oidcc-scope-profile`                                                                   | Warning | Of the `profile` claims, Symbolon keeps only `name`, `locale` and `updated_at`.                                                                                                                                                                            |
+| `oidcc-userinfo-post-body`                                                              | Warning | Userinfo takes the access token in the `Authorization` header, not in a form body, which RFC 6750 leaves optional.                                                                                                                                         |
+| `oidcc-ensure-request-with-acr-values-succeeds`                                         | Warning | The ID token carries no `acr` claim: Symbolon has no authentication levels to name.                                                                                                                                                                        |
 
 Once the plans finish, delete the three apps and the test user, or the whole instance.
+
+## Last run
+
+0.0.1, on 2026-12-09, on Cloudflare Workers: Config OP passed, and Basic OP gave the results above. Of its 35 tests, 22 passed, 4 passed with a warning, 4 were skipped, 4 wait for a screenshot, and 1 failed by decision.
