@@ -1,6 +1,6 @@
 {
   "name": "symbolon",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "description": "A self-hosted, free and open-source OpenID Connect identity provider.",
   "license": "Apache-2.0",
