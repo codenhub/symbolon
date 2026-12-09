@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-07
 scope: Index of the project documentation.
 ---
 
@@ -31,11 +31,12 @@ Every other document in `docs/` is listed here. Adding, moving, or deleting one 
 
 ## Repository references
 
-| Document                  | Contains                                                                                                                            |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| [Workspace](workspace.md) | The root scripts and what each guarantees, the shared tool configurations, the pinned toolchain, installs, and dependency versions. |
-| [Tooling](tooling.md)     | Setup, how the scripts are implemented, the compiler and test runner configuration, narrowing a run, and adding a package.          |
-| [CI](ci.md)               | The verification jobs, the setup action, action pinning, releases, the Claude review, dependency updates, and branch protection.    |
+| Document                                 | Contains                                                                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [Workspace](workspace.md)                | The root scripts and what each guarantees, the shared tool configurations, the pinned toolchain, installs, and dependency versions. |
+| [Tooling](tooling.md)                    | Setup, how the scripts are implemented, the compiler and test runner configuration, narrowing a run, and adding a package.          |
+| [CI](ci.md)                              | The verification jobs, the setup action, action pinning, releases, the Claude review, dependency updates, and branch protection.    |
+| [OpenID conformance run](conformance.md) | Running the OpenID conformance suite's Basic OP and Config OP plans against a deployed instance, and the results to expect.         |
 
 ## Specifications
 

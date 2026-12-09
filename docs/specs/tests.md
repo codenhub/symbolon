@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-03
+last_updated: 2026-12-07
 scope: Test categories, where each lives, the conformance and security suites, and coverage expectations.
 ---
 
@@ -98,4 +98,4 @@ The coverage script writes a report, as [stack tests](stack-tests.md#coverage) d
 
 Behavior that no automated test reaches is listed here with how it is verified instead, usually by hand, and why a suite was not added. A gap that is written down can be judged; a gap nobody recorded is found by a user.
 
-- **OpenID conformance.** The OpenID conformance suite (Basic OP and Config OP plans) runs by hand against a deployed instance, as [the scope](../scope.md) plans. CI has no deployed instance to point it at.
+- **OpenID conformance.** The OpenID conformance suite (Basic OP and Config OP plans) runs by hand against a deployed instance, as [the scope](../scope.md) plans and [the conformance run](../conformance.md) describes. CI has no deployed instance to point it at, and the suite needs a person at the browser.
