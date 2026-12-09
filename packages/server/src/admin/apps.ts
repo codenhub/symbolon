@@ -1,7 +1,7 @@
 import { generateClientSecret, hashClientSecret } from "@codenhub/oidc/provider";
 import { randomId, type App, type AppAuthMethod, type AppSecret, type Role } from "@symbolon/core";
 
-import { REFRESH_TOKEN_MAX_SECONDS, ROLES_SCOPE } from "../oidc/provider";
+import { APP_AUTH_METHODS, APP_SCOPES, REFRESH_TOKEN_MAX_SECONDS } from "../oidc/provider";
 import { checkbox, checkboxes, csrfField, field, select, textarea, type FieldErrors } from "../pages/forms";
 import { group, row } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
@@ -19,9 +19,6 @@ const MAX_ALLOWED_USERS = 100;
 /** How many secrets an app holds: one, and a second while the app moves to it. */
 const MAX_SECRETS = 2;
 
-/** The scopes an app may be allowed to request. `openid` is always allowed. */
-const SCOPES = ["openid", "profile", "email", "offline_access", ROLES_SCOPE] as const;
-
 /** Token lifetimes an admin may set, in seconds, within the bounds the provider accepts. */
 const TTLS = {
   accessToken: { min: 60, max: 86_400 },
@@ -30,8 +27,6 @@ const TTLS = {
 } as const;
 type TtlName = keyof typeof TTLS;
 const TTL_NAMES = Object.keys(TTLS) as TtlName[];
-
-const AUTH_METHODS: readonly AppAuthMethod[] = ["client_secret_basic", "client_secret_post", "none"];
 
 /** What the app form holds, as typed, so a refused form comes back as it was sent. */
 interface AppValues {
@@ -118,7 +113,7 @@ function postedValues(context: Context, authMethod: AppAuthMethod): AppValues {
     authMethod,
     redirectUris: text("redirectUris", (MAX_URL_LENGTH + 2) * MAX_URIS),
     postLogoutRedirectUris: text("postLogoutRedirectUris", (MAX_URL_LENGTH + 2) * MAX_URIS),
-    scopes: form.getAll("scope").slice(0, SCOPES.length * 2),
+    scopes: form.getAll("scope").slice(0, APP_SCOPES.length * 2),
     backchannelLogoutUri: text("backchannelLogoutUri", MAX_URL_LENGTH * 2),
     ttl: {
       accessToken: text("ttl.accessToken", 20),
@@ -214,7 +209,7 @@ async function checkValues(
       redirectUris,
       postLogoutRedirectUris,
       // `openid` makes it a sign-in; the order is fixed, so a form sent twice stores the same list.
-      scopes: SCOPES.filter((scope) => scope === "openid" || values.scopes.includes(scope)),
+      scopes: APP_SCOPES.filter((scope) => scope === "openid" || values.scopes.includes(scope)),
       backchannelLogoutUri: backchannel === "" ? undefined : backchannel,
       ttl,
       isFirstParty: values.isFirstParty,
@@ -287,7 +282,7 @@ function appForm(
             name: "authMethod",
             label: t("apps.authMethod"),
             hint: t("apps.authMethodHint"),
-            choices: AUTH_METHODS.map((method) => ({
+            choices: APP_AUTH_METHODS.map((method) => ({
               value: method,
               label: t(`apps.auth.${method}`),
               isChosen: method === values.authMethod,
@@ -314,7 +309,7 @@ function appForm(
           name: "scope",
           legend: t("apps.scopes"),
           hint: t("apps.scopesHint"),
-          choices: SCOPES.map((scope) => ({
+          choices: APP_SCOPES.map((scope) => ({
             value: scope,
             label: scope,
             hint: t(`scope.${scope}`),
@@ -730,7 +725,7 @@ export const appRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       const { store } = context.services;
-      const authMethod = AUTH_METHODS.find((method) => method === context.form.get("authMethod"));
+      const authMethod = APP_AUTH_METHODS.find((method) => method === context.form.get("authMethod"));
       if (authMethod === undefined) {
         return forbidden(context);
       }
