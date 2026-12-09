@@ -15,6 +15,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "id.example.com", "custom_domain": true }],
+  // Workers Logs keeps what the Worker writes to the console: its error logs, and the setup token, which is printed
+  // once, by the first request to /setup, even when nobody is running `wrangler tail`. Invocation logs stay off: they
+  // record each request's URL, whose query can hold a token, such as a password link's (invariant 2). What the Worker
+  // writes itself has already been through the logger's redaction.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Deletes what has expired, every hour. Without it the database only grows, until D1's size limit stops
   // every write, sign-in included.
   "triggers": { "crons": ["17 * * * *"] },

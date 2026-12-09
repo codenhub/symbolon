@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-06
+last_updated: 2026-12-08
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 ---
 
@@ -27,7 +27,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
 
 ## Toward 0.0.1
 
-0.0.1 is done when a fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes. The journeys above prove it, so what remains is the release itself.
+Released as `v0.0.1` on 2026-12-08: the image `ghcr.io/codenhub/symbolon:0.0.1`. A fresh container is set up with the setup token, an admin registers an app, and a user signs in to it and out through OIDC, end to end in a browser, on both runtimes, as the journeys above prove.
 
 ## Toward 0.1
 

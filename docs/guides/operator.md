@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-04
+last_updated: 2026-12-09
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -47,7 +47,7 @@ With Docker, read it with `docker logs symbolon`. Open `/setup`, enter the token
 
 The token works once, for an hour. Opening `/setup` or restarting the server once it has expired prints a new one; until then, use the one already printed. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
 
-On Workers there is no startup: run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout, then open `/setup`, and the token appears in the tail. A token is printed only when one is created, so if you opened `/setup` before starting the tail, wait an hour for it to expire or claim the instance with the first.
+On Workers there is no startup: the first request to `/setup` creates the token and prints it to Workers Logs, which `wrangler.jsonc` turns on. Open `/setup`, then find the line in the Worker's logs in the Cloudflare dashboard, or run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout before opening `/setup` to see it there. A token is printed only when one is created, and anyone can open `/setup`, a crawler included, so the token may already be in the logs before you arrive. Workers Logs keeps console lines but not request URLs, whose query can hold a token.
 
 The instance also generates its first signing key, encrypted with the master secret.
 
@@ -71,7 +71,7 @@ docker run -d --name symbolon -p 127.0.0.1:3000:3000 \
   -e SYMBOLON_SECRET \
   -e SYMBOLON_TRUSTED_PROXIES=1 \
   -v symbolon-data:/data \
-  ghcr.io/codenhub/symbolon:0.1
+  ghcr.io/codenhub/symbolon:0.0
 ```
 
 `-e SYMBOLON_SECRET` without a value passes the variable from your shell, so the secret stays off the command line. `SYMBOLON_TRUSTED_PROXIES=1` is for the single reverse proxy in front; set it to [your count](#the-client-address). Name a release rather than `latest`, so an upgrade, which may migrate the database, happens when you choose.
@@ -175,7 +175,7 @@ Symbolon makes two kinds of request of its own. It sends email through the serve
 A new release may migrate the database. By default the Node.js server applies pending migrations when it starts, holding a lock so that several instances starting together migrate once. To migrate as a separate step instead, such as before starting several instances of a new version, set `SYMBOLON_AUTO_MIGRATE=false` on the servers and run the new release's migration once:
 
 ```sh
-docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.1 node main.js migrate
+docker run --rm -v symbolon-data:/data ghcr.io/codenhub/symbolon:0.0 node main.js migrate
 ```
 
 It reads only `SYMBOLON_DATABASE`: with PostgreSQL, pass it with `-e SYMBOLON_DATABASE` instead of the volume. With one of the compose files, run it through compose instead, with the same file and variables as `up`, so that it finds the project's volume and, for PostgreSQL, its database. Compose prefixes the names of both with the project, so `docker run` finds neither:
