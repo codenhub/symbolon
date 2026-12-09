@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-04
+last_updated: 2026-12-09
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -47,7 +47,7 @@ With Docker, read it with `docker logs symbolon`. Open `/setup`, enter the token
 
 The token works once, for an hour. Opening `/setup` or restarting the server once it has expired prints a new one; until then, use the one already printed. It stops working once an owner exists. Anyone who can read the console can claim the instance until then, so claim it before giving others access to the logs.
 
-On Workers there is no startup: run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout, then open `/setup`, and the token appears in the tail. A token is printed only when one is created, so if you opened `/setup` before starting the tail, wait an hour for it to expire or claim the instance with the first.
+On Workers there is no startup: the first request to `/setup` creates the token and prints it to Workers Logs, which `wrangler.jsonc` turns on. Open `/setup`, then find the line in the Worker's logs in the Cloudflare dashboard, or run `pnpm --filter @symbolon/workers exec wrangler tail` from your checkout before opening `/setup` to see it there. A token is printed only when one is created, and anyone can open `/setup`, a crawler included, so the token may already be in the logs before you arrive. Workers Logs keeps console lines but not request URLs, whose query can hold a token.
 
 The instance also generates its first signing key, encrypted with the master secret.
 
