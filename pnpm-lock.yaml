@@ -193,11 +193,11 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@codenhub/i18n':
+      specifier: ^0.6.0
+      version: 0.6.0
+    '@codenhub/icons':
       specifier: ^0.5.0
       version: 0.5.0
-    '@codenhub/icons':
-      specifier: ^0.4.0
-      version: 0.4.0
     '@codenhub/jwt':
       specifier: ^0.1.0
       version: 0.1.0
@@ -205,11 +205,11 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@codenhub/styles':
-      specifier: ^0.11.0
-      version: 0.11.0
+      specifier: ^0.12.0
+      version: 0.12.0
     '@codenhub/validation':
-      specifier: ^0.6.0
-      version: 0.6.0
+      specifier: ^0.7.0
+      version: 0.7.0
     '@fontsource-variable/inter':
       specifier: ^5.3.0
       version: 5.3.0
@@ -292,7 +292,7 @@ importers:
     dependencies:
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.7.0
       '@symbolon/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -360,7 +360,7 @@ importers:
         version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.7.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -376,7 +376,7 @@ importers:
         version: 0.1.0
       '@codenhub/i18n':
         specifier: 'catalog:'
-        version: 0.5.0
+        version: 0.6.0
       '@codenhub/jwt':
         specifier: 'catalog:'
         version: 0.1.0
@@ -385,7 +385,7 @@ importers:
         version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.7.0
       '@symbolon/core':
         specifier: workspace:*
         version: link:../core
@@ -395,10 +395,10 @@ importers:
     devDependencies:
       '@codenhub/icons':
         specifier: 'catalog:'
-        version: 0.4.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
+        version: 0.5.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       '@codenhub/styles':
         specifier: 'catalog:'
-        version: 0.11.0
+        version: 0.12.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.0
@@ -617,12 +617,12 @@ packages:
     resolution: {integrity: sha512-FB3C25UqUGGxXv43oApuV6KqszLaqcc1u4/dL7JVNd+AUOYQQhwQ2YEvnZMISKz6nYFYC9n4S8zOiRpPqc2XHg==}
     engines: {node: '>=26'}
 
-  '@codenhub/i18n@0.5.0':
-    resolution: {integrity: sha512-feAxBBQ852rFpD6/oqU59T5A8xjg4BgdAhPS+OlDtdwaDChIYx7BbO6FeasXnJSG1HAf7HrMW5NSAXBjhpsr0Q==}
+  '@codenhub/i18n@0.6.0':
+    resolution: {integrity: sha512-bGEoZzeGQQBZywABbwHpffiyP0TEJu6iCaryMLQ7mDPAztRjjBRK84tLxAh4rRs3m9zGF/rHUw6BKV9O2SAObw==}
     engines: {node: '>=26'}
 
-  '@codenhub/icons@0.4.0':
-    resolution: {integrity: sha512-q7lSomLJXrw6uh8JuwK8f2gSuPt973iOgV4qsh1DwgRWP8SFykA9mah73W3IlQYLGKIVHe1OY6eLwEKT+HiogA==}
+  '@codenhub/icons@0.5.0':
+    resolution: {integrity: sha512-lLCjv8CPUd8KVjGoVqOfYEQgfjmvecvedPIEcZ2Xp9JrfuJqUVIAjaJGAmheNVndY2SnnxKvem4vvgn3YSDQug==}
     engines: {node: '>=26'}
     hasBin: true
     peerDependencies:
@@ -647,14 +647,19 @@ packages:
     peerDependencies:
       '@codenhub/jwt': ^0.1.0
 
-  '@codenhub/styles@0.11.0':
-    resolution: {integrity: sha512-vLiNw6d+xCLlG0yGzqWFs9bHZux94rgahgKUr1DcCaEd1fotRwffh00m2c06ZmltQJcIUNH9JGDyDSvetG9jOQ==}
+  '@codenhub/styles@0.12.0':
+    resolution: {integrity: sha512-OImxuNPdu3nixh0Q1RwypcZs1uS6Y0XDO0tEPzDFBl7+tztLVqDkGvnAHNu7xDnQ0ds7pi1xEOvEpJ8DORcR9A==}
     engines: {node: '>=24'}
     hasBin: true
+    peerDependencies:
+      vite: '>=5.0.0'
+    peerDependenciesMeta:
+      vite:
+        optional: true
 
-  '@codenhub/validation@0.6.0':
-    resolution: {integrity: sha512-FVWss9sMbgykvPRdWbTAhfZd1hMhdmLLXFMlmNpMef0yO0Y7N7IIR+iI4pgycar0V69lFp/iCXtm7hgcMq4AoQ==}
-    engines: {node: '>=24'}
+  '@codenhub/validation@0.7.0':
+    resolution: {integrity: sha512-uUAy6nhQ3qT3TmxCO+pXvIxX61lRs2MEGScZq0qBQV/t5xEXlHectXslZ0CUck06jzOKl+oO9k+1LaS9A4ybxA==}
+    engines: {node: '>=26'}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -2223,9 +2228,9 @@ snapshots:
 
   '@codenhub/crypto@0.1.0': {}
 
-  '@codenhub/i18n@0.5.0': {}
+  '@codenhub/i18n@0.6.0': {}
 
-  '@codenhub/icons@0.4.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
+  '@codenhub/icons@0.5.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
     optionalDependencies:
       postcss: 8.5.33
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
@@ -2236,9 +2241,11 @@ snapshots:
     dependencies:
       '@codenhub/jwt': 0.1.0
 
-  '@codenhub/styles@0.11.0': {}
+  '@codenhub/styles@0.12.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
+    optionalDependencies:
+      vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
 
-  '@codenhub/validation@0.6.0': {}
+  '@codenhub/validation@0.7.0': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
