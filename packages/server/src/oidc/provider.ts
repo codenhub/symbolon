@@ -1,10 +1,16 @@
 import { createProvider, type ClientRecord, type ClientTtl, type Provider } from "@codenhub/oidc/provider";
-import { randomId, type App, type Config, type Role, type Store } from "@symbolon/core";
+import { randomId, type App, type AppAuthMethod, type Config, type Role, type Store } from "@symbolon/core";
 
 import type { ProviderKeys, SigningKeys } from "../signing-keys";
 
 /** The scope that releases the `roles` claim, offered to the apps an admin allows it (decision 9 of the 0.1 plan). */
 export const ROLES_SCOPE = "roles";
+
+/** The scopes an app may be allowed to request, and all discovery advertises. `openid` is always allowed. */
+export const APP_SCOPES = ["openid", "profile", "email", "offline_access", ROLES_SCOPE] as const;
+
+/** How an app may authenticate at the token endpoint, and all discovery advertises. */
+export const APP_AUTH_METHODS: readonly AppAuthMethod[] = ["client_secret_basic", "client_secret_post", "none"];
 
 /** The longest refresh-token lifetime an app may have, in seconds: `@codenhub/oidc`'s own maximum. */
 export const REFRESH_TOKEN_MAX_SECONDS = 365 * 86_400;
@@ -111,6 +117,15 @@ export function createOidcProvider(options: OidcProviderOptions): () => Promise<
         },
       },
       scopes: { [ROLES_SCOPE]: ["roles"] },
+      // The provider would also advertise the `address` and `phone` scopes, the `client_credentials` grant and JWT
+      // client authentication, which no app registered in the dashboard can be allowed. A library or test that
+      // trusted the document would request them and be refused. `prompt_values_supported` is left as computed:
+      // narrowing it would refuse the values it drops, not only stop advertising them.
+      metadata: {
+        scopes_supported: [...APP_SCOPES],
+        grant_types_supported: ["authorization_code", "refresh_token"],
+        token_endpoint_auth_methods_supported: [...APP_AUTH_METHODS],
+      },
       now: () => options.now() * 1000,
       claims: async ({ subject, claims }) => {
         const found = await store.users.findById(subject);

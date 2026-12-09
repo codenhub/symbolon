@@ -55,7 +55,7 @@ What Symbolon accepts from an app:
 - **`iss` in the response**: Symbolon adds `iss` to every authorization response (RFC 9207). A library that supports it should check it.
 - **Not supported**: the `request`, `request_uri` and `claims` parameters.
 
-The discovery document also lists features that the provider library behind Symbolon supports but that an app registered in the dashboard cannot use yet: the `client_credentials` grant, the `client_secret_jwt` and `private_key_jwt` authentication methods, the `address` and `phone` scopes, and `prompt=create`. Do not configure an app to rely on them.
+The discovery document advertises only the scopes, grants and client authentication methods an app registered in the dashboard can be allowed. Two lists still name more than Symbolon offers, because the provider library behind it computes them: `prompt_values_supported` includes `create`, and `claims_supported` includes the claims of the `address` and `phone` scopes, which no app can request. Do not configure an app to rely on them.
 
 ## Signing in with `@codenhub/oidc/client`
 

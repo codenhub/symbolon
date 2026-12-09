@@ -693,6 +693,20 @@ describe("another site's POST", () => {
 });
 
 describe("protocol endpoints", () => {
+  it("shouldAdvertiseOnlyTheScopesGrantsAndAuthMethodsAnAppCanUse", async () => {
+    const app = await instance();
+
+    const response = await app.handler(new Request(`${ISSUER}/.well-known/openid-configuration`));
+
+    // A library that reads discovery must not pick something no app registered in the dashboard can be allowed.
+    expect(await response.json()).toMatchObject({
+      scopes_supported: ["openid", "profile", "email", "offline_access", "roles"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+      revocation_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+    });
+  });
+
   it("shouldPublishDiscoveryOnTheIssuerWithoutCookies", async () => {
     const app = await instance();
 
