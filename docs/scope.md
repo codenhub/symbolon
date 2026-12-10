@@ -23,7 +23,7 @@ There will never be a paid tier, a hosted SaaS, or an "enterprise edition". Ever
 ### Building blocks
 
 - **`@codenhub/jwt`** (0.1.0): JWS/JWK on Web Crypto.
-- **`@codenhub/oidc`** (0.1.0): OIDC client and provider. Symbolon is its first real consumer, so **expect to change `oidc`'s API**. When Symbolon needs something `oidc` lacks or gets wrong, fix it upstream in `codenhub` rather than working around it in Symbolon.
+- **`@codenhub/oidc`** (0.3.0): OIDC client and provider. Symbolon is its first real consumer, so **expect to change `oidc`'s API**. When Symbolon needs something `oidc` lacks or gets wrong, fix it upstream in `codenhub` rather than working around it in Symbolon.
 - **Other `@codenhub/*` packages** where they fit: `validation`, `error`, `i18n`, and the UI packages (`components`, `router`, `styles`, `ui-kit`, `toaster`, `theme`). Symbolon should be a good showcase for them.
 
 ---
