@@ -26,6 +26,7 @@
     "@fontsource-variable/inter": "catalog:",
     "@symbolon/store-sqlite": "workspace:*",
     "@types/node": "catalog:",
+    "frisket": "catalog:",
     "vitest": "catalog:"
   }
 }

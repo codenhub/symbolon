@@ -193,11 +193,11 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@codenhub/i18n':
-      specifier: ^0.6.0
-      version: 0.6.0
+      specifier: ^0.7.0
+      version: 0.7.0
     '@codenhub/icons':
-      specifier: ^0.5.0
-      version: 0.5.0
+      specifier: ^0.8.0
+      version: 0.8.0
     '@codenhub/jwt':
       specifier: ^0.1.0
       version: 0.1.0
@@ -205,8 +205,8 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@codenhub/styles':
-      specifier: ^0.12.0
-      version: 0.12.0
+      specifier: ^0.16.0
+      version: 0.16.0
     '@codenhub/validation':
       specifier: ^0.7.0
       version: 0.7.0
@@ -228,6 +228,9 @@ catalogs:
     esbuild:
       specifier: ^0.28.1
       version: 0.28.2
+    frisket:
+      specifier: ^0.5.2
+      version: 0.5.2
     miniflare:
       specifier: ^5.20261113.0-beta
       version: 5.20261113.0-beta
@@ -376,7 +379,7 @@ importers:
         version: 0.1.0
       '@codenhub/i18n':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.7.0
       '@codenhub/jwt':
         specifier: 'catalog:'
         version: 0.1.0
@@ -395,10 +398,10 @@ importers:
     devDependencies:
       '@codenhub/icons':
         specifier: 'catalog:'
-        version: 0.5.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
+        version: 0.8.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       '@codenhub/styles':
         specifier: 'catalog:'
-        version: 0.12.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
+        version: 0.16.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.0
@@ -408,6 +411,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      frisket:
+        specifier: 'catalog:'
+        version: 0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
@@ -617,20 +623,19 @@ packages:
     resolution: {integrity: sha512-FB3C25UqUGGxXv43oApuV6KqszLaqcc1u4/dL7JVNd+AUOYQQhwQ2YEvnZMISKz6nYFYC9n4S8zOiRpPqc2XHg==}
     engines: {node: '>=26'}
 
-  '@codenhub/i18n@0.6.0':
-    resolution: {integrity: sha512-bGEoZzeGQQBZywABbwHpffiyP0TEJu6iCaryMLQ7mDPAztRjjBRK84tLxAh4rRs3m9zGF/rHUw6BKV9O2SAObw==}
+  '@codenhub/i18n@0.7.0':
+    resolution: {integrity: sha512-XwwgqInWWdTGknmFsm9/R2fICxSAcPSSYSiuyQQUE1OJU+pCbS3jZQFXNJudurpeEhGyT5B85oH1IoCtbmfiPw==}
     engines: {node: '>=26'}
 
-  '@codenhub/icons@0.5.0':
-    resolution: {integrity: sha512-lLCjv8CPUd8KVjGoVqOfYEQgfjmvecvedPIEcZ2Xp9JrfuJqUVIAjaJGAmheNVndY2SnnxKvem4vvgn3YSDQug==}
+  '@codenhub/icons@0.8.0':
+    resolution: {integrity: sha512-Tqv0843Vux57tDFzZy+vM1lpm99z8MFv1wQXUoKRwNWrWmvJOElz5XvjKsNOcnYr0bx17i1dZGMNCENEPy9weQ==}
     engines: {node: '>=26'}
-    hasBin: true
     peerDependencies:
-      postcss: '>=8.0.0'
+      frisket: ^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1
       tailwindcss: '>=4.0.0'
       vite: '>=5.0.0'
     peerDependenciesMeta:
-      postcss:
+      frisket:
         optional: true
       tailwindcss:
         optional: true
@@ -647,14 +652,13 @@ packages:
     peerDependencies:
       '@codenhub/jwt': ^0.1.0
 
-  '@codenhub/styles@0.12.0':
-    resolution: {integrity: sha512-OImxuNPdu3nixh0Q1RwypcZs1uS6Y0XDO0tEPzDFBl7+tztLVqDkGvnAHNu7xDnQ0ds7pi1xEOvEpJ8DORcR9A==}
+  '@codenhub/styles@0.16.0':
+    resolution: {integrity: sha512-llB6mTsQwrZXEpyYbpXIi3jBrvw/1oYA6YOkVSLGAJ2Xnx0z9aiMXofjMpss++Ivj3dGVJMBdPEL5ERf/8imGw==}
     engines: {node: '>=24'}
-    hasBin: true
     peerDependencies:
-      vite: '>=5.0.0'
+      frisket: ^0.3.0 || ^0.4.0 || ^0.5.1
     peerDependenciesMeta:
-      vite:
+      frisket:
         optional: true
 
   '@codenhub/validation@0.7.0':
@@ -1670,6 +1674,19 @@ packages:
     resolution: {integrity: sha512-0iirZp3uVDjVGt9p49aTaqjk84TrglENEDuqfdlZQ1roC9CWlPk6Avf8EEnZNcAqPonwkG35x4n3ww/1THYAeQ==}
     engines: {node: '>= 12.20'}
 
+  frisket@0.5.2:
+    resolution: {integrity: sha512-aoHCWavxFgf3Xch2ZIC8W9Uz16glefakYeVJjLA1P29lkg7dThiK9m6yrDPbahBvUrG7BgPTPLXEOFVXuCroHg==}
+    engines: {node: '>=24'}
+    hasBin: true
+    peerDependencies:
+      postcss: '>=8.0.0'
+      vite: '>=5.0.0'
+    peerDependenciesMeta:
+      postcss:
+        optional: true
+      vite:
+        optional: true
+
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -2228,11 +2245,11 @@ snapshots:
 
   '@codenhub/crypto@0.1.0': {}
 
-  '@codenhub/i18n@0.6.0': {}
+  '@codenhub/i18n@0.7.0': {}
 
-  '@codenhub/icons@0.5.0(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
+  '@codenhub/icons@0.8.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
     optionalDependencies:
-      postcss: 8.5.33
+      frisket: 0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
 
   '@codenhub/jwt@0.1.0': {}
@@ -2241,9 +2258,9 @@ snapshots:
     dependencies:
       '@codenhub/jwt': 0.1.0
 
-  '@codenhub/styles@0.12.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))':
+  '@codenhub/styles@0.16.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))':
     optionalDependencies:
-      vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
+      frisket: 0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
 
   '@codenhub/validation@0.7.0': {}
 
@@ -2898,6 +2915,11 @@ snapshots:
     dependencies:
       node-domexception: 1.0.0
       web-streams-polyfill: 4.0.0-beta.3
+
+  frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)):
+    optionalDependencies:
+      postcss: 8.5.33
+      vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
 
   fsevents@2.3.3:
     optional: true
