@@ -1,7 +1,7 @@
 ---
 status: DRAFT
-last_updated: 2026-12-09
-scope: The order in which Symbolon is built, toward 0.0.1 and 0.1.
+last_updated: 2026-12-10
+scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what comes right after.
 ---
 
 # Roadmap
@@ -32,6 +32,13 @@ Released as `v0.0.1` on 2026-12-08: the image `ghcr.io/codenhub/symbolon:0.0.1`.
 ## Toward 0.1
 
 Everything else in [section 3 of the scope](scope.md#3-scope-for-01). The OpenID conformance plans ran against a deployed Worker on 2026-12-09, with the results [the conformance run](conformance.md#last-run) expects, so what remains is the release itself.
+
+## After 0.1
+
+In this order, as [the scope](scope.md) decides; each gets an issue when its work starts:
+
+1. **Passkeys (WebAuthn)**, the first thing after 0.1, as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
+2. **The user-owned data store**, the data that travels with the user, next after 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
 
 ## Decisions waiting on code
 
