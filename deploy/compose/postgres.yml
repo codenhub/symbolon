@@ -1,6 +1,6 @@
 # Symbolon with PostgreSQL.
 #
-#   SYMBOLON_RELEASE=0.0 SYMBOLON_ISSUER=https://id.example.com SYMBOLON_SECRET=... \
+#   SYMBOLON_RELEASE=0.1 SYMBOLON_ISSUER=https://id.example.com SYMBOLON_SECRET=... \
 #     SYMBOLON_TRUSTED_PROXIES=1 POSTGRES_PASSWORD="$(openssl rand -hex 32)" \
 #     docker compose -f deploy/compose/postgres.yml up -d
 #
@@ -9,7 +9,7 @@
 # of proxies in front of it.
 services:
   symbolon:
-    image: ghcr.io/codenhub/symbolon:${SYMBOLON_RELEASE:?name the release to run, such as 0.0}
+    image: ghcr.io/codenhub/symbolon:${SYMBOLON_RELEASE:?name the release to run, such as 0.1}
     restart: unless-stopped
     depends_on:
       postgres:

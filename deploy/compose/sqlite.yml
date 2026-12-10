@@ -1,6 +1,6 @@
 # Symbolon with its default store, SQLite, on a named volume.
 #
-#   SYMBOLON_RELEASE=0.0 SYMBOLON_ISSUER=https://id.example.com SYMBOLON_SECRET=... \
+#   SYMBOLON_RELEASE=0.1 SYMBOLON_ISSUER=https://id.example.com SYMBOLON_SECRET=... \
 #     SYMBOLON_TRUSTED_PROXIES=1 docker compose -f deploy/compose/sqlite.yml up -d
 #
 # Symbolon speaks plain HTTP inside the container; put a TLS-terminating reverse proxy in front of it, and
@@ -9,7 +9,7 @@
 # sign-in for every user. docs/guides/operator.md has the details.
 services:
   symbolon:
-    image: ghcr.io/codenhub/symbolon:${SYMBOLON_RELEASE:?name the release to run, such as 0.0}
+    image: ghcr.io/codenhub/symbolon:${SYMBOLON_RELEASE:?name the release to run, such as 0.1}
     restart: unless-stopped
     environment:
       SYMBOLON_ISSUER: ${SYMBOLON_ISSUER:?set the public https:// URL}
