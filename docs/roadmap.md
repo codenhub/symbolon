@@ -31,7 +31,7 @@ Released as `v0.0.1` on 2026-12-08: the image `ghcr.io/codenhub/symbolon:0.0.1`.
 
 ## Toward 0.1
 
-Everything else in [section 3 of the scope](scope.md#3-scope-for-01). The OpenID conformance plans ran against a deployed Worker on 2026-12-09, with the results [the conformance run](conformance.md#last-run) expects, so what remains is the release itself.
+Released as `v0.1.0` on 2026-12-10: the image `ghcr.io/codenhub/symbolon:0.1.0`. Everything else in [section 3 of the scope](scope.md#3-scope-for-01) works, and the OpenID conformance plans ran against a deployed Worker on 2026-12-09, with the results [the conformance run](conformance.md#last-run) expects.
 
 ## After 0.1
 
