@@ -176,7 +176,12 @@ describe("signing up", () => {
     const free = await new Browser(app.handler).submit("/register", { email: "free@example.com" });
 
     expect(taken.status).toBe(free.status);
-    expect((await taken.text()).replaceAll("taken@", "x@")).toBe((await free.text()).replaceAll("free@", "x@"));
+    // The form to send the link again carries each browser's own CSRF token, drawn at random whatever the address.
+    const answer = async (response: Response, local: string) =>
+      (await response.text())
+        .replaceAll(`${local}@`, "x@")
+        .replaceAll(/name="csrf" value="[^"]*"/g, 'name="csrf" value=""');
+    expect(await answer(taken, "taken")).toBe(await answer(free, "free"));
     expect(app.mail.map((mail) => [mail.to, mail.subject])).toEqual([
       ["taken@example.com", "You already have an account at id.example.com"],
       ["free@example.com", "Create your account at id.example.com"],
@@ -227,12 +232,14 @@ describe("invitations", () => {
 
     const sent = await browser.submit("/admin/users/invite", { email: "new@example.com", role: viewers.id });
 
-    expect(sent.headers.get("Location")).toBe("/admin/users?done=invited");
+    expect(sent.headers.get("Location")).toBe("/admin/users/invite?sent=1");
+    // The same page for every address (invariant 3), which names none.
+    expect(await (await browser.get("/admin/users/invite?sent=1")).text()).not.toContain("new@example.com");
     expect(app.mail.map((mail) => [mail.to, mail.subject])).toEqual([
       ["new@example.com", "You're invited to id.example.com"],
     ]);
     expect(app.mail[0]?.text).toContain("owner@example.com invited you");
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
     expect(list).toContain("new@example.com");
     expect(list).toContain("viewers");
     expect((await join(app, linkIn(app.mail[0]))).status).toBe(200);
@@ -242,7 +249,7 @@ describe("invitations", () => {
       [{ type: "user", id: owner.id }, { roles: [viewers.id] }],
     ]);
     expect(JSON.stringify(invited)).not.toContain("new@example.com");
-    expect(await (await browser.get("/admin/users")).text()).not.toContain("Revoke");
+    expect(await (await browser.get("/admin/users?view=invitations")).text()).not.toContain("Revoke");
   });
 
   it("shouldNotGrantMoreThanTheInviterHolds", async () => {
@@ -290,15 +297,15 @@ describe("invitations", () => {
     await setUpMail(app);
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
     await browser.submit("/admin/users/invite", { email: "new@example.com" });
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
     const action = /action="(\/admin\/users\/invitations\/[^"]+\/revoke)"/.exec(list)?.[1] ?? "";
 
     const revoked = await browser.submit("/admin/users", {}, action);
 
-    expect(revoked.headers.get("Location")).toBe("/admin/users?done=invitationRevoked");
+    expect(revoked.headers.get("Location")).toBe("/admin/users?view=invitations&done=invitationRevoked");
     expect((await join(app, linkIn(app.mail[0]))).status).toBe(400);
     expect(await actions(app)).toContain("user.invitation_revoked");
-    expect(await (await browser.get("/admin/users")).text()).not.toContain("new@example.com");
+    expect(await (await browser.get("/admin/users?view=invitations")).text()).not.toContain("new@example.com");
   });
 
   it("shouldListTheNewestInvitationsAndRevokeAnyOfThem", async () => {
@@ -312,13 +319,14 @@ describe("invitations", () => {
     const oldestToken = await app.store.oneTimeTokens.find(await sha256(tokenOf(oldest)), "invitation", START);
     const oldestId = (JSON.parse(oldestToken?.data ?? "{}") as { id?: string }).id ?? "";
 
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
+    const next = await (await browser.get("/admin/users?view=invitations&page=2")).text();
     const revoked = await browser.submit("/admin/users", {}, `/admin/users/invitations/${oldestId}/revoke`);
 
     expect(list).toContain(`new${PAGE_SIZE}@example.com`);
     expect(list).not.toContain("oldest@example.com");
-    expect(list).toContain(`The ${PAGE_SIZE} newest of ${PAGE_SIZE + 1} invitations waiting.`);
-    expect(revoked.headers.get("Location")).toBe("/admin/users?done=invitationRevoked");
+    expect(next).toContain("oldest@example.com");
+    expect(revoked.headers.get("Location")).toBe("/admin/users?view=invitations&done=invitationRevoked");
     expect((await join(app, oldest)).status).toBe(400);
   });
 

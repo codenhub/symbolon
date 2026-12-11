@@ -373,6 +373,34 @@ describe("pages", () => {
     expect(await response.text()).toContain(">Page not found</h1>");
   });
 
+  it("shouldOfferTheNextStepOnAnErrorPage", async () => {
+    const app = await instance();
+    const anonymous = new Browser(app.handler);
+    await addUser(app);
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+
+    const signedOut = await (await anonymous.get("/no-such-page")).text();
+    // An unknown address answers without reading the session, so a page a member may not use stands in.
+    const forbidden = await member.get("/admin/users");
+    const signedIn = await forbidden.text();
+
+    expect(signedOut).toContain('class="ill');
+    expect(signedOut).toMatch(/<a class="btn primary" href="\/login">[\s\S]*?Sign in/);
+    expect(forbidden.status).toBe(403);
+    expect(signedIn).toMatch(/<a class="btn secondary" href="\/">[\s\S]*?Go to your account/);
+  });
+
+  it("shouldOfferToSignInAgainOnceSignedOut", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+
+    const page = await (await browser.get("/logout")).text();
+
+    expect(page).toContain(">Signed out</h1>");
+    expect(page).toMatch(/<a class="btn primary" href="\/login">[\s\S]*?Sign in again/);
+  });
+
   it("shouldServeTheStylesheetForGoodAndNothingElseUnderAssets", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);

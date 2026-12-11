@@ -7,9 +7,9 @@ eachRuntime(() => {
     const owner = await setUpOwner(page, instance);
 
     // The owner points the instance at the test's mail server.
-    await page.goto("/admin/settings");
+    await page.goto("/admin/settings/mail");
     const mail = page.locator('form[action="/admin/settings/mail"]');
-    await mail.getByLabel("Send with").selectOption({ label: "An SMTP server" });
+    await mail.getByRole("radio", { name: /An SMTP server/ }).check();
     await mail.getByLabel("From address").fill("symbolon@example.com");
     await mail.getByLabel("Host").fill("localhost");
     await mail.getByLabel("Port").fill(String(mailbox.port));

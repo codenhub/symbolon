@@ -16,6 +16,7 @@ import { html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { page } from "./layout";
+import { tile } from "./ui";
 
 /** The longest display name. */
 export const MAX_NAME_LENGTH = 100;
@@ -59,56 +60,71 @@ function setupPage(
   return page(context, {
     title: t("setup.title"),
     description: t("setup.intro"),
+    lead: tile("ic-phosphor-rocket-launch", "accent"),
     status: state.status,
     isFocused: true,
     body: html`
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/setup" novalidate>
         ${csrfField(context)}
-        ${field({
-          name: "token",
-          label: t("setup.token"),
-          type: "password",
-          autocomplete: "off",
-          hint: t("setup.tokenHint"),
-          error: errors["token"],
-          maxLength: 128,
-          hasFocus: true,
-        })}
-        ${field({
-          name: "name",
-          label: t("common.name"),
-          type: "text",
-          autocomplete: "name",
-          value: state.values?.name,
-          error: errors["name"],
-          maxLength: MAX_NAME_LENGTH,
-          isRequired: false,
-        })}
-        ${field({
-          name: "email",
-          label: t("common.email"),
-          type: "email",
-          autocomplete: "email",
-          value: state.values?.email,
-          error: errors["email"],
-          maxLength: MAX_EMAIL_LENGTH,
-        })}
-        ${field({
-          name: "password",
-          label: t("common.password"),
-          type: "password",
-          autocomplete: "new-password",
-          hint: t("password.hint", { min: MIN_PASSWORD_LENGTH }),
-          error: errors["password"],
-        })}
-        ${field({
-          name: "confirm",
-          label: t("setup.confirm"),
-          type: "password",
-          autocomplete: "new-password",
-          error: errors["confirm"],
-        })}
+        <ol class="steps">
+          <li class="step">
+            <p class="step-title">
+              <span class="step-number" aria-hidden="true">1</span>
+              ${t("setup.tokenStep")}
+            </p>
+            ${field({
+              name: "token",
+              label: t("setup.token"),
+              type: "password",
+              autocomplete: "off",
+              hint: t("setup.tokenHint"),
+              error: errors["token"],
+              maxLength: 128,
+              hasFocus: true,
+            })}
+          </li>
+          <li class="step">
+            <p class="step-title">
+              <span class="step-number" aria-hidden="true">2</span>
+              ${t("setup.ownerStep")}
+            </p>
+            ${field({
+              name: "name",
+              label: t("common.name"),
+              type: "text",
+              autocomplete: "name",
+              value: state.values?.name,
+              error: errors["name"],
+              maxLength: MAX_NAME_LENGTH,
+              isRequired: false,
+            })}
+            ${field({
+              name: "email",
+              label: t("common.email"),
+              type: "email",
+              autocomplete: "email",
+              value: state.values?.email,
+              error: errors["email"],
+              maxLength: MAX_EMAIL_LENGTH,
+            })}
+            ${field({
+              name: "password",
+              label: t("common.password"),
+              type: "password",
+              autocomplete: "new-password",
+              hint: t("password.hint", { min: MIN_PASSWORD_LENGTH }),
+              error: errors["password"],
+            })}
+            ${field({
+              name: "confirm",
+              label: t("setup.confirm"),
+              type: "password",
+              autocomplete: "new-password",
+              error: errors["confirm"],
+            })}
+          </li>
+        </ol>
         <div class="form-actions">
           <button class="btn primary" type="submit">${t("setup.submit")}</button>
         </div>

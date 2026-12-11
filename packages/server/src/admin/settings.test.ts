@@ -31,14 +31,14 @@ describe("mail settings", () => {
 
     const response = await saveMail(browser, { provider: "resend", from: "ID@example.com", api_key: RESEND_KEY });
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=saved");
     const stored = await app.store.settings.get(MAIL_SETTING);
     expect(stored).toMatchObject({ provider: "resend", from: "id@example.com" });
     expect(JSON.stringify(stored)).not.toContain(RESEND_KEY);
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => entry.details)).toEqual([{ provider: "resend" }]);
     expect(JSON.stringify(entries)).not.toContain(RESEND_KEY);
-    expect(await (await browser.get("/admin/settings")).text()).not.toContain(RESEND_KEY);
+    expect(await (await browser.get("/admin/settings/mail")).text()).not.toContain(RESEND_KEY);
   });
 
   it("shouldSendATestEmailThroughResend", async () => {
@@ -48,7 +48,7 @@ describe("mail settings", () => {
 
     const response = await browser.submit("/admin/settings", {}, "/admin/settings/mail/test");
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=testSent");
+    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=testSent");
     const [request] = app.sent;
     expect(request?.url).toBe("https://api.resend.com/emails");
     expect(request?.method).toBe("POST");
@@ -142,13 +142,13 @@ describe("session lifetimes", () => {
 
     const response = await saveLifetimes(browser, "60", "1440");
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/sessions?done=saved");
     expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 3600, absoluteSeconds: 86_400 });
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
       [SESSION_SETTING, { idleSeconds: 3600, absoluteSeconds: 86_400 }],
     ]);
-    const page = await (await browser.get("/admin/settings")).text();
+    const page = await (await browser.get("/admin/settings/sessions")).text();
     expect(page).toMatch(/id="field-idle"[^>]*value="60"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="1440"/);
   });
@@ -157,7 +157,7 @@ describe("session lifetimes", () => {
     const app = await instance();
     const { browser } = await owner(app);
 
-    const page = await (await browser.get("/admin/settings")).text();
+    const page = await (await browser.get("/admin/settings/sessions")).text();
 
     expect(page).toMatch(/id="field-idle"[^>]*value="10080"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="43200"/);

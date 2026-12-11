@@ -47,7 +47,7 @@ describe("branding", () => {
     const saved = await browser.submit("/admin/settings", { name: "Acme ID", accent: "" }, "/admin/settings/branding");
     const login = await (await new Browser(app.handler).get("/login")).text();
 
-    expect(saved.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(saved.headers.get("Location")).toBe("/admin/settings/branding?done=saved");
     expect(login).toContain("<title>Sign in · Acme ID</title>");
     // A renamed instance shows its initial, never Symbolon's mark beside another name.
     expect(login).toMatch(
@@ -154,7 +154,7 @@ describe("branding", () => {
     await uploadLogo(browser, png(65));
     const second = logoSrc(await (await new Browser(app.handler).get("/login")).text()) ?? "";
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/branding?done=saved");
     expect(first).toMatch(/^\/branding\/logo\/[\w-]{16}$/);
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("image/png");

@@ -140,6 +140,38 @@ function brandLine(context: Context): Html {
   `;
 }
 
+/**
+ * The instance as a square mark, such as at one end of the consent page's link between an app and the instance:
+ * Symbolon's mark alone when unbranded, otherwise the operator's logo or their name's initial on the accent.
+ *
+ * @param context - The request.
+ * @returns The markup, hidden from screen readers; the text beside it names the instance.
+ */
+export function instanceMark(context: Context): Html {
+  const { name, logo } = context.branding;
+  if (isUnbranded(context)) {
+    // The mark's circle is centered at (38.35, 38.35) with that radius.
+    return html`
+      <span class="instance-mark" aria-hidden="true">
+        <svg class="instance-mark-symbol" viewBox="0 0 76.7 76.7"><path d="${LOGO.mark}" /></svg>
+      </span>
+    `;
+  }
+  return html`
+    <span class="instance-mark" aria-hidden="true">
+      ${
+        logo === undefined
+          ? html`
+              <span class="brand-initial instance-mark-initial">${firstCharacter(name)}</span>
+            `
+          : html`
+              <img class="instance-mark-logo" src="${logoPath(logo)}" alt="" />
+            `
+      }
+    </span>
+  `;
+}
+
 /** The first character a reader sees, kept whole when it is several code points, such as a flag. */
 export function firstCharacter(text: string): string {
   return (
@@ -517,8 +549,14 @@ export function page(context: Context, options: PageOptions): Response {
             html`
               <form class="focus-signout" method="post" action="/signout">
                 ${csrfField(context)}
-                <span>${signedIn.user.email}</span>
-                <button class="btn secondary ghost sm" type="submit">${t("common.signOut")}</button>
+                <span class="focus-account">
+                  ${avatar(signedIn.user.id, signedIn.user.name || signedIn.user.email, "xs")}
+                  <span class="focus-account-email">${signedIn.user.email}</span>
+                </span>
+                <button class="btn secondary ghost sm" type="submit">
+                  <i class="btn-icon ic-phosphor-sign-out" aria-hidden="true"></i>
+                  <span>${t("common.signOut")}</span>
+                </button>
               </form>
             `
           }
@@ -568,13 +606,23 @@ export function page(context: Context, options: PageOptions): Response {
  * A page that only says why the request failed, with a drawing that fits: a compass for a missing page, a lock for a
  * refusal, an hourglass for something that expired or must wait, a cloud for anything else.
  *
+ * Every one ends with a way on: by default to the account for someone signed in, or to signing in for anyone else.
+ *
  * @param context - The request.
  * @param status - The status code.
  * @param message - What to tell the user.
  * @param title - Its heading; by default one that fits the status, such as "Page not found" for a 404.
+ * @param options - A drawing in place of the one the status picks, and the buttons in place of the default one, the
+ *   main one last.
  * @returns The response.
  */
-export function errorPage(context: Context, status: number, message: string, title?: string): Response {
+export function errorPage(
+  context: Context,
+  status: number,
+  message: string,
+  title?: string,
+  options?: { readonly illustration?: Html | undefined; readonly actions?: Html | undefined },
+): Response {
   const { t } = context;
   const heading =
     title ??
@@ -586,22 +634,64 @@ export function errorPage(context: Context, status: number, message: string, tit
           ? t("error.laterTitle")
           : t("error.title"));
   const isExpired = status === 429 || title === t("error.expiredTitle") || title === t("error.formExpiredTitle");
-  const illustration = isExpired
-    ? expired()
-    : status === 404
-      ? notFound()
-      : status === 403
-        ? forbidden()
-        : errorIllustration();
+  const illustration =
+    options?.illustration ??
+    (isExpired ? expired() : status === 404 ? notFound() : status === 403 ? forbidden() : errorIllustration());
+  // "/" is the account for someone signed in, and sends anyone else to sign in.
+  const actions =
+    options?.actions ??
+    (context.signedIn === undefined
+      ? html`
+          <a class="btn primary" href="/login">
+            <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
+            <span>${t("error.signIn")}</span>
+          </a>
+        `
+      : html`
+          <a class="btn secondary" href="/">
+            <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+            <span>${t("error.account")}</span>
+          </a>
+        `);
   return page(context, {
     title: heading,
     illustration,
-    body: html`
-      <p class="text-body">${message}</p>
-      <div class="form-actions fill">
-        <a class="btn secondary" href="/">${t("error.home")}</a>
-      </div>
-    `,
+    body: outcome(message, actions),
     status,
   });
+}
+
+/**
+ * The body of a page that reports an outcome under its drawing, such as "Check your email" or "Password set": the
+ * sentence that says what happened, a quieter one on what to do, and the buttons that go on from there.
+ *
+ * @param message - What happened.
+ * @param actions - The buttons, the main one last; each takes an equal share of the width.
+ * @param note - A quieter line under the message, such as where to look for an email.
+ * @returns The markup.
+ *
+ * @example
+ * ```ts
+ * page(context, { title: t("setPassword.doneTitle"), illustration: success(), isFocused: true,
+ *   body: outcome(t("setPassword.done"), html`<a class="btn primary" href="/login">${t("login.submit")}</a>`) });
+ * ```
+ */
+export function outcome(message: string | Html, actions?: Html, note?: string | Html): Html {
+  return html`
+    <div class="outcome">
+      <p class="text-body outcome-text">${message}</p>
+      ${
+        note !== undefined &&
+        html`
+          <p class="hint outcome-note">${note}</p>
+        `
+      }
+    </div>
+    ${
+      actions !== undefined &&
+      html`
+        <div class="form-actions fill outcome-actions">${actions}</div>
+      `
+    }
+  `;
 }

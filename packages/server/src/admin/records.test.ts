@@ -112,6 +112,6 @@ describe("shown-once secret", () => {
     const secret = new RegExp(`id="field-secret"[^>]*value="([^"]+)"`).exec(page)?.[1] ?? "";
     expect(secret).not.toBe("");
     expect(page).toContain(`data-copy="${secret}"`);
-    expect(page).toContain('class="alert warning" id="field-secret-once"');
+    expect(page).toMatch(/class="alert warning"\s+id="field-secret-once"/);
   });
 });

@@ -5,12 +5,32 @@
    take 16 px text on a narrow screen (components.css), so a phone does not zoom into them. */
 
 .focus {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   align-items: center;
   min-height: 100dvh;
   padding: clamp(2rem, 11vh, 6.5rem) 1rem 3rem;
+}
+
+/* A faint wash of the accent from the top of the window, behind the brand and the sheet: the page is the
+   operator's, in the operator's color, without a picture to load. */
+.focus::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse min(64rem, 160vw) 34rem at 50% -6rem,
+    light-dark(
+      color-mix(in oklab, var(--color-primary) 12%, transparent),
+      color-mix(in oklab, var(--color-primary) 16%, transparent)
+    ),
+    transparent 75%
+  );
 }
 
 .focus > .brand {
@@ -40,7 +60,9 @@
   background: var(--frame);
   border: 1px solid var(--line);
   border-radius: 0.875rem;
-  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 40%));
+  box-shadow:
+    0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 40%)),
+    0 12px 32px -12px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 50%));
 }
 
 .sheet.sheet-wide {
@@ -50,12 +72,34 @@
 /* The heading names the task, centered over the form like the brand above it. */
 .sheet .page-header {
   align-items: center;
+  gap: 1rem;
   text-align: center;
 }
 
 .sheet .page-header-main,
 .sheet .page-title-line {
   justify-content: center;
+}
+
+/* A lead, such as the icon of a step or the two marks of a consent, stands over the title rather than beside it. */
+.sheet .page-header-main:has(> .page-header-lead) {
+  flex-direction: column;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.sheet .page-header-main:has(> .page-header-lead) > .page-header-text {
+  flex: none;
+}
+
+.sheet .page-header-lead > .tile {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.75rem;
+}
+
+.sheet .page-header-lead > .tile > [class*="ic-"] {
+  --ic-size: 1.5rem;
 }
 
 .sheet .page-header-text {
@@ -68,21 +112,17 @@
   font-weight: 600;
   line-height: 1.875rem;
   letter-spacing: -0.018em;
+  text-wrap: balance;
 }
 
 .sheet .page-header-text > .hint {
   font-size: 0.875rem;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 
 .sheet .page-body {
   gap: 1.25rem;
-}
-
-/* A page led by an illustration, such as an error, reads as one centered message. */
-.sheet:has(.page-illustration) .page-body > .text-body {
-  text-align: center;
-  text-wrap: pretty;
 }
 
 /* In the sheet a form's main action spans its width, and so does every action of `.form-actions.fill`. */
@@ -120,10 +160,11 @@
   text-decoration-color: currentColor;
 }
 
+/* Who is signed in, under the sheet, and the way out. */
 .focus-signout {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.5rem 0.75rem;
   align-items: center;
   justify-content: center;
   font-size: 0.8125rem;
@@ -131,24 +172,184 @@
   color: var(--muted);
 }
 
+.focus-account {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
 /* An email is one word; a long one breaks anywhere rather than push the button off a narrow screen. */
-.focus-signout > span {
+.focus-account-email {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+/* ---- Outcomes ------------------------------------------------------------------------------------------------- */
+
+/* The end of a flow, such as an email sent or a link expired: an illustration over the title, one centered
+   message, and the next step as a full-width button. */
+.sheet .page-illustration {
+  display: flex;
+  justify-content: center;
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  text-align: center;
+}
+
+.outcome-text {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.outcome-note {
+  margin-top: -0.5rem;
+  font-size: 0.8125rem;
+  text-wrap: pretty;
+}
+
+.outcome-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.outcome-actions > * {
+  width: 100%;
+}
+
+.outcome-actions > form {
+  display: flex;
+}
+
+.outcome-actions > form > .btn {
+  flex: 1;
+}
+
+/* The same message in the app's frame, such as an error for someone signed in: a centered column. */
+.frame-content:has(> .page-header > .page-illustration):has(> .page-body > .outcome) {
+  align-items: center;
+  max-width: 28rem;
+  padding-top: clamp(2.5rem, 12vh, 6rem);
+  text-align: center;
+}
+
+.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) {
+  align-items: center;
+}
+
+.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) .page-header-main {
+  justify-content: center;
+}
+
+.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) .page-header-text {
+  align-items: center;
+}
+
+.frame-content:has(> .page-header > .page-illustration) > .page-body:has(> .outcome) {
+  width: 100%;
+}
+
+/* In the frame the next step keeps its own width, under the message. */
+.frame-content .outcome-actions {
+  align-items: center;
+}
+
+.frame-content .outcome-actions > * {
+  width: auto;
+}
+
+/* ---- Steps ---------------------------------------------------------------------------------------------------- */
+
+/* A task in a few numbered parts, such as setting up an authenticator: each part under its number and name. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.step + .step {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.step-title {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+  text-align: start;
+}
+
+.step-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-primary-strong);
+  background: var(--color-primary-subtle);
+  border-radius: 50%;
+}
+
+.step > .hint {
+  margin-top: -0.5rem;
+  padding-inline-start: 2.125rem;
+  font-size: 0.8125rem;
+}
+
 /* ---- One-time codes ------------------------------------------------------------------------------------------- */
 
-/* The code from an authenticator app: one field, large, its digits evenly spaced like the app shows them. One field
-   rather than six boxes, so autofill and pasting work. The indent balances the spacing after the last digit. */
+/* The code from an authenticator app: one field rather than six boxes, so autofill and pasting work, drawn as six
+   slots, each digit over its own underline. The width fits six monospaced digits and their spacing exactly. */
 .ipt[data-one-time-code] {
-  min-height: 3rem;
-  font-size: 1.375rem;
+  --otp-cell: 1.6ch;
+  --otp-digits: 6;
+  box-sizing: content-box;
+  width: calc(var(--otp-cell) * var(--otp-digits));
+  max-width: calc(100% - 2rem);
+  min-height: 3.25rem;
+  margin-inline: auto;
+  padding-inline: 1rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.6ch;
+  caret-color: var(--color-primary);
+  background-image: repeating-linear-gradient(to right, var(--line-strong) 0 1ch, transparent 1ch var(--otp-cell));
+  background-repeat: no-repeat;
+  background-position: left bottom 0.625rem;
+  background-size: calc(var(--otp-cell) * var(--otp-digits)) 2px;
+  background-origin: content-box;
+}
+
+.field:has(> .ipt[data-one-time-code]) {
+  align-items: center;
   text-align: center;
-  text-indent: 0.3em;
+}
+
+.ipt[data-one-time-code]::placeholder {
+  color: transparent;
 }
 
 /* "Use a recovery code": a quiet line that opens a form of its own. */
@@ -167,17 +368,18 @@
   display: none;
 }
 
-.disclosure > summary::before {
+.disclosure > summary::after {
   content: "";
   width: 0.375rem;
   height: 0.375rem;
+  margin-inline-start: 0.125rem;
   border-block-end: 1.5px solid currentColor;
   border-inline-end: 1.5px solid currentColor;
   rotate: -45deg;
   transition: rotate var(--motion-duration-fast) var(--motion-ease);
 }
 
-.disclosure[open] > summary::before {
+.disclosure[open] > summary::after {
   rotate: 45deg;
 }
 
@@ -198,9 +400,15 @@
   text-align: start;
 }
 
+.recovery-disclosure[open] {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
 /* ---- Setting up an authenticator ------------------------------------------------------------------------------ */
 
-/* The QR code on its white tile, with what to do above it and the link that opens the app on this device below. */
+/* The QR code on its white tile, framed so it reads as the thing to point a phone at, with the link that opens the
+   app on this device under it. */
 .totp-scan {
   display: flex;
   flex-direction: column;
@@ -209,12 +417,36 @@
   text-align: center;
 }
 
-.totp-scan > .qr {
-  width: 11rem;
-  padding: 0.25rem;
-  background: #fff;
+.qr-frame {
+  padding: 0.5rem;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-surface);
+  border-radius: 0.875rem;
+}
+
+.qr-frame > .qr {
+  display: block;
+  width: 10rem;
+  padding: 0.375rem;
+  background: #fff;
+  border-radius: 0.5rem;
+}
+
+.totp-open {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.totp-key-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.totp-key-field > .hint {
+  font-size: 0.8125rem;
 }
 
 /* The key to type instead, grouped by four for reading, with its copy button. */
@@ -222,7 +454,8 @@
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -248,9 +481,10 @@
 }
 
 .recovery-codes > .code-list {
-  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.625rem 1.5rem;
-  padding: 1rem 1.25rem;
+  padding: 1.125rem 1.25rem;
+  text-align: center;
   background: none;
   border-radius: 0;
 }
@@ -258,6 +492,7 @@
 .recovery-codes .code {
   font-family: var(--font-mono);
   font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
 }
 
@@ -267,34 +502,132 @@
   gap: 0.5rem 1rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.625rem 0.625rem 0.625rem 1.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
   border-top: 1px solid var(--line);
 }
 
-.recovery-codes-footer > .hint {
+.recovery-codes-once {
+  --ic-size: 0.9375rem;
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
   font-size: 0.8125rem;
+}
+
+.recovery-codes-once > i {
+  color: light-dark(oklch(0.55 0.13 70), oklch(0.82 0.13 80));
 }
 
 /* ---- Agreeing to an app --------------------------------------------------------------------------------------- */
 
-/* The app's initial, as the operator registered its name, so the page is plainly about that app. */
-.app-mark {
+/* The app and this instance side by side, joined by a dotted line: the page is plainly about that app reaching
+   into this account. */
+.handshake {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* The app's initial, as the operator registered its name. */
+.app-mark,
+.instance-mark {
   display: grid;
+  flex: none;
   place-items: center;
   width: 3rem;
   height: 3rem;
-  margin-bottom: 0.5rem;
+  border-radius: 0.75rem;
+}
+
+.app-mark {
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--color-primary-strong);
   background: var(--color-primary-subtle);
-  border-radius: 0.75rem;
+}
+
+.instance-mark {
+  overflow: hidden;
+  background: var(--frame);
+  border: 1px solid var(--line);
+}
+
+.instance-mark-symbol {
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: light-dark(#06726e, #51cec7);
+}
+
+.instance-mark-logo {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+}
+
+.instance-mark > .instance-mark-initial {
+  width: 100%;
+  height: 100%;
+  font-size: 1.25rem;
+  border-radius: 0;
+}
+
+.handshake-link {
+  display: flex;
+  gap: 0.3125rem;
+}
+
+.handshake-link > span {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  background: var(--line-strong);
+  border-radius: 50%;
+}
+
+/* Who is agreeing, and the way to switch to another account. */
+.consent-account {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.consent-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: start;
+}
+
+.consent-account-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.consent-account-email {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.consent-account-switch {
+  flex: none;
+  font-size: 0.8125rem;
 }
 
 /* What the app asks for, one line each with its icon. */
 .scopes {
   margin: 0;
-  padding: 0.25rem 0;
+  padding: 0.375rem 0;
   list-style: none;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -302,17 +635,64 @@
 }
 
 .scopes > li {
-  --ic-size: 1.125rem;
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.5rem 1rem;
-  line-height: 1.375rem;
+  align-items: center;
+  padding: 0.4375rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: start;
 }
 
-.scopes > li > i {
-  margin-top: 0.125rem;
-  color: var(--muted);
+.scopes > li > .tile {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: var(--frame);
+}
+
+.scopes > li > .tile > [class*="ic-"] {
+  --ic-size: 1rem;
+}
+
+.consent-return {
+  --ic-size: 0.875rem;
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* ---- Motion --------------------------------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The dots between the app and this instance light up in turn, once a little while. */
+  .handshake-link > span {
+    animation: handshake 2.4s var(--motion-ease) infinite;
+  }
+
+  .handshake-link > span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .handshake-link > span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+
+  @keyframes handshake {
+    0%,
+    40%,
+    100% {
+      background: var(--line-strong);
+      scale: 1;
+    }
+
+    20% {
+      background: var(--color-primary);
+      scale: 1.3;
+    }
+  }
 }
 
 /* ---- Narrow screens ------------------------------------------------------------------------------------------- */

@@ -2,9 +2,11 @@ import type { AuditEntry } from "@symbolon/core";
 
 import { en } from "../i18n/en";
 import { searchField } from "../pages/forms";
+import { emptyAudit, emptySearch } from "../pages/illustrations";
+import { button, emptyState } from "../pages/ui";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
-import { adminPage, PAGE_SIZE, pageNumber, pager, time } from "./layout";
+import { adminPage, avatar, PAGE_SIZE, pageNumber, pager, time } from "./layout";
 import { phrase } from "./phrase";
 import { roleName } from "./roles";
 
@@ -55,16 +57,87 @@ const ICONS: Readonly<Record<string, string>> = {
   setup: "ic-phosphor-gear-six",
 };
 
-function icon(action: string): Html {
+// The kind of thing an entry is about, as a small badge on the corner of who did it; a warning for a failure.
+function badge(action: string): Html {
   if (FAILURES.has(action)) {
     return html`
-      <i class="ic-phosphor-warning-circle activity-icon warning" aria-hidden="true"></i>
+      <span class="activity-badge activity-badge-warning"><i class="ic-phosphor-warning"></i></span>
     `;
   }
   const name = ICONS[action] ?? ICONS[action.split(".")[0] ?? ""] ?? "ic-phosphor-dot-outline";
   return html`
-    <i class="${name} activity-icon" aria-hidden="true"></i>
+    <span class="activity-badge"><i class="${name}"></i></span>
   `;
+}
+
+// Who did it, at a glance: a user's avatar when the reader may see their name, otherwise an icon for the kind of actor.
+function actorFace(entry: AuditEntry, known: ReadonlyMap<string, string>): Html {
+  const { actor } = entry;
+  const name = actor.type === "user" ? known.get(`user:${actor.id}`) : undefined;
+  const face =
+    actor.type === "user" && name !== undefined
+      ? avatar(actor.id, name)
+      : html`
+          <span class="activity-face" aria-hidden="true">
+            <i
+              class="${
+                actor.type === "system"
+                  ? "ic-phosphor-gear-six"
+                  : actor.type === "anonymous"
+                    ? "ic-phosphor-user-circle"
+                    : "ic-phosphor-user"
+              }"
+            ></i>
+          </span>
+        `;
+  return html`
+    <span class="activity-actor" aria-hidden="true">${face} ${badge(entry.action)}</span>
+  `;
+}
+
+/** The families of actions, in the order the filter lists them, each with the actions it holds. */
+function actionFamilies(): readonly (readonly [string, readonly string[]])[] {
+  return Object.entries(en.audit.actions).map(([family, actions]) => [
+    family,
+    Object.keys(actions).map((name) => `${family}.${name}`),
+  ]);
+}
+
+const DAY = 86_400;
+
+// The heading of a day of entries: today, yesterday, or the date, with the year only when it is not this one.
+function dayTitle(context: Context, day: number): string {
+  const today = Math.floor(context.now / DAY);
+  if (day === today) {
+    return context.t("audit.today");
+  }
+  if (day === today - 1) {
+    return context.t("audit.yesterday");
+  }
+  const date = new Date(day * DAY * 1000);
+  const isThisYear = date.getUTCFullYear() === new Date(context.now * 1000).getUTCFullYear();
+  return new Intl.DateTimeFormat(context.locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(isThisYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(date);
+}
+
+/** Entries in a row by the UTC day they happened on, newest first as they came. */
+function byDay(entries: readonly AuditEntry[]): readonly (readonly [number, readonly AuditEntry[]])[] {
+  const days: [number, AuditEntry[]][] = [];
+  for (const entry of entries) {
+    const day = Math.floor(entry.at / DAY);
+    const last = days.at(-1);
+    if (last?.[0] === day) {
+      last[1].push(entry);
+    } else {
+      days.push([day, [entry]]);
+    }
+  }
+  return days;
 }
 
 // An id nobody could name, cut short on screen; the whole id is in its title and in the filter it links to.
@@ -149,7 +222,7 @@ function entryItem(context: Context, entry: AuditEntry, known: ReadonlyMap<strin
   const detail = details(entry);
   return html`
     <li class="activity-item">
-      ${icon(entry.action)}
+      ${actorFace(entry, known)}
       <div class="activity-main">
         <p class="activity-text">${sentence.markup}</p>
         <p class="activity-meta">
@@ -216,26 +289,12 @@ export const auditRoutes: readonly AppRoute[] = [
       });
       const known = await names(context, found.items);
       const isFiltered = action !== undefined || subject !== undefined;
-      return adminPage(context, {
-        title: t("audit.title"),
-        description: t("audit.summary"),
-        section: "audit",
-        body: html`
-          <form class="toolbar" method="get" action="/admin/audit" role="search">
-            <label class="visually-hidden" for="field-action">${t("audit.action")}</label>
-            ${searchField(html`
-              <input
-                class="ipt"
-                id="field-action"
-                name="action"
-                type="search"
-                value="${action ?? ""}"
-                maxlength="${MAX_FILTER_LENGTH}"
-                placeholder="${t("audit.actionPlaceholder")}"
-                data-shortcut="/"
-              />
-            `)}
-            <label class="visually-hidden" for="field-subject">${t("audit.subject")}</label>
+      const families = actionFamilies();
+      const isKnown = action === undefined || families.some(([, actions]) => actions.includes(action));
+      const toolbar = html`
+        <form class="toolbar audit-filters" method="get" action="/admin/audit" role="search">
+          <label class="visually-hidden" for="field-subject">${t("audit.subject")}</label>
+          ${searchField(html`
             <input
               class="ipt"
               id="field-subject"
@@ -244,27 +303,73 @@ export const auditRoutes: readonly AppRoute[] = [
               value="${subject ?? ""}"
               maxlength="${MAX_FILTER_LENGTH}"
               placeholder="${t("audit.subjectPlaceholder")}"
+              data-shortcut="/"
             />
-            <button class="btn secondary" type="submit">${t("audit.filter")}</button>
+          `)}
+          <label class="visually-hidden" for="field-action">${t("audit.action")}</label>
+          <select class="select" id="field-action" name="action" data-autosubmit>
+            <option value="">${t("audit.anyAction")}</option>
             ${
-              isFiltered &&
+              !isKnown &&
               html`
-                <a class="btn secondary ghost" href="/admin/audit">${t("audit.clear")}</a>
+                <option value="${action}" selected>${action}</option>
               `
             }
-          </form>
+            ${families.map(
+              ([family, actions]) => html`
+                <optgroup label="${t(`audit.families.${family}` as Parameters<typeof t>[0])}">
+                  ${actions.map(
+                    (code) => html`
+                      <option
+                        value="${code}"
+                        ${
+                          code === action &&
+                          html`
+                            selected
+                          `
+                        }
+                      >
+                        ${code}
+                      </option>
+                    `,
+                  )}
+                </optgroup>
+              `,
+            )}
+          </select>
+          ${button({ label: t("audit.filter"), icon: "ic-phosphor-funnel", type: "submit" })}
+          ${isFiltered && button({ label: t("audit.clear"), icon: "ic-phosphor-x", kind: "ghost", href: "/admin/audit" })}
+        </form>
+      `;
+      return adminPage(context, {
+        title: t("audit.title"),
+        description: t("audit.summary"),
+        section: "audit",
+        toolbar,
+        body: html`
           ${
             found.items.length === 0
-              ? html`
-                  <div class="empty">
-                    <i class="ic-phosphor-tray" aria-hidden="true"></i>
-                    <p class="text-body">${isFiltered ? t("audit.noMatch") : t("audit.none")}</p>
-                  </div>
-                `
+              ? isFiltered
+                ? emptyState({
+                    illustration: emptySearch(),
+                    title: t("audit.noMatch"),
+                    text: t("audit.noMatchText"),
+                    action: button({ label: t("audit.clearAll"), icon: "ic-phosphor-x", href: "/admin/audit" }),
+                  })
+                : emptyState({ illustration: emptyAudit(), title: t("audit.none"), text: t("audit.noneText") })
               : html`
-                  <ol class="activity" aria-label="${t("audit.title")}">
-                    ${found.items.map((entry) => entryItem(context, entry, known))}
-                  </ol>
+                  <div class="timeline">
+                    ${byDay(found.items).map(
+                      ([day, entries]) => html`
+                        <section class="timeline-day" aria-labelledby="audit-day-${day}">
+                          <h2 class="timeline-day-title" id="audit-day-${day}">${dayTitle(context, day)}</h2>
+                          <ol class="activity">
+                            ${entries.map((entry) => entryItem(context, entry, known))}
+                          </ol>
+                        </section>
+                      `,
+                    )}
+                  </div>
                 `
           }
           ${pager(context, found.total)}

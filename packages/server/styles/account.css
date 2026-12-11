@@ -1,84 +1,201 @@
 /* ---- The account pages (src/pages/account.ts, account-data.ts) ---------------------------------------------- */
 
-/* A row led by an icon tile: a signed-in device, a connected app. The tile stays beside the text at any width, and
-   the button moves under the text only when the row has no room for it. */
-.row.item {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 0.75rem;
+/* The page is a stack of grouped lists, as in Apple's account settings: more room between groups than inside them. */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
 }
 
-.row.item > .row-text {
-  flex: 1 1 auto;
+.account > .page-group {
+  margin: 0;
 }
 
-.row.item > .row-end {
-  flex: none;
-  align-self: center;
+/* Who the account is: a large avatar, the name, and the address with whether it is confirmed. */
+.account-hero {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
 }
 
-.item-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  font-size: 0.9375rem;
+.account-hero + .alert {
+  margin-top: -1.25rem;
+}
+
+.account-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.account-hero-name {
+  overflow: hidden;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   font-weight: 600;
-  text-transform: uppercase;
-  color: var(--muted);
-  background: var(--color-surface);
-  border-radius: var(--radius-control);
-}
-
-.item-icon > [class^="ic-"] {
-  --ic-size: 1.25rem;
-}
-
-.app-initial {
+  letter-spacing: -0.014em;
   color: var(--color-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The facts of a device, IP address and times, separated by dots and wrapping between them, not inside. */
-.item-facts {
+.account-hero-email {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* A connected app's initial on a tile tinted by its client ID, the size of the icon tiles around it. */
+.account-app-tile {
+  display: contents;
+}
+
+.account-app-tile > .avatar {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+}
+
+/* A row's facts, such as an IP address and a time, separated by dots and wrapping between them, not inside. */
+.account-facts {
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.375rem;
 }
 
-.item-facts > span {
+.account-facts > span {
   white-space: nowrap;
 }
 
-.item-facts > span + span::before {
+.account-facts > span:first-child {
+  white-space: normal;
+}
+
+.account-facts > span + span::before {
   content: "·";
   margin-inline-end: 0.375rem;
 }
 
-.item-facts time {
+.account-facts time {
   font-variant-numeric: tabular-nums;
 }
 
-/* Deleting the account stands apart from the rest, last, in a panel edged in the danger colour. */
-.danger-zone {
-  margin-top: 1rem;
+.account-lock {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
 }
 
-.danger-zone > .rows {
-  border-color: color-mix(in srgb, var(--danger-ink) 35%, var(--line));
+.account-lock > [class*="ic-"] {
+  --ic-size: 0.8125rem;
 }
 
-@media (width < 30rem) {
-  /* No room beside the text: the button goes under it, lined up with the text. */
-  .row.item {
+/* A line under a group that says what it would otherwise show, such as no other device. */
+.account-footnote {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-top: 0.625rem;
+  padding-inline: 1rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.account-footnote > [class*="ic-"] {
+  --ic-size: 0.875rem;
+  color: light-dark(#059669, #34d399);
+}
+
+/* What an app sees, in its removal dialog. */
+.account-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The name, edited in its row when the script is off or the name was refused. */
+.account-edit {
+  align-items: flex-start;
+}
+
+.account-edit > .tile {
+  margin-top: 1.625rem;
+}
+
+.account-edit-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-edit > .settings-row-end {
+  align-self: flex-start;
+  margin-top: 1.625rem;
+}
+
+/* Deleting the account stands apart and last, its one row in the danger color. */
+.account-danger .settings-row-title {
+  color: var(--danger-ink);
+}
+
+.account-danger > .settings-group {
+  border-color: color-mix(in srgb, var(--danger-ink) 30%, var(--line));
+}
+
+@media (width < 40rem) {
+  .account {
+    gap: 1.75rem;
+  }
+
+  /* On a phone the account's owner stands centered at the top, as in a phone's own settings. */
+  .account-hero {
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.5rem 1rem;
+    text-align: center;
+  }
+
+  .account-hero-text {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .account-hero-email {
+    justify-content: center;
+  }
+
+  /* The alert's button goes under its text, which would otherwise be squeezed into a narrow column. */
+  .account > .alert {
     flex-wrap: wrap;
   }
 
-  .row.item > .row-text {
+  .account > .alert > .alert-body {
+    flex: 1 1 calc(100% - 2rem);
+  }
+
+  .account > .alert > .alert-action {
+    margin-inline-start: 1.875rem;
+  }
+
+  .account-edit {
+    flex-wrap: wrap;
+  }
+
+  .account-edit-field {
     flex-basis: calc(100% - 3rem);
   }
 
-  .row.item > .row-end {
-    margin-inline-start: 3rem;
+  .account-edit > .settings-row-end {
+    margin-top: 0;
   }
 }

@@ -9,7 +9,9 @@ import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, firstCharacter, page } from "./layout";
+import { forbidden } from "./illustrations";
+import { avatar, errorPage, firstCharacter, instanceMark, page } from "./layout";
+import { tile } from "./ui";
 
 // The scopes the consent page describes in its own words; any other is named as it is.
 const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
@@ -132,19 +134,20 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   return page(context, {
     title: t("authorize.noAccessTitle"),
-    description: t("authorize.noAccess", { app: app.name }),
-    lead: html`
-      <span class="app-mark" aria-hidden="true">${firstCharacter(app.name)}</span>
-    `,
+    illustration: forbidden(),
     status: 403,
     isFocused: true,
     formTargets: [found.flow.interaction.redirectUri],
     body: html`
-      <form class="form-actions fill" method="post" action="/consent">
+      <div class="outcome">
+        <p class="text-body outcome-text">${t("authorize.noAccess", { app: app.name })}</p>
+      </div>
+      <form class="form-actions fill outcome-actions" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">
-          ${t("authorize.back", { app: app.name })}
+          <i class="btn-icon ic-phosphor-arrow-left" aria-hidden="true"></i>
+          <span>${t("authorize.back", { app: app.name })}</span>
         </button>
       </form>
     `,
@@ -199,28 +202,62 @@ function consentPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   const { interaction } = found.flow;
   const scopes = interaction.scopes.map((scope) => describeScope(context, scope));
+  // `consentPage` is reached only signed in.
+  const user = context.signedIn?.user;
   return page(context, {
     title: t("authorize.title", { app: app.name }),
+    // The app, a link drawing itself between, and the instance whose account it asks for.
     lead: html`
-      <span class="app-mark" aria-hidden="true">${firstCharacter(app.name)}</span>
+      <div class="handshake" aria-hidden="true">
+        <span class="app-mark">${firstCharacter(app.name)}</span>
+        <span class="handshake-link">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        ${instanceMark(context)}
+      </div>
     `,
     isFocused: true,
+    // Who is agreeing shows in the sheet, with the way to be someone else.
+    hasSignOut: false,
     formTargets: [interaction.redirectUri],
     body: html`
+      ${
+        user !== undefined &&
+        html`
+          <div class="consent-account">
+            ${avatar(user.id, user.name || user.email)}
+            <span class="consent-account-text">
+              ${
+                user.name !== "" &&
+                html`
+                  <span class="consent-account-name">${user.name}</span>
+                `
+              }
+              <span class="consent-account-email">${user.email}</span>
+            </span>
+            <a class="consent-account-switch" href="/login?flow=${found.id}">${t("authorize.notYou")}</a>
+          </div>
+        `
+      }
       <div class="stack tight">
         <p class="text-label">${t("authorize.wants", { app: app.name })}</p>
         <ul class="scopes">
           ${scopes.map(
             ({ icon, text }) => html`
               <li>
-                <i class="${icon}" aria-hidden="true"></i>
-                ${text}
+                ${tile(icon, "neutral")}
+                <span>${text}</span>
               </li>
             `,
           )}
         </ul>
       </div>
-      <p class="hint">${returnTo(context.t, interaction.redirectUri)}</p>
+      <p class="hint consent-return">
+        <i class="ic-phosphor-arrow-square-out" aria-hidden="true"></i>
+        <span>${returnTo(context.t, interaction.redirectUri)}</span>
+      </p>
       <form class="form-actions fill" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />

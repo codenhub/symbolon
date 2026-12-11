@@ -120,3 +120,365 @@
 .row:has(> .row-end > .row-value) > .row-text {
   flex-basis: auto;
 }
+
+/* ---- Listings ------------------------------------------------------------------------------------------------- */
+
+/* A user's name and email on one line: the name in medium weight, the email after it in the secondary ink. */
+.cell-main.cell-inline {
+  flex-direction: row;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.cell-main.cell-inline > :first-child:not(:only-child) {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 40rem) {
+  .cell-main.cell-inline {
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .cell-main.cell-inline > :first-child:not(:only-child) {
+    max-width: 100%;
+  }
+}
+
+.cell-strong {
+  font-weight: 500;
+}
+
+/* The chevron at a linked row's end, shown when the row is hovered, as Linear does. */
+.data-table .cell-chevron {
+  width: 2.5rem;
+  padding-inline: 0 0.75rem;
+  color: var(--faint);
+  text-align: end;
+}
+
+.data-table .cell-chevron > [class*="ic-"] {
+  opacity: 0;
+  transition: opacity 120ms var(--motion-ease-out, ease-out);
+}
+
+.data-table tbody tr:hover .cell-chevron > [class*="ic-"] {
+  opacity: 1;
+}
+
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.inviter {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.role-badge {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.member-count {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- An outcome: a user added, a link created, an invitation sent ------------------------------------------- */
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  align-items: stretch;
+  width: 100%;
+}
+
+.result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: start;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.result-note {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.result-note > [class*="ic-"] {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.result-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.result-actions > .btn {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.result-link {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.result-link:hover {
+  color: var(--color-text);
+}
+
+/* ---- Asking first, without the script ------------------------------------------------------------------------- */
+
+.confirm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.confirm-text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.confirm-actions {
+  align-self: stretch;
+  justify-content: flex-end;
+}
+
+/* ---- A record's sections -------------------------------------------------------------------------------------- */
+
+.detail-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.panel-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+/* Lists in a panel, one record per line: a role's members, a user's roles, sessions and recent activity. */
+.member-list,
+.role-list,
+.session-list,
+.recent-list,
+.permission-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.member-list > li + li,
+.role-list > li + li,
+.session-list > li + li,
+.recent-list > li + li,
+.permission-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.member {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.625rem 0.875rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.member:hover {
+  background: var(--hover);
+}
+
+.member-list > li:first-child > .member {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.member-name {
+  flex: none;
+  font-weight: 500;
+}
+
+.member-email {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-chevron {
+  margin-inline-start: auto;
+  color: var(--faint);
+}
+
+.role-item,
+.session-item,
+.permission-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0.875rem;
+}
+
+.role-item-text,
+.session-text,
+.permission-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.role-item-name,
+.session-device,
+.permission-name {
+  font-weight: 500;
+}
+
+.session-device {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-item-description,
+.session-meta,
+.permission-description {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.permission-icon {
+  flex: none;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.permission-code {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .permission-code {
+    display: none;
+  }
+}
+
+.recent-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+}
+
+.recent-icon {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+
+.recent-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.recent-name {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.recent-id {
+  display: inline-block;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.recent-time {
+  flex: none;
+  color: var(--faint);
+  font-size: 0.8125rem;
+}
+
+/* A record's id in the rail, with its copy button beside it. */
+.rail-id {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.rail-id > .code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A section's title already names its one group of choices, such as a user's roles: the legend stays for readers. */
+#user-roles .choice-list > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

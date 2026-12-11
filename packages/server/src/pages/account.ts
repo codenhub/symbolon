@@ -21,14 +21,16 @@ import { redirect } from "../web/responses";
 import { parseUserAgent } from "../web/user-agent";
 import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, firstCharacter, group, page, row } from "./layout";
+import { emptyConnectedApps, shieldCheck } from "./illustrations";
+import { avatar, errorPage, page } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
-import { toast } from "./ui";
+import { alert, button, dialog, emptyState, section, settingsGroup, settingsRow, statusBadge, tile, toast } from "./ui";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
 const MAX_NAME_LENGTH = 200;
 const MAX_CODE_LENGTH = 64;
+const MAX_EMAIL_LENGTH = 320;
 
 /** The notices a change on the account page may leave, by the `done` parameter. */
 const NOTICES = [
@@ -40,6 +42,7 @@ const NOTICES = [
   "appRemoved",
   "confirmationSent",
   "invitationSent",
+  "mfaEnabled",
 ] as const;
 
 const profileForm = searchParams(object({ name: string({ trim: true, max: MAX_NAME_LENGTH }) }));
@@ -59,17 +62,39 @@ function me(context: Context): SignedIn {
   return context.signedIn;
 }
 
-function postButton(context: Context, action: string, label: string, kind = "secondary"): Html {
+/**
+ * A button that posts a change at once, which the script turns into opening a dialog that asks first. Without the
+ * script it posts as it always did; the dialog repeats the form, so either way the same request is sent.
+ */
+function confirmButton(
+  context: Context,
+  options: {
+    readonly action: string;
+    readonly dialog: string;
+    readonly label: string;
+    readonly icon?: string | undefined;
+    /** The button's whole class list, written out so the stylesheet keeps it. */
+    readonly classes: string;
+  },
+): Html {
   return html`
-    <form method="post" action="${action}">
+    <form method="post" action="${options.action}">
       ${csrfField(context)}
-      <button class="btn ${kind}" type="submit">${label}</button>
+      <button class="${options.classes}" type="submit" data-dialog="${options.dialog}" aria-haspopup="dialog">
+        ${
+          options.icon !== undefined &&
+          html`
+            <i class="btn-icon ${options.icon}" aria-hidden="true"></i>
+          `
+        }
+        <span>${options.label}</span>
+      </button>
     </form>
   `;
 }
 
-/** A signed-in browser, named from its user agent, with where it signed in from and when it was last used. */
-function deviceRow(context: Context, session: Session, isCurrent: boolean): Html {
+/** A browser's name, such as "Chrome on macOS", and the icon of the kind of device it runs on. */
+function deviceOf(context: Context, session: Session): { readonly name: string; readonly icon: string } {
   const { t } = context;
   const { browser, os, kind } = parseUserAgent(session.userAgent);
   const name =
@@ -82,20 +107,25 @@ function deviceRow(context: Context, session: Session, isCurrent: boolean): Html
     tablet: "ic-phosphor-device-tablet",
     unknown: "ic-phosphor-globe-simple",
   }[kind];
+  return { name, icon };
+}
+
+/** A signed-in browser: what it is, where it signed in from and when it was last used, and a way to sign it out. */
+function deviceRow(context: Context, session: Session, index: number, isCurrent: boolean): Html {
+  const { t } = context;
+  const { name, icon } = deviceOf(context, session);
+  const dialogId = `end-session-${index}`;
+  const action = `/account/sessions/${session.id}/end`;
   return html`
-    <li class="row item">
-      <span class="item-icon"><i class="${icon}" aria-hidden="true"></i></span>
-      <div class="row-text">
-        <p class="row-title">
-          <span title="${session.userAgent ?? ""}">${name}</span>
-          ${
-            isCurrent &&
-            html`
-              <span class="badge success">${t("account.thisDevice")}</span>
-            `
-          }
-        </p>
-        <p class="hint item-facts">
+    ${settingsRow({
+      icon,
+      tone: isCurrent ? "blue" : "neutral",
+      title: html`
+        <span title="${session.userAgent ?? ""}">${name}</span>
+        ${isCurrent && statusBadge({ tone: "info", label: t("account.thisDevice") })}
+      `,
+      description: html`
+        <span class="account-facts">
           ${
             session.ip !== undefined &&
             html`
@@ -103,36 +133,92 @@ function deviceRow(context: Context, session: Session, isCurrent: boolean): Html
             `
           }
           <span>${t("account.activeAt")} ${time(context, session.lastSeenAt)}</span>
-        </p>
-      </div>
-      ${
-        !isCurrent &&
-        html`
-          <div class="row-end">
-            ${postButton(context, `/account/sessions/${session.id}/end`, t("account.endSession"), "secondary sm")}
-          </div>
-        `
-      }
-    </li>
+        </span>
+      `,
+      end: isCurrent
+        ? undefined
+        : confirmButton(context, {
+            action,
+            dialog: dialogId,
+            label: t("account.endSession"),
+            classes: "btn secondary sm",
+          }),
+    })}
+    ${
+      !isCurrent &&
+      dialog(context, {
+        id: dialogId,
+        title: t("account.endSessionTitle", { device: name }),
+        description: t("account.endSessionText"),
+        action,
+        actions: button({ label: t("account.endSession"), kind: "destructive", type: "submit" }),
+      })
+    }
   `;
 }
 
-/** An app the user let in: what it may see, since when, and a way to take that back. */
-function appRow(context: Context, consent: Consent, name: string): Html {
+const SHORT_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
+
+/** What an app may see, in a few words, such as "Name, email". */
+function accessSummary(context: Context, scopes: readonly string[]): string {
   const { t } = context;
-  const scopes = consent.scopes.map((scope) => describeScope(context, scope).text);
+  const words = scopes
+    // Every app knows who you are; only an app that asks for nothing else says so.
+    .filter((scope) => scope !== "openid" || scopes.length === 1)
+    .map((scope) => {
+      const known = SHORT_SCOPES.find((name) => name === scope);
+      return known === undefined ? scope : t(`account.access.${known}`);
+    });
+  return words.map((word, index) => (index === 0 ? word : word.toLocaleLowerCase(context.locale))).join(", ");
+}
+
+/** An app the user let in: what it may see, since when, and a way to take that back. */
+function appRow(context: Context, consent: Consent, name: string, index: number): Html {
+  const { t } = context;
+  const dialogId = `remove-app-${index}`;
+  const action = `/account/apps/${consent.clientId}/remove`;
+  const scopes = consent.scopes.map((scope) => describeScope(context, scope));
   return html`
-    <li class="row item">
-      <span class="item-icon app-initial" aria-hidden="true">${firstCharacter(name)}</span>
-      <div class="row-text">
-        <p class="row-title">${name}</p>
-        <p class="hint">${scopes.join(" · ")}</p>
-        <p class="hint">${t("account.connectedAt")} ${time(context, consent.createdAt)}</p>
-      </div>
-      <div class="row-end">
-        ${postButton(context, `/account/apps/${consent.clientId}/remove`, t("account.removeApp"), "destructive ghost edged sm")}
-      </div>
-    </li>
+    <div class="settings-row">
+      <span class="account-app-tile">${avatar(consent.clientId, name)}</span>
+      <span class="settings-row-text">
+        <span class="settings-row-title">${name}</span>
+        <span class="settings-row-description account-facts">
+          <span>${accessSummary(context, consent.scopes)}</span>
+          <span>${t("account.connectedAt")} ${time(context, consent.createdAt)}</span>
+        </span>
+      </span>
+      <span class="settings-row-end">
+        ${confirmButton(context, {
+          action,
+          dialog: dialogId,
+          label: t("account.removeApp"),
+          classes: "btn destructive ghost edged sm",
+        })}
+      </span>
+    </div>
+    ${dialog(context, {
+      id: dialogId,
+      title: t("account.removeAppTitle", { app: name }),
+      description: t("account.removeAppText", { app: name }),
+      action,
+      body: html`
+        <div class="account-scopes">
+          <p class="label">${t("account.appSees", { app: name })}</p>
+          <ul class="scopes">
+            ${scopes.map(
+              (scope) => html`
+                <li>
+                  <i class="${scope.icon}" aria-hidden="true"></i>
+                  ${scope.text}
+                </li>
+              `,
+            )}
+          </ul>
+        </div>
+      `,
+      actions: button({ label: t("account.removeApp"), kind: "destructive", type: "submit" }),
+    })}
   `;
 }
 
@@ -155,179 +241,344 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const codesLeft = hasMfa ? await store.mfa.countRecoveryCodes(user.id) : 0;
   const done = context.url.searchParams.get("done");
   const notice = NOTICES.find((key) => key === done);
+  // Without the script the name is edited in its row, at `/?edit=name`; a refused name comes back the same way.
+  const isEditingName = context.url.searchParams.get("edit") === "name" || errors["name"] !== undefined;
+  const displayName = user.name === "" ? user.email : user.name;
 
-  const profile = group(
-    "account-profile",
-    t("account.profile"),
-    html`
-      <form class="form-panel" method="post" action="/account/profile" novalidate>
-        ${csrfField(context)}
-        ${field({
-          name: "name",
-          label: t("common.name"),
-          type: "text",
-          autocomplete: "name",
-          value: context.form.get("name") ?? user.name,
-          error: errors["name"],
-          maxLength: MAX_NAME_LENGTH,
-        })}
-        <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-      </form>
+  const hero = html`
+    <div class="account-hero">
+      ${avatar(user.id, displayName, "lg")}
+      <div class="account-hero-text">
+        <p class="account-hero-name">${displayName}</p>
+        <p class="account-hero-email">
+          <span>${user.email}</span>
+          ${
+            user.isEmailVerified
+              ? statusBadge({ tone: "active", label: t("account.emailConfirmed") })
+              : statusBadge({ tone: "pending", label: t("account.emailUnconfirmed") })
+          }
+        </p>
+      </div>
+    </div>
+    ${
+      !user.isEmailVerified &&
+      settings !== undefined &&
+      alert({
+        intent: "warning",
+        title: t("account.confirmTitle"),
+        text: t("account.confirmText"),
+        action: html`
+          <form method="post" action="/account/email/confirm">
+            ${csrfField(context)}
+            <button class="btn secondary sm" type="submit">${t("account.sendConfirmation")}</button>
+          </form>
+        `,
+      })
+    }
+  `;
+
+  const nameValue = context.form.get("name") ?? user.name;
+  const nameRow = isEditingName
+    ? html`
+        <form class="settings-row account-edit" method="post" action="/account/profile" novalidate>
+          ${csrfField(context)} ${tile("ic-phosphor-user", "blue")}
+          <div class="account-edit-field">
+            ${field({
+              name: "name",
+              label: t("common.name"),
+              type: "text",
+              autocomplete: "name",
+              value: nameValue,
+              error: errors["name"],
+              maxLength: MAX_NAME_LENGTH,
+              isRequired: false,
+              hasFocus: true,
+            })}
+          </div>
+          <div class="settings-row-end">
+            ${button({ label: t("common.cancel"), kind: "ghost", size: "sm", href: "/" })}
+            ${button({ label: t("common.save"), kind: "primary", size: "sm", type: "submit" })}
+          </div>
+        </form>
+      `
+    : settingsRow({
+        icon: "ic-phosphor-user",
+        tone: "blue",
+        title: t("common.name"),
+        description: user.name === "" ? t("account.noName") : user.name,
+        href: "/?edit=name",
+        dialog: "edit-name",
+      });
+  const nameDialog =
+    !isEditingName &&
+    dialog(context, {
+      id: "edit-name",
+      title: t("account.nameTitle"),
+      description: t("account.nameIntro"),
+      action: "/account/profile",
+      body: field({
+        name: "name",
+        label: t("common.name"),
+        type: "text",
+        autocomplete: "name",
+        value: user.name,
+        maxLength: MAX_NAME_LENGTH,
+        isRequired: false,
+        hasFocus: true,
+      }),
+      actions: button({ label: t("common.save"), kind: "primary", type: "submit" }),
+    });
+
+  const emailRow = settingsRow({
+    icon: "ic-phosphor-envelope-simple",
+    tone: "blue",
+    title: t("common.email"),
+    description: user.email,
+    href: settings === undefined ? undefined : "/account/email",
+  });
+
+  const personal = section({
+    id: "account-personal",
+    title: t("account.personal"),
+    body: html`
+      ${settingsGroup([nameRow, emailRow])} ${nameDialog}
     `,
-  );
+  });
+
+  const mfaRow = hasMfa
+    ? settingsRow({
+        icon: "ic-phosphor-shield-check",
+        tone: "green",
+        title: html`
+          ${t("account.mfa")} ${statusBadge({ tone: "active", label: t("account.mfaOn") })}
+        `,
+        description: isRequired
+          ? html`
+              <span class="account-lock">
+                <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+                ${t("account.mfaRequiredShort")}
+              </span>
+            `
+          : t("account.mfaOnIntro"),
+        end: isRequired
+          ? undefined
+          : confirmButton(context, {
+              action: "/account/mfa/remove",
+              dialog: "turn-off-mfa",
+              label: t("account.removeMfa"),
+              classes: "btn destructive ghost edged sm",
+            }),
+      })
+    : settingsRow({
+        icon: "ic-phosphor-shield",
+        tone: "amber",
+        title: html`
+          ${t("account.mfa")} ${statusBadge({ tone: "inactive", label: t("account.mfaOffLabel") })}
+        `,
+        description: t("account.mfaOffIntro"),
+        href: "/account/mfa/setup",
+      });
+  const codesRow =
+    hasMfa &&
+    settingsRow({
+      icon: "ic-phosphor-lifebuoy",
+      tone: "green",
+      title: t("account.recoveryCodes"),
+      description: t("account.codesLeft", { count: codesLeft }),
+      end: confirmButton(context, {
+        action: "/account/mfa/recovery-codes",
+        dialog: "new-codes",
+        label: t("account.newCodesShort"),
+        classes: "btn secondary sm",
+      }),
+    });
+  const security = section({
+    id: "account-security",
+    title: t("account.security"),
+    body: html`
+      ${settingsGroup([
+        settingsRow({
+          icon: "ic-phosphor-key",
+          tone: "amber",
+          title: t("account.password"),
+          description: t("account.passwordIntro"),
+          href: "/account/password",
+        }),
+        mfaRow,
+        ...(codesRow === false ? [] : [codesRow]),
+      ])}
+      ${
+        hasMfa &&
+        !isRequired &&
+        dialog(context, {
+          id: "turn-off-mfa",
+          title: t("account.turnOffTitle"),
+          description: t("account.turnOffText"),
+          action: "/account/mfa/remove",
+          actions: button({ label: t("account.removeMfa"), kind: "destructive", type: "submit" }),
+        })
+      }
+      ${
+        hasMfa &&
+        dialog(context, {
+          id: "new-codes",
+          title: t("account.newCodesTitle"),
+          description: t("account.newCodesText"),
+          action: "/account/mfa/recovery-codes",
+          actions: button({ label: t("account.newCodesShort"), kind: "primary", type: "submit" }),
+        })
+      }
+    `,
+  });
 
   // In open mode anyone signs up, so there is no one to invite.
   const canInvite = settings !== undefined && mode === "invite_only";
-  const security = group(
-    "account-security",
-    t("account.security"),
-    html`
-      <div class="rows">
-        ${row(
-          html`
-            ${t("common.email")}
-            ${
-              !user.isEmailVerified &&
-              html`
-                <span class="badge warning">${t("account.emailUnconfirmed")}</span>
-              `
-            }
-          `,
-          user.email,
-          settings !== undefined &&
-            html`
-              ${!user.isEmailVerified && postButton(context, "/account/email/confirm", t("account.sendConfirmation"))}
-              <a class="btn secondary" href="/account/email">${t("account.changeEmail")}</a>
-            `,
-        )}
-        ${row(
-          t("account.password"),
-          t("account.passwordIntro"),
-          html`
-            <a class="btn secondary" href="/account/password">${t("account.changePassword")}</a>
-          `,
-        )}
-        ${
-          hasMfa
-            ? row(
-                html`
-                  ${t("account.mfa")}
-                  <span class="badge success">${t("account.mfaOn")}</span>
-                `,
-                html`
-                  ${t("account.codesLeft", { count: codesLeft })}
-                  ${
-                    isRequired &&
-                    html`
-                      <br />
-                      ${t("account.mfaRequired")}
-                    `
-                  }
-                `,
-                html`
-                  ${postButton(context, "/account/mfa/recovery-codes", t("account.newCodes"))}
-                  ${!isRequired && postButton(context, "/account/mfa/remove", t("account.removeMfa"), "destructive ghost edged")}
-                `,
-              )
-            : row(
-                t("account.mfa"),
-                t("account.mfaOff"),
-                html`
-                  <a class="btn secondary" href="/account/mfa/setup">${t("account.setUpMfa")}</a>
-                `,
-              )
-        }
-        ${
-          canInvite &&
-          row(
-            t("account.invite"),
-            t("account.inviteIntro"),
-            html`
-              <a class="btn secondary" href="/account/invite">${t("account.inviteSomeone")}</a>
-            `,
-          )
-        }
-      </div>
-    `,
-  );
+  const invite =
+    canInvite &&
+    section({
+      id: "account-invite",
+      title: t("account.inviteGroup"),
+      body: settingsGroup([
+        settingsRow({
+          icon: "ic-phosphor-user-plus",
+          tone: "violet",
+          title: t("account.invite"),
+          description: t("account.inviteIntro"),
+          href: "/account/invite",
+        }),
+      ]),
+    });
 
   const live = sessions
     .filter((session) => isSessionLive(session, lifetimes, context.now) && session.level === "full")
     // This device first, then the most recently used.
     .toSorted((a, b) => Number(b.id === current.id) - Number(a.id === current.id) || b.lastSeenAt - a.lastSeenAt);
   const others = live.filter((session) => session.id !== current.id);
-  const sessionList = group(
-    "account-sessions",
-    t("account.sessions"),
-    html`
-      <ul class="rows">
-        ${live.map((session) => deviceRow(context, session, session.id === current.id))}
-      </ul>
+  const devices = section({
+    id: "account-sessions",
+    title: t("account.sessions"),
+    action:
+      others.length === 0
+        ? undefined
+        : confirmButton(context, {
+            action: "/account/sessions/end-others",
+            dialog: "end-others",
+            label: t("account.endOthers"),
+            icon: "ic-phosphor-sign-out",
+            classes: "btn secondary sm",
+          }),
+    body: html`
+      <div class="settings-group">
+        ${live.map((session, index) => deviceRow(context, session, index, session.id === current.id))}
+      </div>
+      ${
+        others.length === 0 &&
+        html`
+          <p class="account-footnote">
+            <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
+            ${t("account.noSessions")}
+          </p>
+        `
+      }
+      ${
+        others.length > 0 &&
+        dialog(context, {
+          id: "end-others",
+          title: t("account.endOthersTitle"),
+          description: t("account.endOthersText", { count: others.length }),
+          action: "/account/sessions/end-others",
+          actions: button({ label: t("account.endOthersSubmit"), kind: "destructive", type: "submit" }),
+        })
+      }
     `,
-    others.length > 0 && postButton(context, "/account/sessions/end-others", t("account.endOthers"), "secondary sm"),
-  );
+  });
 
   const names = new Map(apps.map((app) => [app.clientId, app.name]));
-  const appList = group(
-    "account-apps",
-    t("account.apps"),
-    consents.length === 0
-      ? html`
-          <div class="empty">
-            <i class="ic-phosphor-squares-four" aria-hidden="true"></i>
-            <p class="text-body">${t("account.noApps")}</p>
-          </div>
-        `
-      : html`
-          <ul class="rows">
-            ${consents.map((consent) => appRow(context, consent, names.get(consent.clientId) ?? consent.clientId))}
-          </ul>
-        `,
-  );
-
-  const data = group(
-    "account-data",
-    t("account.data"),
-    html`
-      <div class="rows">
-        ${row(
-          t("account.exportTitle"),
-          t("account.exportIntro"),
-          html`
-            <a class="btn secondary" href="/account/export">
-              <i class="ic-phosphor-download-simple" aria-hidden="true"></i>
-              ${t("account.download")}
-            </a>
+  const connected = section({
+    id: "account-apps",
+    title: t("account.apps"),
+    body:
+      consents.length === 0
+        ? emptyState({
+            illustration: emptyConnectedApps(),
+            title: t("account.noAppsTitle"),
+            text: t("account.noApps"),
+            isCompact: true,
+          })
+        : html`
+            <div class="settings-group">
+              ${consents.map((consent, index) =>
+                appRow(context, consent, names.get(consent.clientId) ?? consent.clientId, index),
+              )}
+            </div>
           `,
-        )}
-      </div>
-    `,
-  );
+  });
+
+  const privacy = section({
+    id: "account-data",
+    title: t("account.data"),
+    body: settingsGroup([
+      settingsRow({
+        icon: "ic-phosphor-download-simple",
+        tone: "violet",
+        title: t("account.exportTitle"),
+        description: t("account.exportIntro"),
+        href: "/account/export",
+      }),
+    ]),
+  });
 
   // Apart and last, so it is not reached by accident.
   const danger = html`
-    <section class="page-group danger-zone" aria-labelledby="account-delete">
-      <div class="group-heading"><h2 class="text-title-sm" id="account-delete">${t("account.deleteTitle")}</h2></div>
-      <div class="rows">
-        <div class="row">
-          <p class="row-text hint">${t("account.deleteIntro")}</p>
-          <div class="row-end">
-            <a class="btn destructive ghost edged" href="/account/delete">${t("account.deleteAccount")}</a>
-          </div>
-        </div>
-      </div>
+    <section class="page-group account-danger" aria-label="${t("account.deleteTitle")}">
+      ${settingsGroup([
+        settingsRow({
+          icon: "ic-phosphor-trash",
+          tone: "red",
+          title: t("account.deleteAccount"),
+          description: t("account.deleteIntro"),
+          href: "/account/delete",
+          dialog: "delete-account",
+        }),
+      ])}
+      ${dialog(context, {
+        id: "delete-account",
+        title: t("account.deleteDialogTitle"),
+        description: t("deleteAccount.intro"),
+        action: "/account/delete",
+        body: html`
+          ${field({
+            name: "confirm",
+            label: t("deleteAccount.confirm", { email: user.email }),
+            type: "text",
+            autocomplete: "off",
+            maxLength: MAX_EMAIL_LENGTH,
+            isRequired: true,
+            hasFocus: true,
+          })}
+          <input type="hidden" name="username" value="${user.email}" autocomplete="username" />
+          ${field({
+            name: "password",
+            label: t("common.password"),
+            type: "password",
+            autocomplete: "current-password",
+            maxLength: MAX_PASSWORD_UNITS,
+            isRequired: true,
+          })}
+        `,
+        actions: button({ label: t("deleteAccount.submit"), kind: "destructive", type: "submit" }),
+      })}
     </section>
   `;
 
   return page(context, {
     title: t("account.title"),
-    description: t("account.summary"),
     place: "account",
     status: state.status,
     body: html`
       ${notice !== undefined && toast(context, { intent: "success", text: t(`account.notice.${notice}`) })}
-      ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${security}
-      ${sessionList} ${appList} ${data} ${danger}
+      ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
+      <div class="account">${hero} ${personal} ${security} ${invite} ${devices} ${connected} ${privacy} ${danger}</div>
     `,
   });
 }
@@ -337,6 +588,7 @@ function passwordPage(context: Context, errors: FieldErrors = {}, status?: numbe
   return page(context, {
     title: t("account.changePassword"),
     description: t("account.passwordOthers"),
+    lead: tile("ic-phosphor-key", "amber", "lg"),
     place: "account",
     back: { href: "/", label: t("account.title") },
     status,
@@ -384,6 +636,7 @@ function setupPage(context: Context, secret: string, error?: string): Response {
   const { t } = context;
   return page(context, {
     title: t("mfa.setupTitle"),
+    lead: tile("ic-phosphor-shield-check", "green", "lg"),
     place: "account",
     back: { href: "/", label: t("account.title") },
     status: error === undefined ? undefined : 400,
@@ -400,17 +653,19 @@ function setupPage(context: Context, secret: string, error?: string): Response {
   });
 }
 
-function codesPage(context: Context, codes: readonly string[]): Response {
+/** The recovery codes, shown once; `back` is where the reader goes next, with the notice that says what changed. */
+function codesPage(context: Context, codes: readonly string[], back = "/"): Response {
   const { t } = context;
   const response = page(context, {
     title: t("mfa.recoveryTitle"),
     description: t("mfa.recoveryIntro"),
+    illustration: shieldCheck(),
     place: "account",
     back: { href: "/", label: t("account.title") },
     body: html`
       <div class="form-panel">
         ${recoveryCodeList(context, codes)}
-        <div class="form-actions"><a class="btn primary" href="/">${t("account.back")}</a></div>
+        <div class="form-actions"><a class="btn primary" href="${back}">${t("account.back")}</a></div>
       </div>
     `,
   });
@@ -550,7 +805,7 @@ export const accountRoutes: readonly AppRoute[] = [
         return setupPage(context, await openTotp(context, user.id, setup.totpSecret), t("mfa.wrongCode"));
       }
       await deleteFlow(context, await totpSetupId(context, user.id));
-      return codes === "enrolled" ? redirect("/") : codesPage(context, codes);
+      return codes === "enrolled" ? redirect("/?done=mfaEnabled") : codesPage(context, codes, "/?done=mfaEnabled");
     },
   },
   {

@@ -17,6 +17,7 @@ import { loginFlow, signedInDuringFlow } from "./authorize";
 import { csrfField, field, formAlert } from "./forms";
 import { page } from "./layout";
 import { MAX_EMAIL_LENGTH } from "./setup";
+import { tile } from "./ui";
 
 const loginForm = searchParams(
   object({
@@ -116,6 +117,8 @@ async function loginPage(
         : state.isReauth === true
           ? t("login.reauth")
           : undefined,
+    // Confirming a password is a step inside the app, so it shows the step's icon; signing in shows the brand alone.
+    lead: state.isReauth === true ? tile("ic-phosphor-lock-key", "accent") : undefined,
     status: state.status,
     // Signing in is one task, also for someone signed in who confirms their password or an app's sign-in.
     isFocused: true,

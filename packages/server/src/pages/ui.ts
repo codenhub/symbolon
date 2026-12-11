@@ -750,6 +750,8 @@ export function settingsRow(options: {
   readonly description?: string | Html | undefined;
   readonly end?: Html | undefined;
   readonly href?: string | undefined;
+  /** With `href`, the {@link dialog} the row opens with the script; `href` is the page that does the same without it. */
+  readonly dialog?: string | undefined;
 }): Html {
   const inner = html`
     ${tile(options.icon, options.tone)}
@@ -774,7 +776,16 @@ export function settingsRow(options: {
         <div class="settings-row">${inner}</div>
       `
     : html`
-        <a class="settings-row settings-row-link" href="${options.href}">
+        <a
+          class="settings-row settings-row-link"
+          href="${options.href}"
+          ${
+            options.dialog !== undefined &&
+            html`
+              data-dialog="${options.dialog}" aria-haspopup="dialog"
+            `
+          }
+        >
           ${inner}
           <i class="settings-row-chevron ic-phosphor-caret-right" aria-hidden="true"></i>
         </a>

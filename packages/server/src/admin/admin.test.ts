@@ -107,9 +107,11 @@ describe("dashboard access", () => {
     const shown = await (await browser.get(`/admin/users/${verified.id}`)).text();
     const hidden = await (await browser.get(`/admin/users/${unverified.id}`)).text();
 
-    expect(shown).toMatch(/verified@example\.com\s*<span class="badge success">Email verified<\/span>/);
+    // The page's facts say it either way, beside the label.
+    expect(shown).toMatch(/Email verified[\s\S]{0,300}?>\s*Verified\s*</);
+    expect(shown).not.toContain("Not verified");
     expect(hidden).toContain("unverified@example.com");
-    expect(hidden).not.toContain("Email verified");
+    expect(hidden).toMatch(/Email verified[\s\S]{0,300}?>\s*Not verified\s*</);
   });
 
   // Every dashboard route needs a sign-in from the last hour, so a session left open elsewhere cannot use it.
@@ -124,8 +126,10 @@ describe("dashboard access", () => {
 
     expect(page.status).toBe(303);
     expect(page.headers.get("Location")).toBe(`/login?reauth=1&next=${encodeURIComponent("/admin/users?q=ada")}`);
-    // A form returns to the page it was on.
-    expect(form.headers.get("Location")).toBe(`/login?reauth=1&next=${encodeURIComponent(`/admin/users/${user.id}`)}`);
+    // A form returns to the page that asks for it, which a browser without the script uses.
+    expect(form.headers.get("Location")).toBe(
+      `/login?reauth=1&next=${encodeURIComponent(`/admin/users/${user.id}/sessions/end`)}`,
+    );
     const login = await browser.get(page.headers.get("Location") ?? "");
     const text = await login.text();
     expect(text).toContain("Enter your password again");
@@ -825,7 +829,7 @@ describe("dashboard presentation", () => {
     expect(detail).toContain('<code class="code">owner</code>');
   });
 
-  it("shouldListUsersByNameWithTheSameAvatarAsTheirPageAndTheDangerZoneLast", async () => {
+  it("shouldListUsersByNameWithTheSameAvatarAsTheirPageAndTheDestructiveActionsInItsMenu", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
     const user = await addUser(app, { email: "ada@example.com", name: "Ada Lovelace" });
@@ -837,7 +841,49 @@ describe("dashboard presentation", () => {
     expect(list).toMatch(new RegExp(`href="/admin/users/${user.id}">\\s*Ada Lovelace\\s*<`));
     expect(tint(list)).toBeDefined();
     expect(tint(detail)).toBe(tint(list));
-    expect(detail.indexOf('id="user-danger"')).toBeGreaterThan(detail.indexOf('id="user-sessions"'));
-    expect(detail.slice(detail.indexOf('id="user-danger"'))).toContain(`action="/admin/users/${user.id}/status"`);
+    // Each destructive action is in the `…` menu, asks in a dialog, and links to a page that asks without the script.
+    const menu = detail.slice(
+      detail.indexOf('id="user-actions"'),
+      detail.indexOf("</div>", detail.indexOf('id="user-actions"')),
+    );
+    for (const [dialog, path] of [
+      ["user-end-sessions", "sessions/end"],
+      ["user-disable", "status"],
+      ["user-delete", "delete"],
+    ]) {
+      expect(menu).toContain(`href="/admin/users/${user.id}/${path}" data-dialog="${dialog}"`);
+      expect(detail).toMatch(new RegExp(`id="${dialog}"[\\s\\S]*?action="/admin/users/${user.id}/${path}"`));
+      // oxlint-disable-next-line no-await-in-loop -- one request at a time, as a browser makes them.
+      expect((await browser.get(`/admin/users/${user.id}/${path}`)).status).toBe(200);
+    }
+    expect(detail).not.toContain('id="user-danger"');
+  });
+
+  it("shouldShowMembersAndInvitationsAsSeparateTabs", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await addUser(app, { email: "ada@example.com", name: "Ada Lovelace" });
+
+    const members = await (await browser.get("/admin/users")).text();
+    const invitations = await (await browser.get("/admin/users?view=invitations")).text();
+
+    expect(members).toMatch(/class="tab"\s+href="\/admin\/users"\s+aria-current="page"/);
+    expect(members).toContain("Ada Lovelace");
+    expect(members).not.toContain("No invitations waiting");
+    expect(invitations).toMatch(/class="tab"\s+href="\/admin\/users\?view=invitations"\s+aria-current="page"/);
+    expect(invitations).toContain("No invitations waiting");
+    expect(invitations).not.toContain("Ada Lovelace");
+  });
+
+  it("shouldShowTheNewUsersLinkToCopyAndADoneLinkBackToTheList", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const page = await (await browser.submit("/admin/users/new", { email: "new@example.com", name: "" })).text();
+
+    expect(shownValue(page, "field-link")).toContain("/password?token=");
+    expect(page).toContain("data-select-all");
+    expect(page).toMatch(/href="\/admin\/users"[^>]*>[\s\S]*?Done/);
+    expect(page).toContain('href="/admin/users/new"');
   });
 });

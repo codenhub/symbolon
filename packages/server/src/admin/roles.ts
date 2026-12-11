@@ -1,17 +1,36 @@
 import { object, searchParams, string } from "@codenhub/validation";
 import { isPermission, permissionsOf, PERMISSIONS, randomId, type Permission, type Role } from "@symbolon/core";
 
-import { checkboxes, csrfField, field, fieldErrors, textarea, type FieldErrors } from "../pages/forms";
-import { group } from "../pages/layout";
+import { csrfField, field, fieldErrors, textarea, type FieldErrors } from "../pages/forms";
+import { emptyRoles } from "../pages/illustrations";
+import {
+  alert,
+  button,
+  choiceList,
+  detailLayout,
+  dialog,
+  emptyState,
+  menu,
+  propertyList,
+  section,
+  settingsGroup,
+  settingsRow,
+  statusBadge,
+  tile,
+  type Tone,
+} from "../pages/ui";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { isWithin, mayGrant, mayTakeRoles } from "./guard";
-import { actorRoles, adminPage, auditBy, forbidden, notFound, storeError, table } from "./layout";
+import { actorRoles, adminPage, auditBy, avatar, forbidden, notFound, storeError, table, time } from "./layout";
 
 /** The longest role name: it is shown in lists and sent to apps in the `roles` claim. */
 export const MAX_ROLE_NAME_LENGTH = 50;
 const MAX_DESCRIPTION_LENGTH = 200;
+
+/** How many of a role's members its page lists before linking to the rest. */
+const MEMBERS_SHOWN = 6;
 
 const roleForm = searchParams(
   object({
@@ -54,45 +73,264 @@ export function roleName(context: Context, role: Role): string {
     : role.name;
 }
 
-function permissionList(context: Context, role: Role): string {
+/**
+ * What a role is for: its description, or for a built-in role without one, what it grants, in the page's language.
+ *
+ * @param context - The request, for its language.
+ * @param role - The role.
+ * @returns The sentence, or `undefined` for a custom role with no description.
+ */
+export function roleDescription(context: Context, role: Role): string | undefined {
+  if (role.description !== "") {
+    return role.description;
+  }
+  return role.isBuiltin && (role.id === "owner" || role.id === "admin")
+    ? context.t(`roles.builtinDescriptions.${role.id}`)
+    : undefined;
+}
+
+/**
+ * A role's icon and tint: a crown for the owner, a shield for the admin, a badge for any other.
+ *
+ * @param role - The role.
+ * @returns The icon's whole class and the tile's tone.
+ */
+export function roleLook(role: Role): { readonly icon: string; readonly tone: Tone } {
+  if (role.isBuiltin && role.id === "owner") {
+    return { icon: "ic-phosphor-crown-simple", tone: "amber" };
+  }
+  if (role.isBuiltin && role.id === "admin") {
+    return { icon: "ic-phosphor-shield-check", tone: "violet" };
+  }
+  return { icon: "ic-phosphor-identification-badge", tone: "blue" };
+}
+
+// A permission's icon: what it is about, the same for reading and changing it.
+const PERMISSION_ICONS: Readonly<Record<Permission, string>> = {
+  "users:read": "ic-phosphor-users",
+  "users:write": "ic-phosphor-users",
+  "roles:read": "ic-phosphor-identification-badge",
+  "roles:write": "ic-phosphor-identification-badge",
+  "apps:read": "ic-phosphor-squares-four",
+  "apps:write": "ic-phosphor-squares-four",
+  "audit:read": "ic-phosphor-scroll",
+  "settings:write": "ic-phosphor-gear-six",
+  "keys:write": "ic-phosphor-key",
+};
+
+// What a permission allows, unless it only repeats the permission's name, as "Read the audit log" does.
+function permissionDescription(context: Context, permission: Permission): string | undefined {
+  const text = context.t(`permission.${permission}`);
+  return text === context.t(`roles.permissionNames.${permission}`) ? undefined : text;
+}
+
+/** The "Built-in" badge, with the lock that says it cannot be changed. */
+function builtinBadge(context: Context): Html {
+  return html`
+    <span class="badge role-badge">
+      <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+      ${context.t("roles.builtin")}
+    </span>
+  `;
+}
+
+function permissionSummary(context: Context, role: Role): string {
   if (role.isBuiltin) {
     return context.t("roles.allPermissions");
   }
-  const granted = role.permissions.filter(isPermission);
-  return granted.length === 0 ? context.t("roles.noPermissions") : granted.join(", ");
+  return context.t("roles.permissionCount", { count: role.permissions.filter(isPermission).length });
+}
+
+/**
+ * A page that asks before a change that cannot be undone, for a browser without the script, whose dialog asks the
+ * same in place.
+ *
+ * @param context - The request.
+ * @param options - The page's title, where it belongs, the sentence that says what happens, and the form it posts.
+ * @returns The response.
+ */
+export function confirmPage(
+  context: Context,
+  options: {
+    readonly title: string;
+    readonly section: "users" | "roles";
+    readonly back: { readonly href: string; readonly label: string };
+    readonly text: string;
+    readonly action: string;
+    readonly fields?: Readonly<Record<string, string>> | undefined;
+    readonly submit: { readonly label: string; readonly icon: string; readonly isDestructive: boolean };
+  },
+): Response {
+  const { t } = context;
+  return adminPage(context, {
+    title: options.title,
+    section: options.section,
+    back: options.back,
+    isWide: false,
+    body: html`
+      <form class="confirm-panel" method="post" action="${options.action}">
+        ${csrfField(context)}
+        ${Object.entries(options.fields ?? {}).map(
+          ([name, value]) => html`
+            <input type="hidden" name="${name}" value="${value}" />
+          `,
+        )}
+        ${tile(
+          options.submit.isDestructive ? "ic-phosphor-warning" : "ic-phosphor-question",
+          options.submit.isDestructive ? "red" : "neutral",
+        )}
+        <p class="text-body confirm-text">${options.text}</p>
+        <div class="form-actions confirm-actions">
+          ${button({ label: t("common.cancel"), kind: "ghost", href: options.back.href })}
+          ${button({
+            label: options.submit.label,
+            icon: options.submit.icon,
+            kind: options.submit.isDestructive ? "destructive" : "primary",
+            type: "submit",
+          })}
+        </div>
+      </form>
+    `,
+  });
 }
 
 // Whether the role's members must sign in with a second factor, and the switch for an admin who may change it.
-function mfaGroup(context: Context, role: Role, canChange: boolean): Html {
+function mfaSection(context: Context, role: Role, canChange: boolean): Html {
   const { t } = context;
-  return group(
-    "role-mfa",
-    t("roles.mfa"),
-    html`
-      <div class="rows">
-        <div class="row">
-          <p class="row-text">${role.requiresMfa ? t("roles.mfaRequired") : t("roles.mfaNotRequired")}</p>
-          ${
-            canChange &&
-            html`
-              <div class="row-end">
-                <form method="post" action="/admin/roles/${role.id}/mfa">
-                  ${csrfField(context)}
-                  <input type="hidden" name="require" value="${role.requiresMfa ? "0" : "1"}" />
-                  <button class="btn secondary" type="submit">
-                    ${role.requiresMfa ? t("roles.stopRequiringMfa") : t("roles.requireMfa")}
-                  </button>
-                </form>
-              </div>
+  return section({
+    id: "role-mfa",
+    title: t("roles.mfa"),
+    icon: "ic-phosphor-shield-check",
+    body: settingsGroup([
+      settingsRow({
+        icon: "ic-phosphor-device-mobile",
+        tone: role.requiresMfa ? "green" : "neutral",
+        // The section's title names the setting, so the row says where it stands.
+        title: role.requiresMfa ? t("roles.mfaRequired") : t("roles.mfaNotRequired"),
+        end: canChange
+          ? html`
+              <form method="post" action="/admin/roles/${role.id}/mfa">
+                ${csrfField(context)}
+                <input type="hidden" name="require" value="${role.requiresMfa ? "0" : "1"}" />
+                ${button({
+                  label: role.requiresMfa ? t("roles.stopRequiringMfa") : t("roles.requireMfa"),
+                  size: "sm",
+                  type: "submit",
+                })}
+              </form>
             `
-          }
-        </div>
-      </div>
-    `,
-  );
+          : undefined,
+      }),
+    ]),
+  });
 }
 
-function roleFormPage(
+// A few of the role's members, linking to the rest in the users list, for an admin who may see users.
+async function membersSection(context: Context, role: Role, count: number): Promise<Html | false> {
+  const { t } = context;
+  if (!context.permissions.has("users:read")) {
+    return false;
+  }
+  const found =
+    count === 0
+      ? { items: [], total: 0 }
+      : await context.services.store.users.list({ roleId: role.id, limit: MEMBERS_SHOWN, offset: 0 });
+  return section({
+    id: "role-members",
+    title: t("roles.members"),
+    icon: "ic-phosphor-users",
+    action:
+      found.total > found.items.length
+        ? button({
+            label: t("roles.seeAllMembers", { count: found.total }),
+            kind: "ghost",
+            size: "sm",
+            href: `/admin/users?role=${role.id}`,
+          })
+        : undefined,
+    body:
+      found.items.length === 0
+        ? emptyState({ icon: "ic-phosphor-users", title: t("roles.noMembers"), isCompact: true })
+        : html`
+            <ul class="member-list">
+              ${found.items.map(
+                (user) => html`
+                  <li>
+                    <a class="member" href="/admin/users/${user.id}">
+                      ${avatar(user.id, user.name || user.email)}
+                      <span class="member-name">${user.name || user.email}</span>
+                      ${
+                        user.name !== "" &&
+                        html`
+                          <span class="member-email">${user.email}</span>
+                        `
+                      }
+                      <i class="member-chevron ic-phosphor-caret-right" aria-hidden="true"></i>
+                    </a>
+                  </li>
+                `,
+              )}
+            </ul>
+          `,
+  });
+}
+
+// The facts at the side of a role's page.
+function roleRail(context: Context, role: Role, members: number): Html {
+  const { t } = context;
+  return propertyList([
+    {
+      label: t("roles.type"),
+      icon: "ic-phosphor-tag",
+      value: role.isBuiltin ? builtinBadge(context) : t("roles.custom"),
+    },
+    {
+      label: t("roles.claimName"),
+      icon: "ic-phosphor-code",
+      value: html`
+        <code class="code">${role.name}</code>
+      `,
+    },
+    { label: t("roles.members"), icon: "ic-phosphor-users", value: t("roles.memberCount", { count: members }) },
+    {
+      label: t("roles.mfa"),
+      icon: "ic-phosphor-shield-check",
+      value: statusBadge({
+        tone: role.requiresMfa ? "active" : "inactive",
+        label: role.requiresMfa ? t("roles.mfaRequiredShort") : t("roles.mfaOptional"),
+      }),
+    },
+    { label: t("users.created"), icon: "ic-phosphor-calendar-blank", value: time(context, role.createdAt) },
+    { label: t("roles.updated"), icon: "ic-phosphor-clock-counter-clockwise", value: time(context, role.updatedAt) },
+  ]);
+}
+
+function permissionChoices(
+  context: Context,
+  chosen: ReadonlySet<string>,
+  held: ReadonlySet<Permission>,
+  error?: string,
+): Html {
+  const { t } = context;
+  return choiceList({
+    name: "permission",
+    legend: t("roles.permissions"),
+    hint: t("roles.permissionsHint"),
+    type: "checkbox",
+    error,
+    choices: PERMISSIONS.map((permission) => ({
+      value: permission,
+      label: t(`roles.permissionNames.${permission}`),
+      description: permissionDescription(context, permission),
+      icon: PERMISSION_ICONS[permission],
+      isChosen: chosen.has(permission),
+      // No one grants a permission they do not hold.
+      lockedReason: held.has(permission) ? undefined : t("roles.lockedPermission"),
+    })),
+  });
+}
+
+async function roleFormPage(
   context: Context,
   state: {
     readonly role?: Role | undefined;
@@ -101,119 +339,165 @@ function roleFormPage(
     readonly errors?: FieldErrors;
     readonly status?: number;
   },
-): Response {
+): Promise<Response> {
   const { t } = context;
   const { role, values } = state;
   const errors = state.errors ?? {};
   const action = role === undefined ? "/admin/roles/new" : `/admin/roles/${role.id}`;
   const chosen = new Set(values.permissions ?? []);
+  const form = html`
+    <form class="detail-form" method="post" action="${action}" novalidate>
+      ${csrfField(context)}
+      ${section({
+        id: "role-details",
+        title: t("roles.details"),
+        icon: "ic-phosphor-note-pencil",
+        body: html`
+          <div class="panel-fields">
+            ${field({
+              name: "name",
+              label: t("common.name"),
+              type: "text",
+              autocomplete: "off",
+              value: values.name,
+              error: errors["name"],
+              hint: t("roles.nameHint"),
+              maxLength: MAX_ROLE_NAME_LENGTH,
+              hasFocus: role === undefined,
+            })}
+            ${textarea({
+              name: "description",
+              label: t("roles.description"),
+              value: values.description,
+              error: errors["description"],
+              maxLength: MAX_DESCRIPTION_LENGTH,
+              rows: 2,
+            })}
+          </div>
+        `,
+      })}
+      ${permissionChoices(context, chosen, state.held)}
+      <div class="form-actions">
+        ${button({
+          label: role === undefined ? t("roles.create") : t("common.save"),
+          icon: role === undefined ? "ic-phosphor-plus" : "ic-phosphor-check",
+          kind: "primary",
+          type: "submit",
+        })}
+        ${button({
+          label: t("common.cancel"),
+          kind: "ghost",
+          href: role === undefined ? "/admin/roles" : `/admin/roles/${role.id}`,
+        })}
+      </div>
+    </form>
+  `;
+  const alertText = Object.keys(errors).length > 0 ? t("common.problems") : undefined;
+  if (role === undefined) {
+    return adminPage(context, {
+      title: t("roles.newTitle"),
+      section: "roles",
+      back: { href: "/admin/roles", label: t("roles.title") },
+      isWide: false,
+      status: state.status,
+      alert: alertText,
+      body: form,
+    });
+  }
+  const members = (await context.services.store.roles.memberCounts()).get(role.id) ?? 0;
+  const look = roleLook(role);
   return adminPage(context, {
-    title: role === undefined ? t("roles.newTitle") : roleName(context, role),
+    title: roleName(context, role),
+    lead: tile(look.icon, look.tone, "lg"),
+    description: roleDescription(context, role),
     section: "roles",
     back: { href: "/admin/roles", label: t("roles.title") },
-    isWide: false,
+    actions: menu(context, {
+      id: "role-actions",
+      label: t("common.moreActions"),
+      items: [
+        {
+          kind: "dialog",
+          dialog: "role-delete",
+          href: `/admin/roles/${role.id}/delete`,
+          label: t("roles.delete"),
+          icon: "ic-phosphor-trash",
+          isDestructive: true,
+        },
+      ],
+    }),
     status: state.status,
-    alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
+    alert: alertText,
     body: html`
-      <form class="form-panel" method="post" action="${action}" novalidate>
-        ${csrfField(context)}
-        ${field({
-          name: "name",
-          label: t("common.name"),
-          type: "text",
-          autocomplete: "off",
-          value: values.name,
-          error: errors["name"],
-          hint: t("roles.nameHint"),
-          maxLength: MAX_ROLE_NAME_LENGTH,
-          hasFocus: role === undefined,
-        })}
-        ${textarea({
-          name: "description",
-          label: t("roles.description"),
-          value: values.description,
-          error: errors["description"],
-          maxLength: MAX_DESCRIPTION_LENGTH,
-          rows: 2,
-        })}
-        ${checkboxes({
-          name: "permission",
-          legend: t("roles.permissions"),
-          hint: t("roles.permissionsHint"),
-          choices: PERMISSIONS.map((permission) => ({
-            value: permission,
-            label: permission,
-            hint: t(`permission.${permission}`),
-            isChosen: chosen.has(permission),
-            // No one grants a permission they do not hold.
-            isDisabled: !state.held.has(permission),
-          })),
-        })}
-        <div class="form-actions">
-          <button class="btn primary" type="submit">
-            ${role === undefined ? t("roles.create") : t("common.save")}
-          </button>
-          <a class="btn secondary ghost" href="/admin/roles">${t("common.cancel")}</a>
-          ${
-            role !== undefined &&
-            html`
-              <a class="btn destructive ghost" href="/admin/roles/${role.id}/delete">${t("roles.delete")}</a>
-            `
-          }
-        </div>
-      </form>
-      ${role !== undefined && mfaGroup(context, role, true)}
+      ${detailLayout({
+        main: html`
+          ${form} ${mfaSection(context, role, true)} ${await membersSection(context, role, members)}
+        `,
+        rail: roleRail(context, role, members),
+      })}
+      ${dialog(context, {
+        id: "role-delete",
+        title: t("roles.deleteTitle", { name: role.name }),
+        description: t("roles.deleteIntro", { count: members }),
+        action: `/admin/roles/${role.id}/delete`,
+        actions: button({ label: t("roles.delete"), icon: "ic-phosphor-trash", kind: "destructive", type: "submit" }),
+      })}
     `,
   });
 }
 
-function roleView(context: Context, role: Role, members: number, canChangeMfa: boolean): Response {
+// A role the signed-in user may not edit: a built-in one, or one that grants more than they hold.
+async function roleView(context: Context, role: Role, members: number, canChangeMfa: boolean): Promise<Response> {
   const { t } = context;
-  const count = t("roles.memberCount", { count: members });
-  // A built-in role says why it cannot be changed where a custom one says what it is for.
-  const hasHint = role.isBuiltin && role.description !== "";
+  const granted = role.isBuiltin
+    ? PERMISSIONS
+    : PERMISSIONS.filter((permission) => role.permissions.includes(permission));
+  const look = roleLook(role);
   return adminPage(context, {
     title: roleName(context, role),
-    description: role.description !== "" ? role.description : role.isBuiltin ? t("roles.builtinHint") : undefined,
+    lead: tile(look.icon, look.tone, "lg"),
+    badge: role.isBuiltin ? builtinBadge(context) : undefined,
+    description: roleDescription(context, role),
     section: "roles",
     back: { href: "/admin/roles", label: t("roles.title") },
-    isWide: false,
-    body: html`
-      <dl class="rows facts">
-        ${
-          role.isBuiltin &&
-          html`
-            <div class="row">
-              <dt class="row-title">${t("roles.claimName")}</dt>
-              <dd><code class="code">${role.name}</code></dd>
-            </div>
-          `
-        }
-        <div class="row">
-          <dt class="row-title">${t("roles.permissions")}</dt>
-          <dd>${permissionList(context, role)}</dd>
-        </div>
-        <div class="row">
-          <dt class="row-title">${t("roles.members")}</dt>
-          <dd>
-            ${
-              context.permissions.has("users:read")
-                ? html`
-                    <a href="/admin/users?role=${role.id}">${count}</a>
-                  `
-                : count
-            }
-          </dd>
-        </div>
-      </dl>
-      ${
-        hasHint &&
-        html`
-          <p class="text-body hint">${t("roles.builtinHint")}</p>
-        `
-      }
-      ${mfaGroup(context, role, canChangeMfa)}
-    `,
+    body: detailLayout({
+      main: html`
+        ${role.isBuiltin && alert({ intent: "info", text: t("roles.builtinHint") })}
+        ${section({
+          id: "role-permissions",
+          title: t("roles.permissions"),
+          icon: "ic-phosphor-check-circle",
+          body:
+            granted.length === 0
+              ? emptyState({ icon: "ic-phosphor-prohibit", title: t("roles.noPermissions"), isCompact: true })
+              : html`
+                  <ul class="permission-list">
+                    ${granted.map(
+                      (permission) => html`
+                        <li class="permission-item">
+                          <i class="permission-icon ${PERMISSION_ICONS[permission]}" aria-hidden="true"></i>
+                          <span class="permission-text">
+                            <span class="permission-name">${t(`roles.permissionNames.${permission}`)}</span>
+                            ${
+                              permissionDescription(context, permission) !== undefined &&
+                              html`
+                                <span class="permission-description">
+                                  ${permissionDescription(context, permission)}
+                                </span>
+                              `
+                            }
+                          </span>
+                          <code class="code permission-code">${permission}</code>
+                        </li>
+                      `,
+                    )}
+                  </ul>
+                `,
+        })}
+        ${mfaSection(context, role, canChangeMfa)} ${await membersSection(context, role, members)}
+      `,
+      rail: roleRail(context, role, members),
+    }),
   });
 }
 
@@ -246,55 +530,66 @@ export const roleRoutes: readonly AppRoute[] = [
       const { t } = context;
       const { store } = context.services;
       const [roles, counts] = await Promise.all([store.roles.list(), store.roles.memberCounts()]);
-      const rows = roles.map(
-        (role) => html`
+      const canWrite = context.permissions.has("roles:write");
+      const rows = roles.map((role) => {
+        const look = roleLook(role);
+        const description = roleDescription(context, role);
+        return html`
           <tr>
-            <td class="cell-wrap">
-              <div class="cell-main">
-                <span class="cell-title">
-                  <a class="row-link stretched" href="/admin/roles/${role.id}">${roleName(context, role)}</a>
+            <td class="cell-grow">
+              <div class="identity">
+                ${tile(look.icon, look.tone)}
+                <div class="cell-main">
+                  <span class="cell-title">
+                    <a class="row-link stretched" href="/admin/roles/${role.id}">${roleName(context, role)}</a>
+                    ${role.isBuiltin && builtinBadge(context)}
+                  </span>
                   ${
-                    role.isBuiltin &&
+                    description !== undefined &&
                     html`
-                      <span class="badge">${t("roles.builtin")}</span>
+                      <span class="hint">${description}</span>
                     `
                   }
-                </span>
-                ${
-                  role.description !== "" &&
-                  html`
-                    <span class="hint">${role.description}</span>
-                  `
-                }
+                </div>
               </div>
             </td>
-            <td class="col-optional hint">${permissionList(context, role)}</td>
-            <td class="cell-count">${counts.get(role.id) ?? 0}</td>
+            <td class="col-optional cell-nowrap hint">${permissionSummary(context, role)}</td>
+            <td class="cell-count">
+              <span class="member-count">
+                <i class="ic-phosphor-users" aria-hidden="true"></i>
+                ${counts.get(role.id) ?? 0}
+              </span>
+            </td>
+            <td class="cell-chevron" aria-hidden="true"><i class="ic-phosphor-caret-right"></i></td>
           </tr>
-        `,
-      );
+        `;
+      });
+      const add = button({
+        label: t("roles.new"),
+        icon: "ic-phosphor-plus",
+        kind: "primary",
+        href: "/admin/roles/new",
+      });
       return adminPage(context, {
         title: t("roles.title"),
+        count: roles.length,
         description: t("roles.intro"),
         section: "roles",
-        actions: context.permissions.has("roles:write")
-          ? html`
-              <a class="btn primary" href="/admin/roles/new">
-                <i class="ic-phosphor-plus" aria-hidden="true"></i>
-                ${t("roles.new")}
-              </a>
-            `
-          : undefined,
-        body: table(
-          t("roles.title"),
-          [
-            t("common.name"),
-            { label: t("roles.permissions"), class: "col-optional" },
-            { label: t("roles.members"), class: "cell-count" },
-          ],
-          rows,
-          t("roles.none"),
-        ),
+        actions: canWrite ? add : undefined,
+        body:
+          rows.length === 0
+            ? emptyState({ illustration: emptyRoles(), title: t("roles.none"), action: canWrite ? add : undefined })
+            : table(
+                t("roles.title"),
+                [
+                  t("common.name"),
+                  { label: t("roles.permissions"), class: "col-optional" },
+                  { label: t("roles.members"), class: "cell-count" },
+                  { label: "", class: "cell-chevron" },
+                ],
+                rows,
+                t("roles.none"),
+              ),
       });
     },
   },
@@ -449,19 +744,13 @@ export const roleRoutes: readonly AppRoute[] = [
     handle: withRole(async (context, role) => {
       const { t } = context;
       const members = (await context.services.store.roles.memberCounts()).get(role.id) ?? 0;
-      return adminPage(context, {
+      return confirmPage(context, {
         title: t("roles.deleteTitle", { name: role.name }),
         section: "roles",
         back: { href: `/admin/roles/${role.id}`, label: role.name },
-        isWide: false,
-        body: html`
-          <p class="text-body">${t("roles.deleteIntro", { count: members })}</p>
-          <form class="form-actions" method="post" action="/admin/roles/${role.id}/delete">
-            ${csrfField(context)}
-            <button class="btn destructive" type="submit">${t("roles.delete")}</button>
-            <a class="btn secondary ghost" href="/admin/roles/${role.id}">${t("common.cancel")}</a>
-          </form>
-        `,
+        text: t("roles.deleteIntro", { count: members }),
+        action: `/admin/roles/${role.id}/delete`,
+        submit: { label: t("roles.delete"), icon: "ic-phosphor-trash", isDestructive: true },
       });
     }),
   },

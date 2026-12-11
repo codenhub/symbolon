@@ -10,6 +10,8 @@ eachRuntime(() => {
 
     await page.goto("/");
     await page.getByRole("button", { name: "Sign out everywhere else" }).click();
+    // The page asks first, in a dialog.
+    await page.getByRole("dialog").getByRole("button", { name: "Sign out the others" }).click();
     await expect(page.getByText("Every other device is signed out.")).toBeVisible();
 
     await laptop.reload();
@@ -25,7 +27,10 @@ eachRuntime(() => {
 
     await page.goto("/admin/users");
     await page.getByRole("link", { name: "user@example.com" }).click();
-    await page.getByRole("button", { name: "End every session" }).click();
+    // The user's destructive actions are in the "…" menu, and each asks first, in a dialog.
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("link", { name: "End every session" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "End every session" }).click();
     await expect(page.getByText("Every session of this user ended.")).toBeVisible();
 
     await userPage.reload();

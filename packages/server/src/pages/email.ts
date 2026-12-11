@@ -17,8 +17,10 @@ import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, page } from "./layout";
+import { error as errorIllustration, expired, mailSent, success } from "./illustrations";
+import { errorPage, outcome, page } from "./layout";
 import { MAX_EMAIL_LENGTH } from "./setup";
+import { tile } from "./ui";
 
 const MAX_TOKEN_LENGTH = 128;
 
@@ -77,11 +79,19 @@ function invalidLinkPage(context: Context): Response {
   const { t } = context;
   return page(context, {
     title: t("confirmEmail.invalidTitle"),
+    illustration: expired(),
     status: 400,
     isFocused: true,
-    body: html`
-      <p class="text-body">${t("confirmEmail.invalid")}</p>
-    `,
+    // The account page sends a new link.
+    body: outcome(
+      t("confirmEmail.invalid"),
+      html`
+        <a class="btn primary" href="/">
+          <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+          <span>${t("error.account")}</span>
+        </a>
+      `,
+    ),
   });
 }
 
@@ -89,12 +99,18 @@ function invalidLinkPage(context: Context): Response {
 function donePage(context: Context, title: string, message: string, status = 200): Response {
   return page(context, {
     title,
+    illustration: status === 200 ? success() : errorIllustration(),
     status,
     isFocused: true,
-    body: html`
-      <p class="text-body">${message}</p>
-      <div class="form-actions fill"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
-    `,
+    body: outcome(
+      message,
+      html`
+        <a class="btn primary" href="/">
+          <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+          <span>${context.t("account.back")}</span>
+        </a>
+      `,
+    ),
   });
 }
 
@@ -208,14 +224,16 @@ export const emailRoutes: readonly AppRoute[] = [
       });
       return page(context, {
         title: t("emailChange.sentTitle"),
+        illustration: mailSent(),
         place: "account",
         back: { href: "/", label: t("account.title") },
-        body: html`
-          <p class="text-body">
-            ${t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 })}
-          </p>
-          <div class="form-actions"><a class="btn primary" href="/">${t("account.back")}</a></div>
-        `,
+        body: outcome(
+          t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 }),
+          html`
+            <a class="btn primary" href="/">${t("account.back")}</a>
+          `,
+          t("common.checkSpam"),
+        ),
       });
     },
   },
@@ -233,6 +251,7 @@ export const emailRoutes: readonly AppRoute[] = [
       return page(context, {
         title: t("confirmEmail.title"),
         description: t("confirmEmail.intro"),
+        lead: tile("ic-phosphor-envelope-simple-open", "accent"),
         isFocused: true,
         body: html`
           <form class="stack" method="post" action="/email/confirm">

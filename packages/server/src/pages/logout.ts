@@ -5,7 +5,9 @@ import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, page } from "./layout";
+import { signedOut } from "./illustrations";
+import { avatar, errorPage, outcome, page } from "./layout";
+import { tile } from "./ui";
 
 function signedOutPage(context: Context): Response {
   const { t } = context;
@@ -13,10 +15,16 @@ function signedOutPage(context: Context): Response {
     { ...context, signedIn: undefined },
     {
       title: t("logout.signedOutTitle"),
-      body: html`
-        <p class="text-body">${t("logout.signedOut")}</p>
-        <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
-      `,
+      illustration: signedOut(),
+      body: outcome(
+        t("logout.signedOut"),
+        html`
+          <a class="btn primary" href="/login">
+            <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
+            <span>${t("logout.signInAgain")}</span>
+          </a>
+        `,
+      ),
     },
   );
 }
@@ -63,10 +71,23 @@ async function rpLogout(context: Context): Promise<Response> {
       app === undefined
         ? t("logout.confirm", { instance: context.branding.name })
         : t("logout.confirmFor", { app: app.name, instance: context.branding.name }),
+    lead: tile("ic-phosphor-sign-out", "neutral"),
     isFocused: true,
     hasSignOut: false,
     formTargets: location === undefined ? undefined : [location],
     body: html`
+      <div class="consent-account">
+        ${avatar(signedIn.user.id, signedIn.user.name || signedIn.user.email)}
+        <span class="consent-account-text">
+          ${
+            signedIn.user.name !== "" &&
+            html`
+              <span class="consent-account-name">${signedIn.user.name}</span>
+            `
+          }
+          <span class="consent-account-email">${signedIn.user.email}</span>
+        </span>
+      </div>
       <form class="form-actions fill" method="post" action="/signout">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${id}" />

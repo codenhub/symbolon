@@ -63,6 +63,10 @@ export interface AdminPageOptions {
   readonly tabs?: PageOptions["tabs"];
   /** A listing's search and filters, under the heading. */
   readonly toolbar?: PageOptions["toolbar"];
+  /** The heading, when it differs from the title the tab and the breadcrumb show, such as an outcome's sentence. */
+  readonly heading?: PageOptions["heading"];
+  /** A drawing above the heading, for a page that reports an outcome, such as a user added. */
+  readonly illustration?: PageOptions["illustration"];
 }
 
 /**
@@ -128,6 +132,8 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
     badge: options.badge,
     tabs: options.tabs,
     toolbar: options.toolbar,
+    heading: options.heading,
+    illustration: options.illustration,
     place: options.section,
     isWide: options.isWide ?? true,
     body: html`

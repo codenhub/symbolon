@@ -6,7 +6,8 @@ eachRuntime(() => {
     const owner = await setUpOwner(page, instance);
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Set up an authenticator" }).click();
+    // The whole "Two-step sign-in" row is the link to the setup page.
+    await page.getByRole("link", { name: /^Two-step sign-in/ }).click();
     const key = await page.locator("#totp-key").innerText();
     // Six digits send the form on their own, as authenticator apps' codes do on most sites.
     await page.getByLabel("Code from the app").fill(totp(key));

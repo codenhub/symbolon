@@ -88,6 +88,66 @@ describe("account page", () => {
     expect((await app.store.users.findById(user.id))?.user.name).toBe("Ada");
     expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Your profile is saved.");
   });
+
+  it("shouldEditTheNameInADialogOrInItsRowWithoutTheScript", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+
+    const page = await (await browser.get("/")).text();
+    const inRow = await (await browser.get("/?edit=name")).text();
+
+    // The row is a link to the in-row form, which the script turns into opening the dialog.
+    expect(page).toContain('href="/?edit=name"');
+    expect(page).toContain('data-dialog="edit-name"');
+    expect(page).toMatch(/<dialog[^>]*id="edit-name"[\s\S]*?action="\/account\/profile"/);
+    expect(inRow).not.toContain('id="edit-name"');
+    expect(inRow).toMatch(/<form class="settings-row account-edit" method="post" action="\/account\/profile"/);
+  });
+
+  it("shouldShowARefusedNameInItsRow", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+
+    const response = await press(browser, "/account/profile", { name: "x".repeat(201) });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("account-edit");
+  });
+
+  it("shouldAskBeforeEachChangeYetPostWithoutTheScript", async () => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+    await addApp(app);
+    await app.store.consents.save(user.id, "notes", ["openid", "profile", "email"], START, audit("consent.granted"));
+
+    const page = await (await browser.get("/")).text();
+
+    // Each button sits in a form that posts on its own, and opens a dialog that posts the same with the script.
+    for (const [action, id] of [
+      ["/account/sessions/end-others", "end-others"],
+      ["/account/apps/notes/remove", "remove-app-0"],
+    ]) {
+      expect(page).toMatch(new RegExp(`<form method="post" action="${action}">[\\s\\S]*?data-dialog="${id}"`));
+      expect(page).toMatch(new RegExp(`<dialog[^>]*id="${id}"[\\s\\S]*?action="${action}"`));
+    }
+    // Deleting the account opens a dialog that asks for the same as its page, which stays the link's target.
+    expect(page).toMatch(/href="\/account\/delete"[^>]*data-dialog="delete-account"/);
+    expect(page).toMatch(/<dialog[^>]*id="delete-account"[\s\S]*?name="confirm"[\s\S]*?name="password"/);
+  });
+
+  it("shouldSummarizeWhatAnAppSeesAndShowAnEmptyStateWithoutApps", async () => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+
+    const empty = await (await browser.get("/")).text();
+    await addApp(app);
+    await app.store.consents.save(user.id, "notes", ["openid", "profile", "email"], START, audit("consent.granted"));
+    const connected = await (await browser.get("/")).text();
+
+    expect(empty).toContain("No connected apps");
+    expect(connected).not.toContain("No connected apps");
+    expect(connected).toContain("Name, email");
+  });
 });
 
 describe("password change", () => {
@@ -125,6 +185,7 @@ describe("authenticator", () => {
 
     const { secret, codes } = await enroll(app, browser);
     expect(await (await browser.get("/")).text()).toContain("10 recovery codes left.");
+    expect(await (await browser.get("/?done=mfaEnabled")).text()).toContain("Two-step sign-in is on.");
     const renewed = await press(browser, "/account/mfa/recovery-codes");
     const newCodes = recoveryCodesOf(await renewed.text());
 

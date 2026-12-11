@@ -14,11 +14,13 @@ import { mayInvite, mayMailAddress } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { mailAccountLink, readInvitation, registrationMode, rolesToGive } from "../registration";
 import type { AppRoute, Context } from "../web/context";
-import { html } from "../web/html";
+import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, page } from "./layout";
+import { expired, forbidden, mailSent, success } from "./illustrations";
+import { errorPage, outcome, page } from "./layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_PASSWORD_UNITS } from "./setup";
+import { tile } from "./ui";
 
 const MAX_TOKEN_LENGTH = 128;
 
@@ -83,6 +85,7 @@ function joinPage(
   return page(context, {
     title: t("join.title"),
     description: state.email === undefined ? t("join.intro") : t("join.introFor", { email: state.email }),
+    lead: tile("ic-phosphor-user-plus", "accent"),
     status: state.status,
     isFocused: true,
     body: html`
@@ -163,20 +166,37 @@ async function inviteSettings(context: Context) {
     : undefined;
 }
 
-function messagePage(context: Context, title: string, message: string, status = 200): Response {
+// Where a link from an email ends: what happened, under a drawing that fits, and signing in.
+function messagePage(
+  context: Context,
+  state: { title: string; message: string; illustration?: Html; lead?: Html; status?: number },
+): Response {
+  const { t } = context;
   return page(context, {
-    title,
-    status,
+    title: state.title,
+    illustration: state.illustration,
+    lead: state.lead,
+    status: state.status,
     isFocused: true,
-    body: html`
-      <p class="text-body">${message}</p>
-      <div class="form-actions fill"><a class="btn primary" href="/login">${context.t("join.signIn")}</a></div>
-    `,
+    body: outcome(
+      state.message,
+      html`
+        <a class="btn primary" href="/login">
+          <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
+          <span>${t("join.signIn")}</span>
+        </a>
+      `,
+    ),
   });
 }
 
 function invalidLinkPage(context: Context): Response {
-  return messagePage(context, context.t("join.invalidTitle"), context.t("join.invalid"), 400);
+  return messagePage(context, {
+    title: context.t("join.invalidTitle"),
+    message: context.t("join.invalid"),
+    illustration: expired(),
+    status: 400,
+  });
 }
 
 // The address a link was sent to, shown on its page. Looked up without spending the link, which opening the
@@ -198,7 +218,9 @@ export const registerRoutes: readonly AppRoute[] = [
     access: "signed-in",
     async handle(context) {
       if ((await inviteSettings(context)) === undefined) {
-        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"));
+        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"), {
+          illustration: forbidden(),
+        });
       }
       return invitePage(context);
     },
@@ -211,7 +233,9 @@ export const registerRoutes: readonly AppRoute[] = [
       const settings = await inviteSettings(context);
       const { user } = context.signedIn ?? {};
       if (settings === undefined || user === undefined) {
-        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"));
+        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"), {
+          illustration: forbidden(),
+        });
       }
       const parsed = registerForm(context.form);
       if (!parsed.ok) {
@@ -242,7 +266,9 @@ export const registerRoutes: readonly AppRoute[] = [
     access: "public",
     async handle(context) {
       if ((await registrationMode(context.services.store)) !== "open") {
-        return errorPage(context, 404, context.t("register.closed"), context.t("register.closedTitle"));
+        return errorPage(context, 404, context.t("register.closed"), context.t("register.closedTitle"), {
+          illustration: forbidden(),
+        });
       }
       if ((await mailSettings(context.services)) === undefined) {
         return errorPage(context, 409, context.t("register.unavailable"), context.t("register.closedTitle"));
@@ -257,7 +283,7 @@ export const registerRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       if ((await registrationMode(context.services.store)) !== "open") {
-        return errorPage(context, 404, t("register.closed"), t("register.closedTitle"));
+        return errorPage(context, 404, t("register.closed"), t("register.closedTitle"), { illustration: forbidden() });
       }
       const settings = await mailSettings(context.services);
       if (settings === undefined) {
@@ -281,10 +307,26 @@ export const registerRoutes: readonly AppRoute[] = [
       }
       return page(context, {
         title: t("register.sentTitle"),
+        illustration: mailSent(),
         isFocused: true,
-        body: html`
-          <p class="text-body">${t("register.sent", { email: address, hours: CONFIRM_LINK_SECONDS / 3600 })}</p>
+        links: html`
+          <a href="/login">${t("register.signIn")}</a>
         `,
+        body: outcome(
+          t("register.sent", { email: address, hours: CONFIRM_LINK_SECONDS / 3600 }),
+          html`
+            <a class="btn secondary" href="/register">${t("register.otherAddress")}</a>
+            <form method="post" action="/register">
+              ${csrfField(context)}
+              <input type="hidden" name="email" value="${address}" />
+              <button class="btn secondary" type="submit">
+                <i class="btn-icon ic-phosphor-arrow-counter-clockwise" aria-hidden="true"></i>
+                <span>${t("common.sendAgain")}</span>
+              </button>
+            </form>
+          `,
+          t("common.checkSpam"),
+        ),
       });
     },
   },
@@ -371,12 +413,21 @@ export const registerRoutes: readonly AppRoute[] = [
         });
       } catch (error) {
         if (error instanceof StoreError && error.code === "email_taken") {
-          return messagePage(context, t("join.takenTitle"), t("join.taken"), 409);
+          return messagePage(context, {
+            title: t("join.takenTitle"),
+            message: t("join.taken"),
+            lead: tile("ic-phosphor-user-circle", "accent"),
+            status: 409,
+          });
         }
         throw error;
       }
       // Signing in next applies the second-factor rules of the roles just given, as at any sign-in.
-      return messagePage(context, t("join.doneTitle"), t("join.done", { email: user.email }));
+      return messagePage(context, {
+        title: t("join.doneTitle"),
+        message: t("join.done", { email: user.email }),
+        illustration: success(),
+      });
     },
   },
 ];

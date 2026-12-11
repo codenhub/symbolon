@@ -3,6 +3,7 @@ import {
   randomId,
   randomToken,
   sha256,
+  type AuditEntry,
   type OneTimeToken,
   type Role,
   type User,
@@ -10,12 +11,33 @@ import {
 } from "@symbolon/core";
 
 import { INVITATION_LINK_SECONDS } from "../emails";
+import { en } from "../i18n/en";
 import { mayInvite } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
-import { checkbox, checkboxes, csrfField, field, fieldErrors, searchField, type FieldErrors } from "../pages/forms";
-import { errorPage, group, row } from "../pages/layout";
+import { checkbox, csrfField, field, fieldErrors, searchField, type FieldErrors } from "../pages/forms";
+import { emptyInvitations, emptySearch, emptySessions, emptyUsers, mailSent, success } from "../pages/illustrations";
+import { errorPage } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
+import {
+  alert,
+  button,
+  choiceList,
+  copyButton,
+  copyField,
+  detailLayout,
+  dialog,
+  dialogTrigger,
+  emptyState,
+  menu,
+  propertyList,
+  section,
+  statusBadge,
+  tabs,
+  tile,
+  type MenuItem,
+  type StatusTone,
+} from "../pages/ui";
 import { mailAccountLink, pendingInvitations, type Invitation } from "../registration";
 import { isSessionLive, sessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
@@ -38,12 +60,16 @@ import {
   table,
   time,
 } from "./layout";
-import { roleName } from "./roles";
+import { phrase } from "./phrase";
+import { confirmPage, roleDescription, roleLook, roleName } from "./roles";
 
 /** How long a password link an admin creates works: long enough to reach someone who is away for a weekend. */
 export const PASSWORD_LINK_SECONDS = 7 * 86_400;
 
 const MAX_SEARCH_LENGTH = 100;
+
+/** How many of a user's newest audit entries their page shows. */
+const ACTIVITY_SHOWN = 5;
 
 const inviteForm = searchParams(
   object({ email: pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email()) }),
@@ -74,11 +100,19 @@ async function mayChange(context: Context, target: Target): Promise<boolean> {
   return context.permissions.has("users:write") && mayGrant(await actorRoles(context), target.roles);
 }
 
-// A user's status as a colored dot and its word, so a column of them reads at a glance without shouting.
+const STATUS_TONES: Readonly<Record<UserStatus, StatusTone>> = {
+  active: "active",
+  pending: "pending",
+  disabled: "inactive",
+};
+
+// A user's status as a badge with a dot, so a column of them reads at a glance without shouting.
 function statusLabel(context: Context, status: UserStatus): Html {
-  return html`
-    <span class="status status-${status}">${context.t(`users.status.${status}`)}</span>
-  `;
+  return statusBadge({ tone: STATUS_TONES[status], label: context.t(`users.status.${status}`) });
+}
+
+function displayName(user: User): string {
+  return user.name === "" ? user.email : user.name;
 }
 
 // The roles a form posted, among those that exist.
@@ -87,20 +121,64 @@ function postedRoles(context: Context, roles: readonly Role[]): readonly Role[] 
   return roles.filter((role) => ids.has(role.id));
 }
 
+// Each role as a card, its name above what it is for; one the admin may not give is shown locked, with why.
 function roleChoices(context: Context, roles: readonly Role[], chosen: readonly Role[], mine: readonly Role[]): Html {
-  return checkboxes({
+  const { t } = context;
+  return choiceList({
     name: "role",
-    legend: context.t("users.roles"),
-    hint: context.t("users.rolesHint"),
+    legend: t("users.roles"),
+    hint: t("users.rolesHint"),
+    type: "checkbox",
     choices: roles.map((role) => ({
       value: role.id,
       label: roleName(context, role),
-      hint: role.description === "" ? undefined : role.description,
+      description: roleDescription(context, role),
+      icon: roleLook(role).icon,
       isChosen: chosen.some((other) => other.id === role.id),
       // A role that grants more than the admin holds is shown, not offered.
-      isDisabled: !mayGrant(mine, [role]),
+      lockedReason: mayGrant(mine, [role])
+        ? undefined
+        : role.isBuiltin && role.id === "owner"
+          ? t("users.lockedOwner")
+          : t("users.lockedMore"),
     })),
   });
+}
+
+// The roles someone holds, for an admin who may only look at them.
+function roleList(context: Context, roles: readonly Role[], hint?: string): Html {
+  const { t } = context;
+  if (roles.length === 0) {
+    return emptyState({ icon: "ic-phosphor-identification-badge", title: t("users.noRoles"), isCompact: true });
+  }
+  return html`
+    <ul class="role-list">
+      ${roles.map((role) => {
+        const look = roleLook(role);
+        const description = roleDescription(context, role);
+        return html`
+          <li class="role-item">
+            ${tile(look.icon, look.tone)}
+            <span class="role-item-text">
+              <span class="role-item-name">${roleName(context, role)}</span>
+              ${
+                description !== undefined &&
+                html`
+                  <span class="role-item-description">${description}</span>
+                `
+              }
+            </span>
+          </li>
+        `;
+      })}
+    </ul>
+    ${
+      hint !== undefined &&
+      html`
+        <p class="hint">${hint}</p>
+      `
+    }
+  `;
 }
 
 /**
@@ -108,10 +186,10 @@ function roleChoices(context: Context, roles: readonly Role[], chosen: readonly 
  *
  * @param context - The request.
  * @param user - The user.
- * @param title - The page's title.
+ * @param isNew - Whether the user was just added, which the page reports and offers to repeat.
  * @returns The page with the link, the only time it is shown.
  */
-async function passwordLinkPage(context: Context, user: User, title: string): Promise<Response> {
+async function passwordLinkPage(context: Context, user: User, isNew: boolean): Promise<Response> {
   const { t } = context;
   const token = randomToken();
   await context.services.store.oneTimeTokens.create(
@@ -125,22 +203,47 @@ async function passwordLinkPage(context: Context, user: User, title: string): Pr
     auditBy(context, "user.password_link_created", { type: "user", id: user.id }),
   );
   const link = `${context.services.config.issuer}/password?token=${token}`;
+  const name = displayName(user);
   return adminPage(context, {
-    title,
+    title: isNew ? t("users.createdTitle") : t("users.linkTitle"),
+    heading: isNew ? t("users.addedHeading", { name }) : t("users.linkHeading", { name }),
+    illustration: isNew ? success() : undefined,
+    description: isNew ? t("users.addedText") : t("users.linkText", { email: user.email }),
     section: "users",
-    back: { href: `/admin/users/${user.id}`, label: user.email },
+    back: isNew ? { href: "/admin/users", label: t("users.title") } : { href: `/admin/users/${user.id}`, label: name },
     isWide: false,
     body: html`
-      <div class="form-panel">
-        <p class="text-body">${t("users.linkIntro", { email: user.email, days: PASSWORD_LINK_SECONDS / 86_400 })}</p>
-        <div class="field">
-          <label class="label" for="field-link">${t("users.link")}</label>
-          <input class="ipt" id="field-link" type="text" value="${link}" readonly autocomplete="off" />
-          <p class="hint">${t("users.linkOnce")}</p>
+      <div class="result">
+        <div class="result-panel">
+          ${copyField(context, { id: "field-link", label: t("users.link"), value: link })}
+          <p class="result-note">
+            <i class="ic-phosphor-clock" aria-hidden="true"></i>
+            ${t("users.linkExpiry", { days: PASSWORD_LINK_SECONDS / 86_400 })}
+          </p>
+          <p class="result-note">
+            <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+            ${t("users.linkOnce")}
+          </p>
         </div>
-        <div class="form-actions">
-          <a class="btn secondary" href="/admin/users/${user.id}">${t("users.back")}</a>
+        <div class="result-actions">
+          ${
+            isNew
+              ? html`
+                  ${button({ label: t("users.addAnother"), href: "/admin/users/new" })}
+                  ${button({ label: t("users.done"), kind: "primary", href: "/admin/users" })}
+                `
+              : button({ label: t("users.back"), kind: "primary", href: `/admin/users/${user.id}` })
+          }
         </div>
+        ${
+          isNew &&
+          html`
+            <a class="result-link" href="/admin/users/${user.id}">
+              ${t("users.viewProfile")}
+              <i class="ic-phosphor-arrow-right" aria-hidden="true"></i>
+            </a>
+          `
+        }
       </div>
     `,
   });
@@ -161,6 +264,7 @@ function newUserPage(
   const errors = state.errors ?? {};
   return adminPage(context, {
     title: t("users.newTitle"),
+    description: t("users.newHint"),
     section: "users",
     back: { href: "/admin/users", label: t("users.title") },
     isWide: false,
@@ -190,10 +294,9 @@ function newUserPage(
           isRequired: false,
         })}
         ${roleChoices(context, roles, state.chosen ?? [], mine)}
-        <p class="text-body hint">${t("users.newHint")}</p>
         <div class="form-actions">
-          <button class="btn primary" type="submit">${t("users.create")}</button>
-          <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
+          ${button({ label: t("users.create"), icon: "ic-phosphor-user-plus", kind: "primary", type: "submit" })}
+          ${button({ label: t("common.cancel"), kind: "ghost", href: "/admin/users" })}
         </div>
       </form>
     `,
@@ -210,6 +313,7 @@ function invitePage(
   const errors = state.errors ?? {};
   return adminPage(context, {
     title: t("users.inviteTitle"),
+    description: t("users.inviteHint", { days: INVITATION_LINK_SECONDS / 86_400 }),
     section: "users",
     back: { href: "/admin/users", label: t("users.title") },
     isWide: false,
@@ -229,12 +333,37 @@ function invitePage(
           hasFocus: true,
         })}
         ${roleChoices(context, roles, state.chosen ?? [], mine)}
-        <p class="text-body hint">${t("users.inviteHint", { days: INVITATION_LINK_SECONDS / 86_400 })}</p>
         <div class="form-actions">
-          <button class="btn primary" type="submit">${t("users.inviteSubmit")}</button>
-          <a class="btn secondary ghost" href="/admin/users">${t("common.cancel")}</a>
+          ${button({
+            label: t("users.inviteSubmit"),
+            icon: "ic-phosphor-paper-plane-tilt",
+            kind: "primary",
+            type: "submit",
+          })}
+          ${button({ label: t("common.cancel"), kind: "ghost", href: "/admin/users" })}
         </div>
       </form>
+    `,
+  });
+}
+
+// What an admin sees after sending an invitation: the same whether the address has an account (invariant 3).
+function inviteSentPage(context: Context): Response {
+  const { t } = context;
+  return adminPage(context, {
+    title: t("users.inviteSentTitle"),
+    illustration: mailSent(),
+    description: t("users.inviteSentText"),
+    section: "users",
+    back: { href: "/admin/users?view=invitations", label: t("users.invitations") },
+    isWide: false,
+    body: html`
+      <div class="result">
+        <div class="result-actions">
+          ${button({ label: t("users.inviteAnother"), href: "/admin/users/invite" })}
+          ${button({ label: t("users.done"), kind: "primary", href: "/admin/users?view=invitations" })}
+        </div>
+      </div>
     `,
   });
 }
@@ -250,72 +379,6 @@ function inviteNeedsMail(context: Context): Response {
       <p class="text-body">${context.t("users.inviteNeedsMail")}</p>
     `,
   });
-}
-
-// The newest invitations still waiting, for the users list. Their addresses are shown to `users:read`, which
-// sees every user's address anyway.
-async function invitationList(context: Context): Promise<Html | false> {
-  const { t } = context;
-  const { store } = context.services;
-  const { items: pending, total } = await pendingInvitations(store, { limit: PAGE_SIZE, offset: 0 }, context.now);
-  if (pending.length === 0) {
-    return false;
-  }
-  const [mine, roles] = await Promise.all([actorRoles(context), store.roles.list()]);
-  const inviterIds = [...new Set(pending.map(({ invitation }) => invitation.invitedBy ?? ""))];
-  const found = await Promise.all(inviterIds.map((id) => store.users.findById(id)));
-  const inviters = new Map(inviterIds.map((id, index) => [id, found[index]?.user.email ?? t("users.deletedUser")]));
-  const rows = pending.map(({ invitation }) => {
-    const granted = roles.filter((role) => invitation.roles.includes(role.id));
-    const canRevoke = context.permissions.has("users:write") && mayGrant(mine, granted);
-    return html`
-      <tr>
-        <td class="cell-grow">
-          <div class="identity">
-            ${avatar(invitation.id, invitation.email)}
-            <span class="cell-truncate">${invitation.email}</span>
-          </div>
-        </td>
-        <td class="col-optional">${inviters.get(invitation.invitedBy ?? "") ?? ""}</td>
-        <td>${granted.length === 0 ? "—" : granted.map((role) => roleName(context, role)).join(", ")}</td>
-        <td class="cell-nowrap col-optional">${time(context, invitation.expiresAt)}</td>
-        <td class="cell-actions">
-          ${
-            canRevoke &&
-            html`
-              <form method="post" action="/admin/users/invitations/${invitation.id}/revoke">
-                ${csrfField(context)}
-                <button class="btn destructive ghost edged sm" type="submit">${t("users.revokeInvitation")}</button>
-              </form>
-            `
-          }
-        </td>
-      </tr>
-    `;
-  });
-  return html`
-    <section class="page-group" aria-labelledby="user-invitations">
-      <h2 class="text-title-sm group-heading" id="user-invitations">${t("users.invitations")}</h2>
-      ${table(
-        t("users.invitations"),
-        [
-          t("common.email"),
-          { label: t("users.invitedBy"), class: "col-optional" },
-          t("users.roles"),
-          { label: t("users.invitationExpires"), class: "col-optional" },
-          { label: t("users.invitationAction"), class: "cell-actions" },
-        ],
-        rows,
-        "",
-      )}
-      ${
-        total > pending.length &&
-        html`
-          <p class="hint">${t("users.invitationsNewest", { shown: pending.length, total })}</p>
-        `
-      }
-    </section>
-  `;
 }
 
 // The id lives in the token's data, so the store cannot look it up and this walks pages by offset. An invitation
@@ -336,14 +399,303 @@ async function findInvitation(
   }
 }
 
-// A row of the danger zone: what the action does, then its button, which names it.
-function dangerRow(text: string, button: Html): Html {
+/** The two views of the users list: who has an account, and who is invited to make one. */
+function userTabs(context: Context, view: "members" | "invitations", members: number, invitations: number): Html {
+  const { t } = context;
+  return tabs({
+    label: t("users.views"),
+    items: [
+      {
+        href: "/admin/users",
+        label: t("users.members"),
+        count: members,
+        icon: "ic-phosphor-users",
+        isCurrent: view === "members",
+      },
+      {
+        href: "/admin/users?view=invitations",
+        label: t("users.invitations"),
+        count: invitations,
+        icon: "ic-phosphor-envelope-simple",
+        isCurrent: view === "invitations",
+      },
+    ],
+  });
+}
+
+function listActions(context: Context, canInvite: boolean): Html {
+  const { t } = context;
   return html`
-    <div class="row">
-      <p class="row-text">${text}</p>
-      <div class="row-end">${button}</div>
-    </div>
+    ${
+      canInvite &&
+      button({ label: t("users.invite"), icon: "ic-phosphor-envelope-simple", href: "/admin/users/invite" })
+    }
+    ${
+      context.permissions.has("users:write") &&
+      button({ label: t("users.new"), icon: "ic-phosphor-plus", kind: "primary", href: "/admin/users/new" })
+    }
   `;
+}
+
+// The invitations still waiting, a page at a time. Their addresses are shown to `users:read`, which sees every
+// user's address anyway.
+async function invitationsView(context: Context, members: number, canInvite: boolean): Promise<Response> {
+  const { t } = context;
+  const { store } = context.services;
+  const pageIndex = pageNumber(context);
+  const { items: pending, total } = await pendingInvitations(
+    store,
+    { limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE },
+    context.now,
+  );
+  const [mine, roles] = await Promise.all([actorRoles(context), store.roles.list()]);
+  const inviterIds = [...new Set(pending.map(({ invitation }) => invitation.invitedBy ?? ""))];
+  const found = await Promise.all(inviterIds.map((id) => store.users.findById(id)));
+  const inviters = new Map(inviterIds.map((id, index) => [id, found[index]?.user]));
+  const dialogs: Html[] = [];
+  const rows = pending.map(({ invitation }) => {
+    const granted = roles.filter((role) => invitation.roles.includes(role.id));
+    const canRevoke = context.permissions.has("users:write") && mayGrant(mine, granted);
+    const inviter = inviters.get(invitation.invitedBy ?? "");
+    const dialogId = `revoke-${invitation.id}`;
+    if (canRevoke) {
+      dialogs.push(
+        dialog(context, {
+          id: dialogId,
+          title: t("users.revokeTitle", { email: invitation.email }),
+          description: t("users.revokeText"),
+          action: `/admin/users/invitations/${invitation.id}/revoke`,
+          actions: button({ label: t("users.revokeInvitation"), kind: "destructive", type: "submit" }),
+        }),
+      );
+    }
+    return html`
+      <tr>
+        <td class="cell-grow">
+          <div class="identity">
+            ${tile("ic-phosphor-envelope-simple", "neutral")}
+            <span class="cell-truncate cell-strong">${invitation.email}</span>
+          </div>
+        </td>
+        <td class="col-optional cell-nowrap">
+          ${
+            inviter === undefined
+              ? html`
+                  <span class="hint">${t("users.deletedUser")}</span>
+                `
+              : html`
+                  <span class="inviter">${avatar(inviter.id, displayName(inviter), "xs")} ${displayName(inviter)}</span>
+                `
+          }
+        </td>
+        <td>
+          ${
+            granted.length === 0
+              ? html`
+                  <span class="hint">—</span>
+                `
+              : html`
+                  <span class="badges">
+                    ${granted.map(
+                      (role) => html`
+                        <span class="badge">${roleName(context, role)}</span>
+                      `,
+                    )}
+                  </span>
+                `
+          }
+        </td>
+        <td class="cell-nowrap col-optional hint">${time(context, invitation.expiresAt)}</td>
+        <td class="cell-actions">
+          ${
+            canRevoke &&
+            dialogTrigger({
+              dialog: dialogId,
+              href: `/admin/users/invitations/${invitation.id}/revoke`,
+              label: t("users.revokeInvitation"),
+              kind: "destructive-quiet",
+              size: "sm",
+            })
+          }
+        </td>
+      </tr>
+    `;
+  });
+  return adminPage(context, {
+    title: t("users.title"),
+    description: t("users.summary"),
+    section: "users",
+    actions: listActions(context, canInvite),
+    tabs: userTabs(context, "invitations", members, total),
+    body:
+      rows.length === 0
+        ? emptyState({
+            illustration: emptyInvitations(),
+            title: t("users.noInvitations"),
+            text: t("users.noInvitationsText"),
+            action: canInvite
+              ? button({
+                  label: t("users.inviteSomeone"),
+                  icon: "ic-phosphor-envelope-simple",
+                  href: "/admin/users/invite",
+                })
+              : undefined,
+          })
+        : html`
+            ${table(
+              t("users.invitations"),
+              [
+                t("common.email"),
+                { label: t("users.invitedBy"), class: "col-optional" },
+                t("users.roles"),
+                { label: t("users.invitationExpires"), class: "col-optional" },
+                { label: t("users.invitationAction"), class: "cell-actions" },
+              ],
+              rows,
+              "",
+            )}
+            ${pager(context, total)} ${dialogs}
+          `,
+  });
+}
+
+// A device's icon, from what its browser says it runs on.
+function deviceIcon(os: string | undefined): Html {
+  return os === "iOS" || os === "Android"
+    ? tile("ic-phosphor-device-mobile", "neutral")
+    : tile("ic-phosphor-desktop", "neutral");
+}
+
+// What an audit entry is about, at a glance.
+const ACTIVITY_ICONS: Readonly<Record<string, string>> = {
+  "user.signed_in": "ic-phosphor-sign-in",
+  "user.signed_out": "ic-phosphor-sign-out",
+  "user.sessions_ended": "ic-phosphor-sign-out",
+  "user.other_sessions_ended": "ic-phosphor-sign-out",
+  "user.created": "ic-phosphor-user-plus",
+  "user.registered": "ic-phosphor-user-plus",
+  "user.roles_changed": "ic-phosphor-identification-badge",
+  "user.password_link_created": "ic-phosphor-link",
+  "user.disabled": "ic-phosphor-prohibit",
+  "user.enabled": "ic-phosphor-user-check",
+  "user.mfa_reset": "ic-phosphor-shield-slash",
+  user: "ic-phosphor-user",
+  app: "ic-phosphor-squares-four",
+  consent: "ic-phosphor-handshake",
+  role: "ic-phosphor-identification-badge",
+  settings: "ic-phosphor-gear-six",
+};
+
+type ActionKey = `audit.actions.${string}`;
+
+// The sentence key of an action the dictionaries describe, or `undefined` for one they don't, which shows its code.
+function actionKey(action: string): ActionKey | undefined {
+  const [group = "", name = "", ...rest] = action.split(".");
+  const sentences: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> = en.audit.actions;
+  return rest.length === 0 && Object.hasOwn(sentences, group) && Object.hasOwn(sentences[group] ?? {}, name)
+    ? `audit.actions.${group}.${name}`
+    : undefined;
+}
+
+// The user's newest audit entries, as sentences, for an admin who may read the audit log.
+async function recentActivity(context: Context, user: User): Promise<Html | false> {
+  const { t } = context;
+  const { store } = context.services;
+  if (!context.permissions.has("audit:read")) {
+    return false;
+  }
+  const { items } = await store.audit.list({ subjectId: user.id, limit: ACTIVITY_SHOWN, offset: 0 });
+  const otherIds = [
+    ...new Set(
+      items.flatMap((entry) => [
+        ...(entry.actor.type === "user" && entry.actor.id !== user.id ? [entry.actor.id] : []),
+        ...(entry.targetType === "user" && entry.targetId !== undefined && entry.targetId !== user.id
+          ? [entry.targetId]
+          : []),
+      ]),
+    ),
+  ];
+  // Apps by name for an admin who may see them, such as the one a consent gave access to.
+  const appIds = context.permissions.has("apps:read")
+    ? [
+        ...new Set(
+          items.flatMap((entry) =>
+            entry.targetType === "app" && entry.targetId !== undefined ? [entry.targetId] : [],
+          ),
+        ),
+      ]
+    : [];
+  const [others, apps] = await Promise.all([
+    Promise.all(otherIds.map((id) => store.users.findById(id))),
+    Promise.all(appIds.map((id) => store.apps.find(id))),
+  ]);
+  const names = new Map<string, string>([[user.id, displayName(user)]]);
+  for (const found of others) {
+    if (found !== undefined) {
+      names.set(found.user.id, displayName(found.user));
+    }
+  }
+  for (const app of apps) {
+    if (app !== undefined) {
+      names.set(app.clientId, app.name);
+    }
+  }
+  const named = (id: string): Html => {
+    const name = names.get(id);
+    return name === undefined
+      ? html`
+          <code class="code recent-id" title="${id}">${id}</code>
+        `
+      : html`
+          <strong class="recent-name">${name}</strong>
+        `;
+  };
+  const entryText = (entry: AuditEntry): Html => {
+    const actor =
+      entry.actor.type === "user"
+        ? named(entry.actor.id)
+        : html`
+            <strong class="recent-name">${t(`audit.actors.${entry.actor.type}`)}</strong>
+          `;
+    const target = entry.targetId === undefined ? t("audit.unknownTarget") : named(entry.targetId);
+    const key = actionKey(entry.action);
+    return key === undefined
+      ? html`
+          ${actor}
+          <code class="code">${entry.action}</code>
+        `
+      : phrase((values) => t(key as Parameters<typeof t>[0], values), { actor, target }).markup;
+  };
+  return section({
+    id: "user-activity",
+    title: t("users.activity"),
+    icon: "ic-phosphor-clock-counter-clockwise",
+    action: button({
+      label: t("users.activityAll"),
+      kind: "ghost",
+      size: "sm",
+      href: `/admin/audit?subject=${user.id}`,
+    }),
+    body:
+      items.length === 0
+        ? emptyState({ icon: "ic-phosphor-scroll", title: t("users.noActivity"), isCompact: true })
+        : html`
+            <ol class="recent-list">
+              ${items.map(
+                (entry) => html`
+                  <li class="recent-item">
+                    <i
+                      class="recent-icon ${ACTIVITY_ICONS[entry.action] ?? ACTIVITY_ICONS[entry.action.split(".")[0] ?? ""] ?? "ic-phosphor-dot-outline"}"
+                      aria-hidden="true"
+                    ></i>
+                    <span class="recent-text">${entryText(entry)}</span>
+                    <span class="recent-time">${time(context, entry.at)}</span>
+                  </li>
+                `,
+              )}
+            </ol>
+          `,
+  });
 }
 
 async function userPage(
@@ -360,6 +712,7 @@ async function userPage(
   const isSelf = user.id === self.id;
   const canChangeRoles = canChange && (!isSelf || mayTakeRoles(mine));
   const errors = state.errors ?? {};
+  const name = displayName(user);
   const [roles, sessions, lifetimes, factor] = await Promise.all([
     store.roles.list(),
     store.sessions.listForUser(user.id),
@@ -368,47 +721,155 @@ async function userPage(
   ]);
   const now = context.now;
   const liveSessions = sessions.filter((session) => isSessionLive(session, lifetimes, now) && session.level === "full");
+  const days = PASSWORD_LINK_SECONDS / 86_400;
 
-  const facts = html`
-    <dl class="rows facts">
-      ${
-        !canChange &&
-        html`
-          <div class="row">
-            <dt class="row-title">${t("common.email")}</dt>
-            <dd>
-              ${user.email}
-              ${
-                user.isEmailVerified &&
-                html`
-                  <span class="badge success">${t("users.verified")}</span>
-                `
-              }
-            </dd>
-          </div>
-        `
-      }
-      <div class="row">
-        <dt class="row-title">${t("users.created")}</dt>
-        <dd>${time(context, user.createdAt)}</dd>
-      </div>
-      <div class="row">
-        <dt class="row-title">${t("users.lastSignIn")}</dt>
-        <dd>${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}</dd>
-      </div>
-      <div class="row">
-        <dt class="row-title">${t("users.id")}</dt>
-        <dd><code class="code">${user.id}</code></dd>
-      </div>
-    </dl>
-  `;
+  // Routine actions first, then what signs them out or weakens their sign-in, and removing them last, apart.
+  const items: MenuItem[] = [];
+  const dialogs: Html[] = [];
+  if (canChange) {
+    items.push({
+      kind: "dialog",
+      dialog: "user-password-link",
+      href: `/admin/users/${user.id}/password-link`,
+      label: t("users.createLink"),
+      icon: "ic-phosphor-link",
+    });
+    dialogs.push(
+      dialog(context, {
+        id: "user-password-link",
+        title: t("users.linkDialogTitle"),
+        description: t("users.linkHint", { days }),
+        action: `/admin/users/${user.id}/password-link`,
+        actions: button({ label: t("users.createLink"), icon: "ic-phosphor-link", kind: "primary", type: "submit" }),
+      }),
+    );
+    if (!isSelf && user.status !== "active") {
+      items.push({
+        kind: "post",
+        action: `/admin/users/${user.id}/status`,
+        fields: { status: "active" },
+        label: t("users.enable"),
+        icon: "ic-phosphor-user-check",
+      });
+    }
+    items.push({ kind: "separator" });
+    items.push({
+      kind: "dialog",
+      dialog: "user-end-sessions",
+      href: `/admin/users/${user.id}/sessions/end`,
+      label: t("users.endSessions"),
+      icon: "ic-phosphor-sign-out",
+    });
+    dialogs.push(
+      dialog(context, {
+        id: "user-end-sessions",
+        title: t("users.endSessionsTitle", { name }),
+        description: t("users.endSessionsHint"),
+        action: `/admin/users/${user.id}/sessions/end`,
+        actions: button({
+          label: t("users.endSessions"),
+          icon: "ic-phosphor-sign-out",
+          kind: "destructive",
+          type: "submit",
+        }),
+      }),
+    );
+    if (factor !== undefined) {
+      items.push({
+        kind: "dialog",
+        dialog: "user-remove-mfa",
+        href: `/admin/users/${user.id}/mfa/remove`,
+        label: t("users.removeMfa"),
+        icon: "ic-phosphor-shield-slash",
+      });
+      dialogs.push(
+        dialog(context, {
+          id: "user-remove-mfa",
+          title: t("users.removeMfaTitle", { name }),
+          description: t("users.removeMfaHint"),
+          action: `/admin/users/${user.id}/mfa/remove`,
+          actions: button({
+            label: t("users.removeMfa"),
+            icon: "ic-phosphor-shield-slash",
+            kind: "destructive",
+            type: "submit",
+          }),
+        }),
+      );
+    }
+    if (!isSelf && user.status === "active") {
+      items.push({
+        kind: "dialog",
+        dialog: "user-disable",
+        href: `/admin/users/${user.id}/status`,
+        label: t("users.disable"),
+        icon: "ic-phosphor-prohibit",
+      });
+      dialogs.push(
+        dialog(context, {
+          id: "user-disable",
+          title: t("users.disableTitle", { name }),
+          description: t("users.disableHint"),
+          action: `/admin/users/${user.id}/status`,
+          body: html`
+            <input type="hidden" name="status" value="disabled" />
+          `,
+          actions: button({
+            label: t("users.disable"),
+            icon: "ic-phosphor-prohibit",
+            kind: "destructive",
+            type: "submit",
+          }),
+        }),
+      );
+    }
+    if (!isSelf) {
+      items.push({ kind: "separator" });
+      items.push({
+        kind: "dialog",
+        dialog: "user-delete",
+        href: `/admin/users/${user.id}/delete`,
+        label: t("users.delete"),
+        icon: "ic-phosphor-trash",
+        isDestructive: true,
+      });
+      dialogs.push(
+        dialog(context, {
+          id: "user-delete",
+          title: t("users.deleteTitle", { email: user.email }),
+          description: t("users.deleteIntro"),
+          action: `/admin/users/${user.id}/delete`,
+          actions: button({ label: t("users.delete"), icon: "ic-phosphor-trash", kind: "destructive", type: "submit" }),
+        }),
+      );
+    }
+  }
+
+  const disabledNotice =
+    user.status === "disabled" &&
+    alert({
+      intent: "warning",
+      title: t("users.disabledTitle"),
+      text: t("users.disabledText"),
+      action:
+        canChange && !isSelf
+          ? html`
+              <form method="post" action="/admin/users/${user.id}/status">
+                ${csrfField(context)}
+                <input type="hidden" name="status" value="active" />
+                ${button({ label: t("users.enable"), icon: "ic-phosphor-user-check", size: "sm", type: "submit" })}
+              </form>
+            `
+          : undefined,
+    });
 
   const profile =
     canChange &&
-    group(
-      "user-profile",
-      t("users.profile"),
-      html`
+    section({
+      id: "user-profile",
+      title: t("users.profile"),
+      icon: "ic-phosphor-user",
+      body: html`
         <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
           ${csrfField(context)}
           ${field({
@@ -431,202 +892,120 @@ async function userPage(
             maxLength: MAX_NAME_LENGTH,
             isRequired: false,
           })}
-          <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+          <div class="form-actions">${button({ label: t("common.save"), kind: "primary", type: "submit" })}</div>
         </form>
       `,
-    );
+    });
 
-  const roleSection = group(
-    "user-roles",
-    t("users.roles"),
-    canChangeRoles
+  const roleSection = section({
+    id: "user-roles",
+    title: t("users.roles"),
+    icon: "ic-phosphor-identification-badge",
+    body: canChangeRoles
       ? html`
           <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
             ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
-            <div class="form-actions">
-              <button class="btn primary" type="submit">${t("users.saveRoles")}</button>
-            </div>
+            <div class="form-actions">${button({ label: t("users.saveRoles"), kind: "primary", type: "submit" })}</div>
           </form>
         `
-      : html`
-          <div class="rows">
-            <p class="row text-body">
-              ${
-                target.roles.length === 0
-                  ? t("users.noRoles")
-                  : target.roles.map((role) => roleName(context, role)).join(", ")
-              }
-            </p>
-          </div>
-        `,
-  );
-
-  // Routine: what helps someone back in. Their two-step state, and for an admin who may change them, a password link,
-  // and enabling a disabled user.
-  const signIn = group(
-    "user-sign-in",
-    t("users.signIn"),
-    html`
-      <div class="rows">
-        ${row(
-          t("users.mfa"),
-          false,
-          html`
-            <span class="row-value">${factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff")}</span>
-          `,
-        )}
-        ${
-          canChange &&
-          !isSelf &&
-          user.status !== "active" &&
-          row(
-            statusLabel(context, user.status),
-            t("users.enableHint"),
-            html`
-              <form method="post" action="/admin/users/${user.id}/status">
-                ${csrfField(context)}
-                <input type="hidden" name="status" value="active" />
-                <button class="btn secondary" type="submit">${t("users.enable")}</button>
-              </form>
-            `,
-          )
-        }
-        ${
-          canChange &&
-          row(
-            t("users.link"),
-            t("users.linkHint", { days: PASSWORD_LINK_SECONDS / 86_400 }),
-            html`
-              <form method="post" action="/admin/users/${user.id}/password-link">
-                ${csrfField(context)}
-                <button class="btn secondary" type="submit">${t("users.createLink")}</button>
-              </form>
-            `,
-          )
-        }
-      </div>
-    `,
-  );
-
-  // Destructive: what signs them out, weakens their sign-in, or removes them, last and apart from the rest.
-  const danger =
-    canChange &&
-    group(
-      "user-danger",
-      t("users.dangerZone"),
-      html`
-        <div class="rows danger-rows">
-          ${dangerRow(
-            t("users.endSessionsHint"),
-            html`
-              <form method="post" action="/admin/users/${user.id}/sessions/end">
-                ${csrfField(context)}
-                <button class="btn destructive ghost edged" type="submit">${t("users.endSessions")}</button>
-              </form>
-            `,
-          )}
-          ${
-            factor !== undefined &&
-            dangerRow(
-              t("users.removeMfaHint"),
-              html`
-                <form method="post" action="/admin/users/${user.id}/mfa/remove">
-                  ${csrfField(context)}
-                  <button class="btn destructive ghost edged" type="submit">${t("users.removeMfa")}</button>
-                </form>
-              `,
-            )
-          }
-          ${
-            !isSelf &&
-            user.status === "active" &&
-            dangerRow(
-              t("users.disableHint"),
-              html`
-                <form method="post" action="/admin/users/${user.id}/status">
-                  ${csrfField(context)}
-                  <input type="hidden" name="status" value="disabled" />
-                  <button class="btn destructive ghost edged" type="submit">${t("users.disable")}</button>
-                </form>
-              `,
-            )
-          }
-          ${
-            !isSelf &&
-            dangerRow(
-              t("users.deleteHint"),
-              html`
-                <a class="btn destructive ghost edged" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
-              `,
-            )
-          }
-        </div>
-      `,
-    );
-
-  const sessionRows = liveSessions.map((session) => {
-    const { browser, os } = parseUserAgent(session.userAgent);
-    const device =
-      browser !== undefined && os !== undefined
-        ? t("account.deviceOn", { browser, os })
-        : (browser ?? os ?? t("account.unknownDevice"));
-    return html`
-      <tr>
-        <td class="cell-grow">
-          <span class="cell-truncate" title="${session.userAgent ?? ""}">${device}</span>
-        </td>
-        <td class="cell-nowrap">${time(context, session.lastSeenAt)}</td>
-        <td class="cell-nowrap col-optional">${time(context, session.createdAt)}</td>
-        <td class="cell-nowrap col-optional">${session.ip ?? "—"}</td>
-      </tr>
-    `;
+      : roleList(context, target.roles, canChange && isSelf ? t("users.ownRoles") : undefined),
   });
 
+  const sessionSection = section({
+    id: "user-sessions",
+    title: t("users.sessions"),
+    icon: "ic-phosphor-devices",
+    body:
+      liveSessions.length === 0
+        ? emptyState({ illustration: emptySessions(), title: t("users.noSessions"), isCompact: true })
+        : html`
+            <ul class="session-list">
+              ${liveSessions.map((session) => {
+                const { browser, os } = parseUserAgent(session.userAgent);
+                const device =
+                  browser !== undefined && os !== undefined
+                    ? t("account.deviceOn", { browser, os })
+                    : (browser ?? os ?? t("account.unknownDevice"));
+                return html`
+                  <li class="session-item">
+                    ${deviceIcon(os)}
+                    <span class="session-text">
+                      <span class="session-device" title="${session.userAgent ?? ""}">${device}</span>
+                      <span class="session-meta">
+                        ${
+                          phrase((values) => t("users.sessionSeenAt", { when: values["when"] ?? "" }), {
+                            when: time(context, session.lastSeenAt),
+                          }).markup
+                        }
+                        ${
+                          session.ip !== undefined &&
+                          html`
+                            <span aria-hidden="true">·</span>
+                            <span class="mono">${session.ip}</span>
+                          `
+                        }
+                      </span>
+                    </span>
+                  </li>
+                `;
+              })}
+            </ul>
+          `,
+  });
+
+  const rail = propertyList([
+    { label: t("users.statusLabel"), icon: "ic-phosphor-circle-half", value: statusLabel(context, user.status) },
+    { label: t("common.email"), icon: "ic-phosphor-envelope-simple", value: user.email },
+    {
+      label: t("users.verified"),
+      icon: "ic-phosphor-seal-check",
+      value: user.isEmailVerified ? t("users.verifiedYes") : t("users.verifiedNo"),
+    },
+    {
+      label: t("users.mfa"),
+      icon: "ic-phosphor-shield-check",
+      value: factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff"),
+    },
+    { label: t("users.created"), icon: "ic-phosphor-calendar-blank", value: time(context, user.createdAt) },
+    {
+      label: t("users.lastSignIn"),
+      icon: "ic-phosphor-sign-in",
+      value: user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt),
+    },
+    {
+      label: t("users.id"),
+      icon: "ic-phosphor-fingerprint",
+      isMono: true,
+      value: html`
+        <span class="rail-id">
+          <code class="code">${user.id}</code>
+          ${copyButton(context, user.id, { isIconOnly: true })}
+        </span>
+      `,
+    },
+  ]);
+
   return adminPage(context, {
-    title: user.name === "" ? user.email : user.name,
-    lead: avatar(user.id, user.name || user.email, "lg"),
-    description: html`
-      <span class="identity-line">
-        ${
-          user.name !== "" &&
-          html`
-            <span>${user.email}</span>
-          `
-        }
-        ${statusLabel(context, user.status)}
-      </span>
-    `,
+    title: name,
+    lead: avatar(user.id, name, "lg"),
+    badge: statusLabel(context, user.status),
+    description: user.name === "" ? undefined : user.email,
     back: { href: "/admin/users", label: t("users.title") },
-    actions: context.permissions.has("audit:read")
-      ? html`
-          <a class="btn secondary" href="/admin/audit?subject=${user.id}">
-            <i class="ic-phosphor-scroll" aria-hidden="true"></i>
-            ${t("users.auditLink")}
-          </a>
-        `
-      : undefined,
+    actions:
+      items.length === 0
+        ? undefined
+        : menu(context, { id: "user-actions", label: t("common.moreActions"), align: "end", items }),
     section: "users",
-    isWide: false,
     status: state.status,
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
     body: html`
-      ${facts} ${profile} ${roleSection} ${signIn}
-      ${group(
-        "user-sessions",
-        t("users.sessions"),
-        table(
-          t("users.sessions"),
-          [
-            t("users.sessionBrowser"),
-            t("users.sessionSeen"),
-            { label: t("users.sessionStarted"), class: "col-optional" },
-            { label: t("users.sessionIp"), class: "col-optional" },
-          ],
-          sessionRows,
-          t("users.noSessions"),
-        ),
-      )}
-      ${danger}
+      ${detailLayout({
+        main: html`
+          ${disabledNotice} ${profile} ${roleSection} ${sessionSection} ${await recentActivity(context, user)}
+        `,
+        rail,
+      })}
+      ${dialogs}
     `,
   });
 }
@@ -642,6 +1021,29 @@ function withTarget(handle: (context: Context, target: Target) => Promise<Respon
   };
 }
 
+// The page that asks before acting on a user, for a browser without the script, whose dialog asks in place.
+function userConfirm(
+  context: Context,
+  user: User,
+  options: {
+    readonly title: string;
+    readonly text: string;
+    readonly path: string;
+    readonly fields?: Readonly<Record<string, string>>;
+    readonly submit: { readonly label: string; readonly icon: string; readonly isDestructive: boolean };
+  },
+): Response {
+  return confirmPage(context, {
+    title: options.title,
+    section: "users",
+    back: { href: `/admin/users/${user.id}`, label: displayName(user) },
+    text: options.text,
+    action: `/admin/users/${user.id}/${options.path}`,
+    fields: options.fields,
+    submit: options.submit,
+  });
+}
+
 /** `/admin/users`: list, create, and manage users. */
 export const userRoutes: readonly AppRoute[] = [
   {
@@ -654,53 +1056,71 @@ export const userRoutes: readonly AppRoute[] = [
       const search = (context.url.searchParams.get("q") ?? "").trim().slice(0, MAX_SEARCH_LENGTH);
       const pageIndex = pageNumber(context);
       const { store } = context.services;
+      const canInvite = context.permissions.has("users:write") && (await mailSettings(context.services)) !== undefined;
+      if (context.url.searchParams.get("view") === "invitations") {
+        const everyone = await store.users.list({ search: "", roleId: undefined, limit: 1, offset: 0 });
+        return invitationsView(context, everyone.total, canInvite);
+      }
       const roles = await store.roles.list();
       const roleId = roles.find((role) => role.id === context.url.searchParams.get("role"))?.id;
-      const found = await store.users.list({ search, roleId, limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE });
-      const canInvite = context.permissions.has("users:write") && (await mailSettings(context.services)) !== undefined;
-      const invitations = await invitationList(context);
+      const isFiltered = search !== "" || roleId !== undefined;
+      const [found, everyone, invitations] = await Promise.all([
+        store.users.list({ search, roleId, limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE }),
+        isFiltered ? store.users.list({ search: "", roleId: undefined, limit: 1, offset: 0 }) : undefined,
+        pendingInvitations(store, { limit: 1, offset: 0 }, context.now),
+      ]);
       const rows = found.items.map(
         (user) => html`
           <tr>
             <td class="cell-grow">
               <div class="identity">
-                ${avatar(user.id, user.name || user.email)}
-                <div class="cell-main">
+                ${avatar(user.id, displayName(user))}
+                <div class="cell-main cell-inline">
                   <a class="row-link stretched" href="/admin/users/${user.id}">${user.name || user.email}</a>
                   ${
                     user.name !== "" &&
                     html`
-                      <span class="hint">${user.email}</span>
+                      <span class="hint cell-truncate">${user.email}</span>
                     `
                   }
                 </div>
               </div>
             </td>
             <td class="cell-nowrap">${statusLabel(context, user.status)}</td>
-            <td class="cell-nowrap col-optional">
+            <td class="cell-nowrap col-optional hint">
               ${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}
             </td>
+            <td class="cell-chevron" aria-hidden="true"><i class="ic-phosphor-caret-right"></i></td>
           </tr>
         `,
       );
+      const clear = button({
+        label: t("users.clearFilters"),
+        icon: "ic-phosphor-x",
+        kind: "ghost",
+        href: "/admin/users",
+      });
+      const empty = isFiltered
+        ? emptyState({
+            illustration: emptySearch(),
+            title: t("users.noMatchTitle"),
+            text: t("users.noMatchText"),
+            action: clear,
+          })
+        : emptyState({
+            illustration: emptyUsers(),
+            title: t("users.noneTitle"),
+            text: t("users.noneText"),
+            action: context.permissions.has("users:write")
+              ? button({ label: t("users.new"), icon: "ic-phosphor-plus", kind: "primary", href: "/admin/users/new" })
+              : undefined,
+          });
       return adminPage(context, {
         title: t("users.title"),
         section: "users",
         description: t("users.summary"),
-        actions: html`
-          ${
-            canInvite &&
-            html`
-              <a class="btn secondary" href="/admin/users/invite">${t("users.invite")}</a>
-            `
-          }
-          ${
-            context.permissions.has("users:write") &&
-            html`
-              <a class="btn primary" href="/admin/users/new">${t("users.new")}</a>
-            `
-          }
-        `,
+        actions: listActions(context, canInvite),
+        tabs: userTabs(context, "members", (everyone ?? found).total, invitations.total),
         body: html`
           <form class="toolbar" method="get" action="/admin/users" role="search">
             <label class="visually-hidden" for="field-q">${t("users.search")}</label>
@@ -717,7 +1137,7 @@ export const userRoutes: readonly AppRoute[] = [
               />
             `)}
             <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
-            <select class="select" id="field-role" name="role">
+            <select class="select" id="field-role" name="role" data-autosubmit>
               <option value="">${t("users.anyRole")}</option>
               ${roles.map(
                 (role) => html`
@@ -735,15 +1155,27 @@ export const userRoutes: readonly AppRoute[] = [
                 `,
               )}
             </select>
-            <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
+            <button class="btn secondary" type="submit" data-hide-with-script>${t("users.searchSubmit")}</button>
+            ${isFiltered && found.items.length > 0 && clear}
           </form>
-          ${table(
-            t("users.title"),
-            [t("common.name"), t("users.statusLabel"), { label: t("users.lastSignIn"), class: "col-optional" }],
-            rows,
-            search === "" && roleId === undefined ? t("users.none") : t("users.noMatch"),
-          )}
-          ${pager(context, found.total)} ${invitations}
+          ${
+            rows.length === 0
+              ? empty
+              : html`
+                  ${table(
+                    t("users.title"),
+                    [
+                      t("common.name"),
+                      t("users.statusLabel"),
+                      { label: t("users.lastSignIn"), class: "col-optional" },
+                      { label: "", class: "cell-chevron" },
+                    ],
+                    rows,
+                    "",
+                  )}
+                  ${pager(context, found.total)}
+                `
+          }
         `,
       });
     },
@@ -810,7 +1242,7 @@ export const userRoutes: readonly AppRoute[] = [
           status: 409,
         });
       }
-      return passwordLinkPage(context, user, t("users.createdTitle"));
+      return passwordLinkPage(context, user, true);
     },
   },
   {
@@ -821,6 +1253,9 @@ export const userRoutes: readonly AppRoute[] = [
     async handle(context) {
       if ((await mailSettings(context.services)) === undefined) {
         return inviteNeedsMail(context);
+      }
+      if (context.url.searchParams.get("sent") === "1") {
+        return inviteSentPage(context);
       }
       return invitePage(context, await context.services.store.roles.list(), await actorRoles(context), {});
     },
@@ -861,7 +1296,34 @@ export const userRoutes: readonly AppRoute[] = [
       };
       // The same for an address that has an account, which is told so by email (invariant 3).
       afterResponse(context, "invitation_failed", () => mailAccountLink(context, settings, request));
-      return redirect("/admin/users?done=invited");
+      return redirect("/admin/users/invite?sent=1");
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/users/invitations/:id/revoke",
+    access: { permission: "users:write" },
+    recent: true,
+    async handle(context) {
+      const { t } = context;
+      const { store } = context.services;
+      const id = context.params["id"] ?? "";
+      const found = await findInvitation(context, id);
+      if (found === undefined) {
+        return notFound(context);
+      }
+      const granted = (await store.roles.list()).filter((role) => found.invitation.roles.includes(role.id));
+      if (!mayGrant(await actorRoles(context), granted)) {
+        return forbidden(context);
+      }
+      return confirmPage(context, {
+        title: t("users.revokeTitle", { email: found.invitation.email }),
+        section: "users",
+        back: { href: "/admin/users?view=invitations", label: t("users.invitations") },
+        text: t("users.revokeText"),
+        action: `/admin/users/invitations/${id}/revoke`,
+        submit: { label: t("users.revokeInvitation"), icon: "ic-phosphor-x", isDestructive: true },
+      });
     },
   },
   {
@@ -886,7 +1348,7 @@ export const userRoutes: readonly AppRoute[] = [
         context.now,
         auditBy(context, "user.invitation_revoked", { type: "invitation", id }),
       );
-      return redirect("/admin/users?done=invitationRevoked");
+      return redirect("/admin/users?view=invitations&done=invitationRevoked");
     },
   },
   {
@@ -984,6 +1446,31 @@ export const userRoutes: readonly AppRoute[] = [
     }),
   },
   {
+    method: "GET",
+    path: "/admin/users/:id/status",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { t } = context;
+      const { user } = target;
+      if (user.id === admin(context).user.id) {
+        return forbidden(context);
+      }
+      const isActive = user.status === "active";
+      return userConfirm(context, user, {
+        title: isActive
+          ? t("users.disableTitle", { name: displayName(user) })
+          : t("users.enableTitle", { name: displayName(user) }),
+        text: isActive ? t("users.disableHint") : t("users.enableHint"),
+        path: "status",
+        fields: { status: isActive ? "disabled" : "active" },
+        submit: isActive
+          ? { label: t("users.disable"), icon: "ic-phosphor-prohibit", isDestructive: true }
+          : { label: t("users.enable"), icon: "ic-phosphor-user-check", isDestructive: false },
+      });
+    }),
+  },
+  {
     method: "POST",
     path: "/admin/users/:id/status",
     access: { permission: "users:write" },
@@ -1014,6 +1501,21 @@ export const userRoutes: readonly AppRoute[] = [
     }),
   },
   {
+    method: "GET",
+    path: "/admin/users/:id/sessions/end",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { t } = context;
+      return userConfirm(context, target.user, {
+        title: t("users.endSessionsTitle", { name: displayName(target.user) }),
+        text: t("users.endSessionsHint"),
+        path: "sessions/end",
+        submit: { label: t("users.endSessions"), icon: "ic-phosphor-sign-out", isDestructive: true },
+      });
+    }),
+  },
+  {
     method: "POST",
     path: "/admin/users/:id/sessions/end",
     access: { permission: "users:write" },
@@ -1028,6 +1530,21 @@ export const userRoutes: readonly AppRoute[] = [
         ),
       );
       return redirect(`/admin/users/${user.id}?done=sessionsEnded`);
+    }),
+  },
+  {
+    method: "GET",
+    path: "/admin/users/:id/mfa/remove",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { t } = context;
+      return userConfirm(context, target.user, {
+        title: t("users.removeMfaTitle", { name: displayName(target.user) }),
+        text: t("users.removeMfaHint"),
+        path: "mfa/remove",
+        submit: { label: t("users.removeMfa"), icon: "ic-phosphor-shield-slash", isDestructive: true },
+      });
     }),
   },
   {
@@ -1047,11 +1564,26 @@ export const userRoutes: readonly AppRoute[] = [
     }),
   },
   {
+    method: "GET",
+    path: "/admin/users/:id/password-link",
+    access: { permission: "users:write" },
+    recent: true,
+    handle: withTarget(async (context, target) => {
+      const { t } = context;
+      return userConfirm(context, target.user, {
+        title: t("users.linkDialogTitle"),
+        text: t("users.linkHint", { days: PASSWORD_LINK_SECONDS / 86_400 }),
+        path: "password-link",
+        submit: { label: t("users.createLink"), icon: "ic-phosphor-link", isDestructive: false },
+      });
+    }),
+  },
+  {
     method: "POST",
     path: "/admin/users/:id/password-link",
     access: { permission: "users:write" },
     recent: true,
-    handle: withTarget(async (context, target) => passwordLinkPage(context, target.user, context.t("users.linkTitle"))),
+    handle: withTarget(async (context, target) => passwordLinkPage(context, target.user, false)),
   },
   {
     method: "GET",
@@ -1064,19 +1596,11 @@ export const userRoutes: readonly AppRoute[] = [
       if (user.id === admin(context).user.id) {
         return forbidden(context);
       }
-      return adminPage(context, {
+      return userConfirm(context, user, {
         title: t("users.deleteTitle", { email: user.email }),
-        section: "users",
-        back: { href: `/admin/users/${user.id}`, label: user.email },
-        isWide: false,
-        body: html`
-          <p class="text-body">${t("users.deleteIntro")}</p>
-          <form class="form-actions" method="post" action="/admin/users/${user.id}/delete">
-            ${csrfField(context)}
-            <button class="btn destructive" type="submit">${t("users.delete")}</button>
-            <a class="btn secondary ghost" href="/admin/users/${user.id}">${t("common.cancel")}</a>
-          </form>
-        `,
+        text: t("users.deleteIntro"),
+        path: "delete",
+        submit: { label: t("users.delete"), icon: "ic-phosphor-trash", isDestructive: true },
       });
     }),
   },

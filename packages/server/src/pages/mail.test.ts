@@ -37,6 +37,10 @@ async function signedInUser(app: Instance, overrides = {}) {
 }
 
 /** Asks for a reset link and reads the response before the work it left for after it runs. */
+function withoutCsrf(page: string): string {
+  return page.replaceAll(/name="csrf" value="[^"]*"/g, 'name="csrf" value=""');
+}
+
 async function askWithoutWaiting(app: Instance, email: string) {
   const browser = new Browser(app.handler);
   const page = await (await browser.get("/password/forgot")).text();
@@ -52,7 +56,8 @@ async function askWithoutWaiting(app: Instance, email: string) {
   });
   const response = await app.respondNow(request, { waitUntil: (work) => pending.push(work) });
   const mailedFirst = app.mail.length;
-  const answer = `${response.status} ${(await response.text()).replaceAll(email, "EMAIL")}`;
+  // The form to send the link again carries this browser's own CSRF token, drawn at random whatever the address.
+  const answer = `${response.status} ${withoutCsrf((await response.text()).replaceAll(email, "EMAIL"))}`;
   await Promise.all(pending);
   app.mail.length = 0;
   return { answer, deferred: pending.length, mailedFirst };
