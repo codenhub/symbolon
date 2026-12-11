@@ -1,0 +1,377 @@
+/* ---- Controls ------------------------------------------------------------------------------------------------ */
+
+/* Buttons and fields take their height, padding and text size from the package's density: its default, 40 px, on
+   focused pages, and `.compact`, 32 px, in the app (layout.ts puts the class on the body). */
+
+/* The density's small text is 12.25 px in the app and 14 px elsewhere; a small button reads at 13 px in both. */
+.btn.sm {
+  font-size: 0.8125rem;
+}
+
+/* The quiet action has a hairline; a ghost one has none until the pointer is on it. */
+.btn.secondary:not(.ghost) {
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 1px 0 light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 30%));
+}
+
+.btn.secondary.ghost {
+  color: var(--muted);
+}
+
+.btn.secondary.ghost:hover {
+  color: var(--color-text);
+  background: var(--hover);
+}
+
+/* A destructive action that is not the page's point, `.btn.destructive.ghost.edged`: quiet, in a red that reads in
+   both themes, with a red-tinged hairline. */
+.btn.destructive.ghost.edged {
+  --intent-strong: var(--danger-ink);
+  --intent-border: color-mix(in oklab, var(--danger-ink) 35%, var(--line-strong));
+}
+
+.ipt,
+.select,
+.textarea {
+  --ui-control-ink: var(--field-border);
+  background-color: var(--field);
+}
+
+/* Its `rows` sets its height, not the package's 7rem floor. */
+.textarea {
+  min-height: 0;
+  font-family: var(--font-default);
+  line-height: 1.5;
+}
+
+/* Text under 16 px makes iOS zoom into the page when a field takes focus. */
+@media (width < 48rem) {
+  .ipt,
+  .select,
+  .textarea {
+    font-size: 1rem;
+  }
+}
+
+/* ---- Surfaces ------------------------------------------------------------------------------------------------ */
+
+.card {
+  background: var(--panel);
+}
+
+.badge {
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+
+.alert {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  letter-spacing: -0.006em;
+  border-radius: var(--radius-control);
+}
+
+.alert > i[class*="ic-"] {
+  margin-top: 0.1875rem;
+}
+
+/* Tables sit in a panel; the heading row is small and quiet, and a row lights under the pointer
+   (--table-hover). */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.data-table {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.875rem;
+  letter-spacing: -0.006em;
+}
+
+.data-table th {
+  padding-block: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.data-table td {
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child > td {
+  border-bottom: 0;
+}
+
+.data-table td > form {
+  display: inline;
+}
+
+/* A cell read as one token, such as a time or an action name, that wrapping would break apart. */
+.cell-nowrap {
+  white-space: nowrap;
+}
+
+/* An identifier in a table is one token; links in a table underline only under the pointer, so a column of them
+   stays quiet. */
+.data-table .code {
+  white-space: nowrap;
+}
+
+.data-table a:not([class]) {
+  text-decoration: none;
+}
+
+.data-table a:not([class]):hover {
+  text-decoration: underline;
+}
+
+.cell-actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Two lines in one cell: the thing, then what describes it. */
+.cell-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cell-main > :first-child {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.cell-main > .hint {
+  max-width: 32rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.row-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-surface);
+}
+
+.empty > [class^="ic-"] {
+  --ic-size: 1.5rem;
+  color: var(--faint);
+}
+
+/* ---- Groups and settings rows: a titled group, and labelled rows with a value or control at the end ----------- */
+
+.page-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-inline: 0.125rem;
+}
+
+.rows {
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.875rem 1rem;
+}
+
+.row-text {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.row-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.row-text > .hint {
+  font-size: 0.8125rem;
+}
+
+.row-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row-end > form {
+  display: contents;
+}
+
+/* A form laid out in a panel with its actions after the fields. */
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* A QR code keeps its white quiet zone in a dark theme too, so a camera reads it; it shrinks on narrow screens. */
+.qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-control);
+}
+
+/* Codes to write down, such as recovery codes: a grid of them, large enough to copy by hand. */
+.code-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 1rem 1.125rem;
+  list-style: none;
+  background: var(--hover);
+  border-radius: var(--radius-control);
+}
+
+.code-list .code {
+  padding: 0;
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+  background: transparent;
+}
+
+/* ---- Table cells shared by listings (B3): a column that fills, one a narrow screen leaves out, a whole-row link -- */
+
+/* The column that takes the room the others leave, whose text ends in an ellipsis rather than widening the table. */
+.data-table .cell-grow {
+  width: 100%;
+  max-width: 0;
+}
+
+.cell-truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-grow .cell-main > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-title {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+/* A count, read down the column against the others. */
+.data-table .cell-count {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* A row's main link covers the whole row, so the row is one target under the pointer; keyboards and screen readers
+   still meet one ordinary link. */
+.data-table tbody tr:has(.stretched) {
+  position: relative;
+  cursor: pointer;
+}
+
+.data-table a.stretched::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.data-table tbody tr:has(.stretched):hover a.stretched {
+  text-decoration: none;
+}
+
+/* A column a narrow screen leaves out, so the ones that matter keep their room instead of scrolling sideways. */
+@media (width < 40rem) {
+  .data-table .col-optional {
+    display: none;
+  }
+}
+
+/* A cell whose secondary line wraps rather than ending in an ellipsis, for a description worth reading whole. */
+.cell-wrap .cell-main > .hint {
+  white-space: normal;
+}
+
+/* ---- Checkboxes ---------------------------------------------------------------------------------------------- */
+
+/* A checkbox and its label on one row: a long label wraps beside the box, never under it. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.choice > .checkbox {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}

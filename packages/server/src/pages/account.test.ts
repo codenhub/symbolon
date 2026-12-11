@@ -74,6 +74,7 @@ describe("account page", () => {
     expect(page).not.toContain("Ada <b>");
     expect(page).toContain("This device");
     expect(page).toContain("Notes");
+    expect(page).toContain("Know who you are");
     expect(page).toContain('action="/account/apps/notes/remove"');
   });
 
@@ -85,7 +86,133 @@ describe("account page", () => {
 
     expect(response.headers.get("Location")).toBe("/?done=profileSaved");
     expect((await app.store.users.findById(user.id))?.user.name).toBe("Ada");
-    expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Your profile is saved.");
+    expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Name saved.");
+  });
+
+  it("shouldSaveAndAuditAppearanceOnTheAccountAndResolveEachPreferenceIndependently_I7", async () => {
+    const app = await instance();
+    const { user, browser, other } = await twoDevices(app);
+    await app.store.settings.set("appearance", { theme: "dark", contrast: "more", motion: "reduce" });
+    const before = await (await browser.get("/")).text();
+    const inheritedTheme = before.match(
+      /<label class="theme-choice">\s*<input[^>]*value="inherit"[\s\S]*?<\/label>/,
+    )?.[0];
+    expect(inheritedTheme).toMatch(/<input[^>]*name="theme"[^>]*value="inherit"[^>]*\schecked/);
+    expect(inheritedTheme).toContain('data-preview-theme="dark"');
+    for (const field of ["contrast", "motion"]) {
+      const select = before.match(new RegExp(`<select[^>]*name="${field}"[^>]*>[\\s\\S]*?</select>`))?.[0];
+      expect(select).toMatch(/<option[^>]*value="inherit"[^>]*\sselected/);
+    }
+
+    const response = await press(browser, "/account/appearance", {
+      theme: "light",
+      contrast: "inherit",
+      motion: "system",
+    });
+
+    expect(response.status).toBe(303);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toEqual({ theme: "light", motion: "system" });
+    const auditEntries = await app.store.audit.list({
+      action: "user.updated",
+      subjectId: user.id,
+      limit: 10,
+      offset: 0,
+    });
+    expect(auditEntries.items.map((entry) => entry.details)).toEqual([{ fields: ["appearance"] }]);
+    const after = await (await other.get("/")).text();
+    expect(/<input[^>]*name="theme"[^>]*value="light"[^>]*\schecked/.test(after)).toBe(true);
+    expect(after.match(/<select[^>]*name="motion"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="system"[^>]*\sselected/,
+    );
+    const root = after.match(/<html[^>]*>/)?.[0];
+    expect(root).toContain('data-theme="light"');
+    expect(root).toContain('data-contrast="more"');
+    expect(root).not.toContain("data-motion");
+    expect((await (await other.get("/does-not-exist")).text()).match(/<html[^>]*>/)?.[0]).toBe(root);
+
+    const reset = await press(browser, "/account/appearance", {
+      theme: "inherit",
+      contrast: "inherit",
+      motion: "inherit",
+    });
+    expect(reset.status).toBe(303);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toBeUndefined();
+    expect((await (await other.get("/")).text()).match(/<html[^>]*>/)?.[0]).toContain('data-motion="reduce"');
+  });
+
+  it.each(["theme", "contrast", "motion"])("shouldRefuseAnUnknownPersonalAppearanceValueFor %s_I4", async (field) => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+    const response = await press(browser, "/account/appearance", {
+      theme: "light",
+      contrast: "standard",
+      motion: "none",
+      [field]: "unknown",
+    });
+
+    expect(response.status).toBe(400);
+    expect((await response.text()).includes(`id="field-${field}-error"`)).toBe(true);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toBeUndefined();
+  });
+
+  it("shouldEditTheNameInADialogOrInItsRowWithoutTheScript", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+
+    const page = await (await browser.get("/")).text();
+    const inRow = await (await browser.get("/?edit=name")).text();
+
+    // The row is a link to the in-row form, which the script turns into opening the dialog.
+    expect(page).toContain('href="/?edit=name"');
+    expect(page).toContain('data-dialog="edit-name"');
+    expect(page).toMatch(/<dialog[^>]*id="edit-name"[\s\S]*?action="\/account\/profile"/);
+    expect(inRow).not.toContain('id="edit-name"');
+    expect(inRow).toMatch(/<form class="settings-row account-edit" method="post" action="\/account\/profile"/);
+  });
+
+  it("shouldShowARefusedNameInItsRow", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+
+    const response = await press(browser, "/account/profile", { name: "x".repeat(201) });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("account-edit");
+  });
+
+  it("shouldAskBeforeEachChangeYetPostWithoutTheScript", async () => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+    await addApp(app);
+    await app.store.consents.save(user.id, "notes", ["openid", "profile", "email"], START, audit("consent.granted"));
+
+    const page = await (await browser.get("/")).text();
+
+    // Each button sits in a form that posts on its own, and opens a dialog that posts the same with the script.
+    for (const [action, id] of [
+      ["/account/sessions/end-others", "end-others"],
+      ["/account/apps/notes/remove", "remove-app-0"],
+    ]) {
+      expect(page).toMatch(new RegExp(`<form method="post" action="${action}">[\\s\\S]*?data-dialog="${id}"`));
+      expect(page).toMatch(new RegExp(`<dialog[^>]*id="${id}"[\\s\\S]*?action="${action}"`));
+    }
+    // Deleting the account opens a dialog that asks for the same as its page, which stays the link's target.
+    expect(page).toMatch(/href="\/account\/delete"[^>]*data-dialog="delete-account"/);
+    expect(page).toMatch(/<dialog[^>]*id="delete-account"[\s\S]*?name="confirm"[\s\S]*?name="password"/);
+  });
+
+  it("shouldSummarizeWhatAnAppSeesAndShowAnEmptyStateWithoutApps", async () => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+
+    const empty = await (await browser.get("/")).text();
+    await addApp(app);
+    await app.store.consents.save(user.id, "notes", ["openid", "profile", "email"], START, audit("consent.granted"));
+    const connected = await (await browser.get("/")).text();
+
+    expect(empty).toContain("No connected apps");
+    expect(connected).not.toContain("No connected apps");
+    expect(connected).toContain("Name, email");
   });
 });
 
@@ -124,6 +251,7 @@ describe("authenticator", () => {
 
     const { secret, codes } = await enroll(app, browser);
     expect(await (await browser.get("/")).text()).toContain("10 recovery codes left.");
+    expect(await (await browser.get("/?done=mfaEnabled")).text()).toContain("Two-step sign-in turned on.");
     const renewed = await press(browser, "/account/mfa/recovery-codes");
     const newCodes = recoveryCodesOf(await renewed.text());
 
@@ -239,7 +367,21 @@ describe("sessions and apps", () => {
     const removed = await press(browser, "/account/apps/notes/remove");
 
     expect(missing.status).toBe(404);
-    expect(removed.headers.get("Location")).toBe("/?done=appRemoved");
+    expect(removed.headers.get("Location")).toBe("/?done=appRemoved&app=notes");
     expect(await app.store.consents.find(user.id, "notes")).toBeUndefined();
+  });
+
+  it("shouldNameWhatANoticeIsAboutOnlyByNamesItKnows", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+    await addApp(app);
+    const noticeOf = async (query: string) => (await (await browser.get(`/?${query}`)).text()).replaceAll("&#39;", "'");
+
+    expect(await noticeOf("done=appRemoved&app=notes")).toContain("Notes no longer has access.");
+    expect(await noticeOf("done=appRemoved&app=elsewhere")).toContain("App access removed.");
+    expect(await noticeOf("done=sessionEnded&browser=Chrome&os=macOS")).toContain("Signed out of Chrome on macOS.");
+    const forged = await noticeOf("done=sessionEnded&browser=Call+us&os=now");
+    expect(forged).toContain("Device signed out.");
+    expect(forged).not.toContain("Call us");
   });
 });

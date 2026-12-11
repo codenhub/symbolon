@@ -8,9 +8,11 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { loginFlow } from "./authorize";
-import { csrfField, field, formAlert } from "./forms";
+import { copyButton, csrfField, field, formAlert } from "./forms";
+import { shieldCheck } from "./illustrations";
 import { errorPage, page } from "./layout";
 import { afterSignIn, signInAs } from "./login";
+import { tile } from "./ui";
 
 /** The longest code accepted: a recovery code typed with spaces fits. */
 const MAX_CODE_LENGTH = 64;
@@ -91,24 +93,46 @@ export function totpSetup(
       novalidate
     >
       ${csrfField(context)} ${options.hidden}
-      <div class="stack tight">
-        <p class="text-body">${t("mfa.scan")}</p>
-        ${qrCode(uri, t("mfa.qrLabel"))}
-      </div>
-      <div class="stack tight">
-        <p class="text-body hint">${t("mfa.typeKey")}</p>
-        <p><code class="code" id="totp-key">${key}</code></p>
-        <p class="text-body hint"><a href="${uri}">${t("mfa.openApp")}</a></p>
-      </div>
-      ${field({
-        name: "code",
-        label: t("mfa.firstCode"),
-        type: "text",
-        autocomplete: "one-time-code",
-        error: options.error,
-        maxLength: MAX_CODE_LENGTH,
-        hasFocus: options.error !== undefined,
-      })}
+      <ol class="steps">
+        <li class="step">
+          <p class="step-title">
+            <span class="step-number" aria-hidden="true">1</span>
+            ${t("mfa.scanStep")}
+          </p>
+          <p class="hint">${t("mfa.scan")}</p>
+          <div class="totp-scan">
+            <div class="qr-frame">${qrCode(uri, t("mfa.qrLabel"))}</div>
+            <a class="totp-open" href="${uri}">
+              <i class="ic-phosphor-device-mobile" aria-hidden="true"></i>
+              <span>${t("mfa.openApp")}</span>
+            </a>
+          </div>
+          <div class="totp-key-field">
+            <p class="hint">${t("mfa.typeKey")}</p>
+            <div class="totp-key">
+              <code id="totp-key">${key}</code>
+              ${copyButton(context, options.secret, { isIconOnly: true })}
+            </div>
+          </div>
+        </li>
+        <li class="step">
+          <p class="step-title">
+            <span class="step-number" aria-hidden="true">2</span>
+            ${t("mfa.codeStep")}
+          </p>
+          ${field({
+            name: "code",
+            label: t("mfa.firstCode"),
+            type: "text",
+            autocomplete: "one-time-code",
+            inputMode: "numeric",
+            isOneTimeCode: true,
+            error: options.error,
+            maxLength: MAX_CODE_LENGTH,
+            hasFocus: options.error !== undefined,
+          })}
+        </li>
+      </ol>
       <div class="form-actions">
         <button class="btn primary" type="submit">${t("mfa.turnOn")}</button>
         ${options.actions}
@@ -127,15 +151,24 @@ export function totpSetup(
  */
 export function recoveryCodeList(context: Context, codes: readonly string[]): Html {
   const { t } = context;
+  // "Copy" takes them all, one per line, as a password manager's note keeps them.
   return html`
-    <ul class="code-list" id="recovery-codes">
-      ${codes.map(
-        (code) => html`
-          <li><code class="code">${code}</code></li>
-        `,
-      )}
-    </ul>
-    <p class="text-body hint">${t("mfa.recoveryOnce")}</p>
+    <div class="recovery-codes">
+      <ul class="code-list" id="recovery-codes">
+        ${codes.map(
+          (code) => html`
+            <li><code class="code">${code}</code></li>
+          `,
+        )}
+      </ul>
+      <div class="recovery-codes-footer">
+        <p class="hint recovery-codes-once">
+          <i class="ic-phosphor-warning" aria-hidden="true"></i>
+          <span>${t("mfa.recoveryOnce")}</span>
+        </p>
+        ${copyButton(context, codes.join("\n"))}
+      </div>
+    </div>
   `;
 }
 
@@ -191,7 +224,7 @@ async function setupSecret(context: Context, signIn: PendingSignIn): Promise<str
 }
 
 function expired(context: Context): Response {
-  return errorPage(context, 400, context.t("mfa.expired"));
+  return errorPage(context, 400, context.t("mfa.expired"), context.t("error.expiredTitle"));
 }
 
 function signInField(signIn: PendingSignIn): Html {
@@ -200,17 +233,34 @@ function signInField(signIn: PendingSignIn): Html {
   `;
 }
 
+/**
+ * Where "Use another account" goes from the second step: the login page, for the same app or the same page. The
+ * sign-in left behind expires on its own.
+ */
+function restartPath(signIn: PendingSignIn): string {
+  const { authorizeFlow, next } = signIn.flow;
+  return `/login?${new URLSearchParams(authorizeFlow === undefined ? { next } : { flow: authorizeFlow }).toString()}`;
+}
+
+function otherAccountLink(context: Context, signIn: PendingSignIn): Html {
+  return html`
+    <a href="${restartPath(signIn)}">${context.t("mfa.otherAccount")}</a>
+  `;
+}
+
 function codePage(context: Context, signIn: PendingSignIn, error?: string, status?: number): Response {
   const { t } = context;
+  const intro = t("mfa.codeIntro", { email: signIn.user.email });
+  // The code from the app takes digits, and its field shows a keypad on a phone. A recovery code has letters, so it
+  // has a form of its own, which posts the same field: the server takes either in either.
   return page(context, {
     title: t("mfa.codeTitle"),
-    description:
-      signIn.appName === undefined
-        ? t("mfa.codeIntro")
-        : `${t("authorize.loginFor", { app: signIn.appName })} ${t("mfa.codeIntro")}`,
+    description: signIn.appName === undefined ? intro : `${t("authorize.loginFor", { app: signIn.appName })} ${intro}`,
+    lead: tile("ic-phosphor-shield-check", "accent"),
     status,
     isFocused: true,
     formTargets: signIn.formTargets,
+    links: otherAccountLink(context, signIn),
     body: html`
       ${formAlert(error)}
       <form class="stack" method="post" action="/login/code" novalidate>
@@ -220,12 +270,41 @@ function codePage(context: Context, signIn: PendingSignIn, error?: string, statu
           label: t("mfa.code"),
           type: "text",
           autocomplete: "one-time-code",
-          hint: t("mfa.codeHint"),
+          inputMode: "numeric",
+          isOneTimeCode: true,
           maxLength: MAX_CODE_LENGTH,
           hasFocus: true,
         })}
         <div class="form-actions"><button class="btn primary" type="submit">${t("login.submit")}</button></div>
       </form>
+      <details class="disclosure recovery-disclosure">
+        <summary>
+          <i class="ic-phosphor-lifebuoy" aria-hidden="true"></i>
+          ${t("mfa.useRecovery")}
+        </summary>
+        <form class="stack" method="post" action="/login/code" novalidate>
+          ${csrfField(context)} ${signInField(signIn)}
+          <div class="field">
+            <label class="label" for="field-recovery-code">${t("mfa.recoveryCode")}</label>
+            <input
+              class="ipt"
+              id="field-recovery-code"
+              name="code"
+              type="text"
+              autocomplete="off"
+              maxlength="${MAX_CODE_LENGTH}"
+              required
+              spellcheck="false"
+              autocapitalize="none"
+              aria-describedby="field-recovery-code-hint"
+            />
+            <p class="hint" id="field-recovery-code-hint">${t("mfa.recoveryCodeHint")}</p>
+          </div>
+          <div class="form-actions fill">
+            <button class="btn secondary" type="submit">${t("login.submit")}</button>
+          </div>
+        </form>
+      </details>
     `,
   });
 }
@@ -235,9 +314,11 @@ function setupPage(context: Context, signIn: PendingSignIn, secret: string, erro
   return page(context, {
     title: t("mfa.setupTitle"),
     description: t("mfa.requiredIntro"),
+    lead: tile("ic-phosphor-shield-check", "accent"),
     status: error === undefined ? undefined : 400,
     isFocused: true,
     formTargets: signIn.formTargets,
+    links: otherAccountLink(context, signIn),
     body: html`
       ${totpSetup(context, { user: signIn.user, secret, action: "/login/setup", hidden: signInField(signIn), error })}
     `,
@@ -340,11 +421,15 @@ export const mfaRoutes: readonly AppRoute[] = [
       const response = page(context, {
         title: t("mfa.recoveryTitle"),
         description: t("mfa.recoveryIntro"),
+        illustration: shieldCheck(),
         isFocused: true,
         body: html`
           ${recoveryCodeList(context, codes)}
-          <div class="form-actions block">
-            <a class="btn primary" href="${afterSignIn(flow.next, flow.authorizeFlow)}">${t("mfa.continue")}</a>
+          <div class="form-actions fill">
+            <a class="btn primary" href="${afterSignIn(flow.next, flow.authorizeFlow)}">
+              <span>${t("mfa.continue")}</span>
+              <i class="btn-icon ic-phosphor-arrow-right" aria-hidden="true"></i>
+            </a>
           </div>
         `,
       });

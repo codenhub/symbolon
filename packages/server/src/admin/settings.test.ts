@@ -24,6 +24,56 @@ async function saveMail(browser: Browser, fields: Record<string, string>): Promi
   return browser.submit("/admin/settings", fields, "/admin/settings/mail");
 }
 
+describe("appearance settings", () => {
+  const path = "/admin/settings/appearance";
+  const defaults = { theme: "dark", contrast: "more", motion: "reduce" };
+
+  it("shouldSaveAndApplyInstanceAppearanceAndAuditTheWrite_I7", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    const signedOut = new Browser(app.handler);
+    const before = await (await browser.get(path)).text();
+
+    expect(before).toMatch(/<input[^>]*name="theme"[^>]*value="system"[^>]*\schecked/);
+    for (const field of ["contrast", "motion"]) {
+      const select = before.match(new RegExp(`<select[^>]*name="${field}"[^>]*>[\\s\\S]*?</select>`))?.[0];
+      expect(select).toMatch(/<option[^>]*value="system"[^>]*\sselected/);
+    }
+    expect((await (await signedOut.get("/login")).text()).match(/<html[^>]*>/)?.[0]).not.toMatch(
+      /data-(theme|contrast|motion)/,
+    );
+
+    const response = await browser.submit(path, defaults);
+    expect(response.status).toBe(303);
+    expect(await app.store.settings.get("appearance")).toEqual(defaults);
+    const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
+    expect(entries.items).toMatchObject([{ targetId: "appearance", details: defaults }]);
+
+    const after = await (await browser.get(path)).text();
+    const signedOutRoot = (await (await signedOut.get("/login")).text()).match(/<html[^>]*>/)?.[0];
+    expect(after).toMatch(/<input[^>]*name="theme"[^>]*value="dark"[^>]*\schecked/);
+    expect(after.match(/<select[^>]*name="contrast"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="more"[^>]*\sselected/,
+    );
+    expect(after.match(/<select[^>]*name="motion"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="reduce"[^>]*\sselected/,
+    );
+    for (const [field, value] of Object.entries(defaults)) {
+      expect(signedOutRoot).toContain(`data-${field}="${value}"`);
+    }
+  });
+
+  it.each(Object.keys(defaults))("shouldRefuseAnUnknownInstanceAppearanceValueFor %s_I4", async (field) => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    const response = await browser.submit(path, { ...defaults, [field]: "unknown" });
+
+    expect(response.status).toBe(400);
+    expect((await response.text()).includes(`id="field-${field}-error"`)).toBe(true);
+    expect(await app.store.settings.get("appearance")).toBeUndefined();
+  });
+});
+
 describe("mail settings", () => {
   it("shouldSealTheApiKeyAndAuditOnlyTheProvider_I2", async () => {
     const app = await instance();
@@ -31,14 +81,14 @@ describe("mail settings", () => {
 
     const response = await saveMail(browser, { provider: "resend", from: "ID@example.com", api_key: RESEND_KEY });
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=mailSaved#settings-mail");
     const stored = await app.store.settings.get(MAIL_SETTING);
     expect(stored).toMatchObject({ provider: "resend", from: "id@example.com" });
     expect(JSON.stringify(stored)).not.toContain(RESEND_KEY);
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => entry.details)).toEqual([{ provider: "resend" }]);
     expect(JSON.stringify(entries)).not.toContain(RESEND_KEY);
-    expect(await (await browser.get("/admin/settings")).text()).not.toContain(RESEND_KEY);
+    expect(await (await browser.get("/admin/settings/mail")).text()).not.toContain(RESEND_KEY);
   });
 
   it("shouldSendATestEmailThroughResend", async () => {
@@ -48,7 +98,7 @@ describe("mail settings", () => {
 
     const response = await browser.submit("/admin/settings", {}, "/admin/settings/mail/test");
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=testSent");
+    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=testSent");
     const [request] = app.sent;
     expect(request?.url).toBe("https://api.resend.com/emails");
     expect(request?.method).toBe("POST");
@@ -142,13 +192,13 @@ describe("session lifetimes", () => {
 
     const response = await saveLifetimes(browser, "60", "1440");
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/sessions?done=sessionsSaved#settings-sessions");
     expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 3600, absoluteSeconds: 86_400 });
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
       [SESSION_SETTING, { idleSeconds: 3600, absoluteSeconds: 86_400 }],
     ]);
-    const page = await (await browser.get("/admin/settings")).text();
+    const page = await (await browser.get("/admin/settings/sessions")).text();
     expect(page).toMatch(/id="field-idle"[^>]*value="60"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="1440"/);
   });
@@ -157,7 +207,7 @@ describe("session lifetimes", () => {
     const app = await instance();
     const { browser } = await owner(app);
 
-    const page = await (await browser.get("/admin/settings")).text();
+    const page = await (await browser.get("/admin/settings/sessions")).text();
 
     expect(page).toMatch(/id="field-idle"[^>]*value="10080"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="43200"/);
@@ -236,5 +286,27 @@ describe("session lifetimes", () => {
     expect((await member.get("/")).status).toBe(303);
     const cookie = response.headers.getSetCookie().find((header) => header.startsWith("__Host-symbolon="));
     expect(cookie).toContain(`Max-Age=${90 * 86_400}`);
+  });
+});
+
+describe("settings presentation", () => {
+  it("shouldNameWhatWasSavedAndOfferOneSave", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const signInPage = await (await browser.get("/admin/settings?done=signInSaved")).text();
+    const branding = await (await browser.get("/admin/settings/branding?done=brandingSaved")).text();
+
+    const sessions = await (await browser.get("/admin/settings/sessions?done=sessionsSaved")).text();
+    const mail = await (await browser.get("/admin/settings/mail?done=mailSaved")).text();
+
+    expect(signInPage).toContain("Sign-in settings saved.");
+    expect(signInPage).not.toContain('<p class="alert-text">Saved.</p>');
+    expect(branding).toContain("Branding saved.");
+    expect(sessions).toContain("Session settings saved.");
+    expect(mail).toContain("Email settings saved.");
+    expect(branding.match(/<span>Save<\/span>/g)).toHaveLength(1);
+    expect(branding).toContain("Upload logo");
+    expect(branding).toMatch(/<input\s+class="visually-hidden"\s+id="field-logo"/);
   });
 });

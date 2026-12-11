@@ -12,6 +12,7 @@ import {
   type Store,
 } from "@symbolon/core";
 
+import { readAppearance } from "./appearance";
 import { DEFAULT_BRANDING, MAX_LOGO_BYTES, readBranding } from "./branding";
 import { createTranslator, parseAcceptLanguage } from "./i18n";
 import { createOidcProvider } from "./oidc/provider";
@@ -223,9 +224,12 @@ export function createHandler(options: HandlerOptions): Handler {
     const at = shared.now();
     const translator = await createTranslator(parseAcceptLanguage(request.headers.get("Accept-Language")));
     const match = matchRoute(ROUTES, request.method, url.pathname);
-    // Only pages show the branding: the OAuth endpoints and the plain routes answer without one.
+    // Only pages show the branding and appearance settings.
     const isPage =
       match === undefined || !("route" in match) || (match.route.access !== "client" && match.route.isPlain !== true);
+    const [branding, instanceAppearance] = isPage
+      ? await Promise.all([readBranding(shared.store), readAppearance(shared.store)])
+      : [DEFAULT_BRANDING, {}];
     const base = {
       services: shared,
       request,
@@ -240,7 +244,8 @@ export function createHandler(options: HandlerOptions): Handler {
       browser: "",
       form: new URLSearchParams(),
       files: NO_FILES,
-      branding: isPage ? await readBranding(shared.store) : DEFAULT_BRANDING,
+      branding,
+      instanceAppearance,
       cookies: [],
       defer: (work) => {
         const running = work();
@@ -248,13 +253,10 @@ export function createHandler(options: HandlerOptions): Handler {
       },
     } satisfies Context;
 
-    if (match === undefined) {
-      return errorPage(base, 404, translator.t("error.notFound"));
-    }
-    if (!("route" in match)) {
+    if (match !== undefined && !("route" in match)) {
       return new Response(null, { status: 405, headers: { Allow: match.allowed.join(", "), ...NO_STORE } });
     }
-    if (match.route.access === "client") {
+    if (match?.route.access === "client") {
       // The OAuth endpoints answer with the request's own credentials: no cookie is read or set.
       return match.route.handle({ ...base, params: match.params });
     }
@@ -262,6 +264,9 @@ export function createHandler(options: HandlerOptions): Handler {
     const sessionToken = readCookie(request, SESSION_COOKIE);
     const signedIn: SignedIn | undefined =
       sessionToken === undefined ? undefined : await findSession(shared.store, sessionToken, at);
+    if (match === undefined) {
+      return errorPage({ ...base, signedIn }, 404, translator.t("error.notFound"));
+    }
     const cookies: string[] = [];
     let csrfCookie = readCookie(request, CSRF_COOKIE);
     if (csrfCookie === undefined) {
@@ -298,7 +303,9 @@ export function createHandler(options: HandlerOptions): Handler {
             !isCrossOrigin(request, issuer.origin) &&
             (await checkCsrfToken(shared.csrf, csrfCookie, signedIn?.session.id, form.get(CSRF_FIELD)));
           if (!isValid) {
-            throw new Refusal(errorPage(context, 403, context.t("error.formExpired")));
+            throw new Refusal(
+              errorPage(context, 403, context.t("error.formExpired"), context.t("error.formExpiredTitle")),
+            );
           }
         }
         response = await match.route.handle({ ...context, form, files });

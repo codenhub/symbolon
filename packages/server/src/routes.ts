@@ -19,7 +19,8 @@ import { passwordRoutes } from "./pages/password";
 import { registerRoutes } from "./pages/register";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
-import { FONT, FONT_PATH, STYLES } from "./web/styles.generated";
+import { SCRIPT, SCRIPT_PATH } from "./web/script.generated";
+import { FAVICON, FAVICON_PATH, FONT, FONT_PATH, STYLES } from "./web/styles.generated";
 
 const ONE_YEAR = 365 * 86_400;
 
@@ -41,11 +42,21 @@ const systemRoutes: readonly AppRoute[] = [
     isPlain: true,
     async handle(context) {
       const path = `/assets/${context.params["file"] ?? ""}`;
+      if (path === FAVICON_PATH) {
+        return new Response(FAVICON, {
+          headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=2592000" },
+        });
+      }
       // Each path names its content, so a browser may keep it for good.
       const forever = `public, max-age=${ONE_YEAR}, immutable`;
       if (path === context.services.stylesheet) {
         return new Response(STYLES, {
           headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": forever },
+        });
+      }
+      if (path === SCRIPT_PATH) {
+        return new Response(SCRIPT, {
+          headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": forever },
         });
       }
       if (path === FONT_PATH) {

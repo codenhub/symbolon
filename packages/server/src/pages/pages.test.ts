@@ -242,10 +242,18 @@ describe("sessions", () => {
     const browser = new Browser(app.handler);
     await signIn(browser, "member@example.com");
     const cookie = browser.cookies.get("__Host-symbolon") ?? "";
+    const account = await (await browser.get("/")).text();
 
     const response = await browser.submit("/", {}, "/signout");
 
-    expect(response.headers.get("Location")).toBe("/login");
+    expect(
+      /<header class="topbar compact">[\s\S]*?class="account-controls"[\s\S]*?action="\/signout"[\s\S]*?aria-label="Sign out"[\s\S]*?<\/header>/.test(
+        account,
+      ),
+    ).toBe(true);
+    expect(response.headers.get("Location")).toBe("/login?done=signedOut");
+    expect(await (await browser.get("/login?done=signedOut")).text()).toContain("You’re signed out.");
+    expect(await (await browser.get("/login")).text()).not.toContain("You’re signed out.");
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
     const replay = new Browser(app.handler);
     replay.cookies.set("__Host-symbolon", cookie);
@@ -363,6 +371,47 @@ describe("csrf", () => {
 });
 
 describe("pages", () => {
+  it("shouldTitleAnUnknownAddressPageNotFound", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+
+    const response = await browser.get("/no-such-page");
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain(">Page not found</h1>");
+  });
+
+  it("shouldOfferTheNextStepOnAnErrorPage", async () => {
+    const app = await instance();
+    const anonymous = new Browser(app.handler);
+    await addUser(app);
+    const member = new Browser(app.handler);
+    await signIn(member, "member@example.com");
+
+    const signedOut = await (await anonymous.get("/no-such-page")).text();
+    // An unknown address answers without reading the session, so a page a member may not use stands in.
+    const forbidden = await member.get("/admin/users");
+    const signedIn = await forbidden.text();
+
+    expect(signedOut).toContain('class="ill');
+    // Read before the session, an unknown address offers the start page, which signs in whoever is signed out.
+    expect(signedOut).toMatch(/<a class="btn primary" href="\/">[\s\S]*?Go to the start page/);
+    expect(await (await member.get("/no-such-page")).text()).not.toContain('href="/login"');
+    expect(await (await anonymous.get("/logout")).text()).toMatch(/<a class="btn primary" href="\/login">/);
+    expect(forbidden.status).toBe(403);
+    expect(signedIn).toMatch(/<a class="btn secondary" href="\/">[\s\S]*?Go to your account/);
+  });
+
+  it("shouldOfferToSignInAgainOnceSignedOut", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+
+    const page = await (await browser.get("/logout")).text();
+
+    expect(page).toContain(">Signed out</h1>");
+    expect(page).toMatch(/<a class="btn primary" href="\/login">[\s\S]*?Sign in again/);
+  });
+
   it("shouldServeTheStylesheetForGoodAndNothingElseUnderAssets", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);
@@ -375,6 +424,21 @@ describe("pages", () => {
     expect(styles.headers.get("Content-Type")).toBe("text/css; charset=utf-8");
     expect(styles.headers.get("Cache-Control")).toContain("immutable");
     expect((await browser.get("/assets/styles-0000.css")).status).toBe(404);
+  });
+
+  it("shouldServeTheDefaultFaviconLinkedFromPages", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+    const page = await (await browser.get("/login")).text();
+    const icon = await browser.get("/assets/favicon.svg");
+
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(icon.headers.get("Cache-Control")).toBe("public, max-age=2592000");
+    expect(icon.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(icon.headers.has("Set-Cookie")).toBe(false);
+    expect(await icon.text()).toMatch(/^<svg[^>]+>.*<rect.*<path.*<\/svg>$/);
+    expect(page).toContain('<link rel="icon" href="/assets/favicon.svg" />');
   });
 
   it("shouldServeTheInterfaceFontTheStylesheetNamesForGood", async () => {
@@ -393,6 +457,21 @@ describe("pages", () => {
     expect(font.headers.get("Cache-Control")).toContain("immutable");
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("wOF2");
     expect((await browser.get("/assets/inter-0000000000000000.woff2")).status).toBe(404);
+  });
+
+  it("shouldServeTheScriptEveryPageLoadsForGoodAndNoOtherScript", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+    const page = await (await browser.get("/login")).text();
+    const path = /<script type="module" src="(\/assets\/script-[\da-f]{16}\.js)"><\/script>/.exec(page)?.[1] ?? "";
+
+    const script = await browser.get(path);
+
+    expect(script.status).toBe(200);
+    expect(script.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+    expect(script.headers.get("Cache-Control")).toContain("immutable");
+    expect(await script.text()).toContain("data-announcer");
+    expect((await browser.get("/assets/script-0000000000000000.js")).status).toBe(404);
   });
 
   it("shouldMakeEveryPageNoStoreAndSetTheCsrfCookieOnPagesOnly", async () => {
@@ -423,7 +502,7 @@ describe("pages", () => {
 
     const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "pt-BR, fr;q=0.5" })).text();
 
-    expect(page).toContain('<html lang="pt-BR" dir="ltr">');
+    expect(page).toMatch(/<html\b[^>]*\blang="pt-BR"[^>]*\bdir="ltr"/);
     expect(page).toContain(">Senha<");
   });
 
@@ -432,7 +511,7 @@ describe("pages", () => {
 
     const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "fr, de;q=0.5" })).text();
 
-    expect(page).toContain('<html lang="en" dir="ltr">');
+    expect(page).toMatch(/<html\b[^>]*\blang="en"[^>]*\bdir="ltr"/);
     expect(page).toContain(">Password<");
   });
 });

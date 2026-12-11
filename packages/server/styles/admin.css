@@ -1,0 +1,604 @@
+/* ---- The dashboard's frame, users and roles (src/admin/layout.ts, users.ts, roles.ts) ---------------------- */
+
+/* A person's initial, tinted by their id (avatar() in src/admin/layout.ts): soft in both themes, with the letter in
+   a deeper shade of the same hue so it stays readable. */
+.avatar[class*="avatar-tint-"] {
+  background: light-dark(oklch(0.93 0.045 var(--avatar-hue)), oklch(0.33 0.06 var(--avatar-hue)));
+  color: light-dark(oklch(0.42 0.11 var(--avatar-hue)), oklch(0.9 0.07 var(--avatar-hue)));
+}
+
+.avatar-tint-0 {
+  --avatar-hue: 25;
+}
+.avatar-tint-1 {
+  --avatar-hue: 65;
+}
+.avatar-tint-2 {
+  --avatar-hue: 110;
+}
+.avatar-tint-3 {
+  --avatar-hue: 155;
+}
+.avatar-tint-4 {
+  --avatar-hue: 200;
+}
+.avatar-tint-5 {
+  --avatar-hue: 245;
+}
+.avatar-tint-6 {
+  --avatar-hue: 290;
+}
+.avatar-tint-7 {
+  --avatar-hue: 335;
+}
+
+/* An avatar beside a name and its secondary line. */
+.identity {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.identity > .cell-main,
+.identity > .cell-truncate {
+  min-width: 0;
+}
+
+.identity-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+/* A user's status: a dot in its color, then its word. */
+.status {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--color-text);
+}
+
+.status::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  content: "";
+  background: var(--status-color);
+  border-radius: 999px;
+}
+
+.status-active {
+  --status-color: light-dark(#059669, #34d399);
+}
+
+.status-pending {
+  --status-color: light-dark(#d97706, #fbbf24);
+}
+
+.status-disabled {
+  --status-color: var(--faint);
+
+  color: var(--muted);
+}
+
+.row-value {
+  color: var(--muted);
+}
+
+/* The facts about a record: label at the start, value at the end, one line each. */
+.facts > .row {
+  padding-block: 0.625rem;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A row whose end is a short value stays one line, the value at the end, however narrow the window. */
+.row:has(> .row-end > .row-value) {
+  flex-wrap: nowrap;
+}
+
+.row:has(> .row-end > .row-value) > .row-text {
+  flex-basis: auto;
+}
+
+/* ---- Listings ------------------------------------------------------------------------------------------------- */
+
+/* A user's name and email on one line: the name in medium weight, the email after it in the secondary ink. */
+.cell-main.cell-inline {
+  flex-direction: row;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.cell-main.cell-inline > :first-child:not(:only-child) {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 40rem) {
+  .cell-main.cell-inline {
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .cell-main.cell-inline > :first-child:not(:only-child) {
+    max-width: 100%;
+  }
+}
+
+.cell-strong {
+  font-weight: 500;
+}
+
+/* The chevron at a linked row's end, shown when the row is hovered, as Linear does. */
+.data-table .cell-chevron {
+  width: 2.5rem;
+  padding-inline: 0 0.75rem;
+  color: var(--faint);
+  text-align: end;
+}
+
+.data-table .cell-chevron > [class*="ic-"] {
+  opacity: 0;
+  transition: opacity 120ms var(--motion-ease-out, ease-out);
+}
+
+.data-table tbody tr:hover .cell-chevron > [class*="ic-"] {
+  opacity: 1;
+}
+
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.inviter {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.role-badge {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.data-table .member-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- An outcome: a user added, a link created, an invitation sent ------------------------------------------- */
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  align-items: stretch;
+  width: 100%;
+}
+
+.result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: start;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.result-note {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.result-note > [class*="ic-"] {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.result-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.result-actions > .btn {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.result-copy {
+  align-self: flex-start;
+}
+
+.result-link {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.result-link:hover {
+  color: var(--color-text);
+}
+
+/* ---- Asking first, without the script ------------------------------------------------------------------------- */
+
+.confirm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.confirm-text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.confirm-actions {
+  align-self: stretch;
+  justify-content: flex-end;
+}
+
+/* ---- A record's sections -------------------------------------------------------------------------------------- */
+
+.detail-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.panel-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+/* Lists in a panel, one record per line: a role's members, a user's roles, sessions and recent activity. */
+.member-list,
+.role-list,
+.session-list,
+.recent-list,
+.permission-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.member {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.625rem 0.875rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.member:hover {
+  background: var(--hover);
+}
+
+.member-list > li:first-child > .member {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.member-name {
+  flex: none;
+  font-weight: 500;
+}
+
+.member-email {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-chevron {
+  margin-inline-start: auto;
+  color: var(--faint);
+}
+
+.role-item,
+.session-item,
+.permission-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0.875rem;
+}
+
+.role-item-text,
+.session-text,
+.permission-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.role-item-name,
+.session-device,
+.permission-name {
+  font-weight: 500;
+}
+
+.session-device {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-item-description,
+.session-meta,
+.permission-description {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.permission-code {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .permission-code {
+    display: none;
+  }
+}
+
+.recent-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+}
+
+.recent-icon {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+
+.recent-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.recent-name {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.recent-id {
+  display: inline-block;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.recent-time {
+  flex: none;
+  color: var(--faint);
+  font-size: 0.8125rem;
+}
+
+/* A record's id in the rail, with its copy button beside it. */
+.rail-id {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.rail-id > .code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- A record's page: users and roles ------------------------------------------------------------------------ */
+
+/* A section that is one group of choices, such as a user's roles: the section's title names it, so the legend is left
+   to screen readers, and the Save button sits under the group. */
+.section-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.section-form .choice-list > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A saved section's heading is where its page comes back to, a little below the window's edge. */
+.detail-main .section-title {
+  scroll-margin-block-start: 1.5rem;
+}
+
+.profile-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.profile-email {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.profile-email-address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A record's `…` menu: a full 32 px target in the primary ink, so it reads as the place for more actions. The
+   three classes outrank the ghost button's muted color in components.css. */
+.btn.secondary.record-menu-trigger {
+  --ic-size: 1.25rem;
+
+  width: 2rem;
+  height: 2rem;
+  color: var(--color-text-strong);
+}
+
+/* On a narrow screen the rail is a short summary above the sections: two columns, the id across both. */
+@media (width < 64rem) {
+  .record-rail > .props {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+  }
+
+  .record-rail > .props > .prop:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A role's permissions, one panel per kind of record. */
+.permission-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ---- The users list -------------------------------------------------------------------------------------------- */
+
+/* The search field leads with a magnifier. */
+.users-toolbar .search-field-icon {
+  --ic-size: 1rem;
+
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.625rem;
+  margin-block: auto;
+  height: var(--ic-size);
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.users-toolbar .search-field > .ipt {
+  padding-inline-start: 2rem;
+}
+
+/* Show exceptional statuses beside the name when the status column is hidden. */
+.user-name {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.user-name > .row-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-status {
+  display: none;
+  flex: none;
+  gap: 0.25rem;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.user-status::before {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  content: "";
+  background: var(--faint);
+  border-radius: 50%;
+}
+
+.user-status-pending::before {
+  background: light-dark(#d97706, #fbbf24);
+}
+
+@media (width < 40rem) {
+  .user-status {
+    display: inline-flex;
+  }
+}
+
+/* The user just added: their row lights up in the accent, then fades, once. */
+.data-table tbody tr.row-new {
+  scroll-margin-block: 6rem;
+}
+
+.data-table tbody tr.row-new > td {
+  animation: var(--row-highlight, row-new 2.4s var(--motion-ease-out, ease-out) 0.2s backwards);
+}
+
+@keyframes row-new {
+  from {
+    background: color-mix(in oklab, var(--color-primary) 16%, transparent);
+  }
+}
+
+/* A count reads down its column, under its heading. */
+.data-table th.cell-count {
+  text-align: end;
+}

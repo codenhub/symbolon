@@ -7,15 +7,15 @@ eachRuntime(() => {
     const owner = await setUpOwner(page, instance);
 
     // The owner points the instance at the test's mail server.
-    await page.goto("/admin/settings");
+    await page.goto("/admin/settings/mail");
     const mail = page.locator('form[action="/admin/settings/mail"]');
-    await mail.getByLabel("Send with").selectOption({ label: "An SMTP server" });
+    await mail.getByRole("radio", { name: /An SMTP server/ }).check();
     await mail.getByLabel("From address").fill("symbolon@example.com");
     await mail.getByLabel("Host").fill("localhost");
     await mail.getByLabel("Port").fill(String(mailbox.port));
     await mail.getByLabel("Security").selectOption({ label: "None, for a local test server (development mode only)" });
     await mail.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByText("Email settings saved.")).toBeVisible();
     await signOut(page);
 
     await page.getByRole("link", { name: "Forgot your password?" }).click();
@@ -34,14 +34,12 @@ eachRuntime(() => {
     await signIn(page, owner);
     await expect(page.getByText("The email or the password is wrong.")).toBeVisible();
     await signIn(page, { email: owner.email, password });
-    await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
 
-    // The link works once.
+    // Reopening a used link immediately shows how to request another one.
     await page.goto(link);
-    const again = newPassword();
-    await page.getByLabel("New password").fill(again);
-    await page.getByLabel("Repeat the password").fill(again);
-    await page.getByRole("button", { name: "Set the password" }).click();
     await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
+    await expect(page.getByLabel("New password")).toHaveCount(0);
   });
 }, ["node"]);

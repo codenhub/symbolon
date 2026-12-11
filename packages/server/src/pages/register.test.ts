@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   addUser,
   Browser,
+  csrfOf,
   instance,
   ISSUER,
   linkIn,
@@ -54,7 +55,21 @@ function tokenOf(link: string): string {
 
 /** Creates the account a `/join` link offers. */
 async function join(app: Instance, link: string, password = NEW_PASSWORD, name = "New Person"): Promise<Response> {
-  return new Browser(app.handler).submit(link, { token: tokenOf(link), name, password, confirm: password }, "/join");
+  // A link no longer valid shows no form, so the CSRF token comes from another page, to check that posting it anyway
+  // is still refused.
+  const browser = new Browser(app.handler);
+  const page = await (await browser.get(link)).text();
+  const csrf = page.includes('name="csrf"') ? csrfOf(page) : csrfOf(await (await browser.get("/login")).text());
+  return browser.post("/join", { csrf, token: tokenOf(link), name, password, confirm: password });
+}
+
+async function expectInvalidJoin(app: Instance, link: string): Promise<void> {
+  const response = await new Browser(app.handler).get(link);
+  const page = await response.text();
+  expect(response.status).toBe(400);
+  expect(page).toContain("Link not valid");
+  expect(page).toContain('href="/login"');
+  expect(page).not.toContain("<form");
 }
 
 async function userAt(app: Instance, email: string): Promise<{ user: User; roles: readonly string[] } | undefined> {
@@ -116,7 +131,7 @@ describe("registration modes", () => {
 
     expect(withoutMail.status).toBe(400);
     expect(await withoutMail.text()).toContain("set up email first");
-    expect(withMail.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(withMail.headers.get("Location")).toBe("/admin/settings?done=signInSaved#settings-mfa");
     expect(await app.store.settings.get(REGISTRATION_SETTING)).toBe("open");
     expect(mailOff.status).toBe(409);
     expect(await app.store.settings.get(MAIL_SETTING)).not.toBeNull();
@@ -126,7 +141,7 @@ describe("registration modes", () => {
 });
 
 describe("signing up", () => {
-  it("shouldCreateTheAccountOnceTheEmailedLinkIsUsed", async () => {
+  it("shouldCreateTheAccountOnlyOnSubmit_I5", async () => {
     const app = await instance();
     await setUpMail(app);
     await setMode(app, "open");
@@ -150,6 +165,7 @@ describe("signing up", () => {
     expect(created?.roles).toEqual([]);
     expect((await signIn(new Browser(app.handler), "new@example.com", NEW_PASSWORD)).headers.get("Location")).toBe("/");
     expect(await actions(app)).toContain("user.registered");
+    await expectInvalidJoin(app, link);
     expect((await join(app, link)).status).toBe(400);
   });
 
@@ -176,7 +192,12 @@ describe("signing up", () => {
     const free = await new Browser(app.handler).submit("/register", { email: "free@example.com" });
 
     expect(taken.status).toBe(free.status);
-    expect((await taken.text()).replaceAll("taken@", "x@")).toBe((await free.text()).replaceAll("free@", "x@"));
+    // The form to send the link again carries each browser's own CSRF token, drawn at random whatever the address.
+    const answer = async (response: Response, local: string) =>
+      (await response.text())
+        .replaceAll(`${local}@`, "x@")
+        .replaceAll(/name="csrf" value="[^"]*"/g, 'name="csrf" value=""');
+    expect(await answer(taken, "taken")).toBe(await answer(free, "free"));
     expect(app.mail.map((mail) => [mail.to, mail.subject])).toEqual([
       ["taken@example.com", "You already have an account at id.example.com"],
       ["free@example.com", "Create your account at id.example.com"],
@@ -208,9 +229,11 @@ describe("signing up", () => {
     const [late, closed] = app.mail.map((mail) => linkIn(mail));
 
     app.clock.now += CONFIRM_LINK_SECONDS + 1;
+    await expectInvalidJoin(app, late ?? "");
     const expired = await join(app, late ?? "");
     app.clock.now -= CONFIRM_LINK_SECONDS + 1;
     await setMode(app, "invite_only");
+    await expectInvalidJoin(app, closed ?? "");
     const refused = await join(app, closed ?? "");
 
     expect([expired.status, refused.status]).toEqual([400, 400]);
@@ -227,12 +250,14 @@ describe("invitations", () => {
 
     const sent = await browser.submit("/admin/users/invite", { email: "new@example.com", role: viewers.id });
 
-    expect(sent.headers.get("Location")).toBe("/admin/users?done=invited");
+    expect(sent.headers.get("Location")).toBe("/admin/users/invite?sent=1");
+    // The same page for every address (invariant 3), which names none.
+    expect(await (await browser.get("/admin/users/invite?sent=1")).text()).not.toContain("new@example.com");
     expect(app.mail.map((mail) => [mail.to, mail.subject])).toEqual([
       ["new@example.com", "You're invited to id.example.com"],
     ]);
     expect(app.mail[0]?.text).toContain("owner@example.com invited you");
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
     expect(list).toContain("new@example.com");
     expect(list).toContain("viewers");
     expect((await join(app, linkIn(app.mail[0]))).status).toBe(200);
@@ -242,7 +267,7 @@ describe("invitations", () => {
       [{ type: "user", id: owner.id }, { roles: [viewers.id] }],
     ]);
     expect(JSON.stringify(invited)).not.toContain("new@example.com");
-    expect(await (await browser.get("/admin/users")).text()).not.toContain("Revoke");
+    expect(await (await browser.get("/admin/users?view=invitations")).text()).not.toContain("Revoke");
   });
 
   it("shouldNotGrantMoreThanTheInviterHolds", async () => {
@@ -290,15 +315,15 @@ describe("invitations", () => {
     await setUpMail(app);
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
     await browser.submit("/admin/users/invite", { email: "new@example.com" });
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
     const action = /action="(\/admin\/users\/invitations\/[^"]+\/revoke)"/.exec(list)?.[1] ?? "";
 
     const revoked = await browser.submit("/admin/users", {}, action);
 
-    expect(revoked.headers.get("Location")).toBe("/admin/users?done=invitationRevoked");
+    expect(revoked.headers.get("Location")).toBe("/admin/users?view=invitations&done=invitationRevoked");
     expect((await join(app, linkIn(app.mail[0]))).status).toBe(400);
     expect(await actions(app)).toContain("user.invitation_revoked");
-    expect(await (await browser.get("/admin/users")).text()).not.toContain("new@example.com");
+    expect(await (await browser.get("/admin/users?view=invitations")).text()).not.toContain("new@example.com");
   });
 
   it("shouldListTheNewestInvitationsAndRevokeAnyOfThem", async () => {
@@ -312,14 +337,28 @@ describe("invitations", () => {
     const oldestToken = await app.store.oneTimeTokens.find(await sha256(tokenOf(oldest)), "invitation", START);
     const oldestId = (JSON.parse(oldestToken?.data ?? "{}") as { id?: string }).id ?? "";
 
-    const list = await (await browser.get("/admin/users")).text();
+    const list = await (await browser.get("/admin/users?view=invitations")).text();
+    const next = await (await browser.get("/admin/users?view=invitations&page=2")).text();
     const revoked = await browser.submit("/admin/users", {}, `/admin/users/invitations/${oldestId}/revoke`);
 
     expect(list).toContain(`new${PAGE_SIZE}@example.com`);
     expect(list).not.toContain("oldest@example.com");
-    expect(list).toContain(`The ${PAGE_SIZE} newest of ${PAGE_SIZE + 1} invitations waiting.`);
-    expect(revoked.headers.get("Location")).toBe("/admin/users?done=invitationRevoked");
+    expect(next).toContain("oldest@example.com");
+    expect(revoked.headers.get("Location")).toBe("/admin/users?view=invitations&done=invitationRevoked");
     expect((await join(app, oldest)).status).toBe(400);
+  });
+
+  it("shouldSayAnInvitationsPagePastTheEndIsNotAnEmptyList", async () => {
+    const app = await instance();
+    const { user: owner, browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await storeInvitation(app, { email: "invited@example.com", sentBy: owner.id });
+
+    const page = await (await browser.get("/admin/users?view=invitations&page=9")).text();
+
+    // The tab counts one invitation, so the page says it is past the end and links back, not "No invitations waiting".
+    expect(page).toContain("Nothing on this page");
+    expect(page).toContain('href="/admin/users?view=invitations"');
+    expect(page).not.toContain("No invitations waiting");
   });
 
   it("shouldNotTakeTheSenderFromTheLinksData", async () => {

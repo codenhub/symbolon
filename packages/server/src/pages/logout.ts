@@ -5,7 +5,9 @@ import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, page } from "./layout";
+import { signedOut } from "./illustrations";
+import { avatar, errorPage, outcome, page } from "./layout";
+import { tile } from "./ui";
 
 function signedOutPage(context: Context): Response {
   const { t } = context;
@@ -13,9 +15,16 @@ function signedOutPage(context: Context): Response {
     { ...context, signedIn: undefined },
     {
       title: t("logout.signedOutTitle"),
-      body: html`
-        <p class="text-body">${t("logout.signedOut")}</p>
-      `,
+      illustration: signedOut(),
+      body: outcome(
+        t("logout.signedOut"),
+        html`
+          <a class="btn primary" href="/login">
+            <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
+            <span>${t("logout.signInAgain")}</span>
+          </a>
+        `,
+      ),
     },
   );
 }
@@ -34,7 +43,7 @@ async function rpLogout(context: Context): Promise<Response> {
   const provider = await context.services.provider();
   const result = await provider.endSession(context.request);
   if (!result.ok) {
-    return errorPage(context, 400, t("logout.invalid"));
+    return errorPage(context, 400, t("logout.invalid"), t("error.linkTitle"));
   }
   const ending = result.value;
   const { signedIn } = context;
@@ -62,15 +71,28 @@ async function rpLogout(context: Context): Promise<Response> {
       app === undefined
         ? t("logout.confirm", { instance: context.branding.name })
         : t("logout.confirmFor", { app: app.name, instance: context.branding.name }),
+    lead: tile("ic-phosphor-sign-out", "neutral"),
     isFocused: true,
     hasSignOut: false,
     formTargets: location === undefined ? undefined : [location],
     body: html`
-      <form class="form-actions" method="post" action="/signout">
+      <div class="consent-account">
+        ${avatar(signedIn.user.id, signedIn.user.name || signedIn.user.email)}
+        <span class="consent-account-text">
+          ${
+            signedIn.user.name !== "" &&
+            html`
+              <span class="consent-account-name">${signedIn.user.name}</span>
+            `
+          }
+          <span class="consent-account-email">${signedIn.user.email}</span>
+        </span>
+      </div>
+      <form class="form-actions fill" method="post" action="/signout">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${id}" />
-        <button class="btn primary" type="submit">${t("common.signOut")}</button>
         <a class="btn secondary" href="/">${t("logout.stay")}</a>
+        <button class="btn primary" type="submit">${t("common.signOut")}</button>
       </form>
     `,
   });
@@ -101,7 +123,8 @@ export const logoutRoutes: readonly AppRoute[] = [
       await signOut(context);
       const location = found?.flow.kind === "logout" ? found.flow.location : undefined;
       if (location === undefined) {
-        return redirect("/login");
+        // The sign-in page says the sign-out happened, which is all the flag does.
+        return redirect("/login?done=signedOut");
       }
       // The app's registered `post_logout_redirect_uri`, which the provider checked.
       return new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });

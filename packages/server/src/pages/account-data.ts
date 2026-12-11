@@ -10,7 +10,9 @@ import type { AppRoute, Context } from "../web/context";
 import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
+import { signedOut } from "./illustrations";
 import { page } from "./layout";
+import { tile } from "./ui";
 
 // A password's UTF-16 length bound, before the hasher sees it.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
@@ -91,6 +93,7 @@ async function accountData(context: Context, user: User): Promise<unknown> {
       name: user.name,
       status: user.status,
       locale: user.locale,
+      appearance: user.appearance,
       createdAt: time(user.createdAt),
       updatedAt: time(user.updatedAt),
       lastLoginAt: time(user.lastLoginAt),
@@ -136,6 +139,7 @@ function deletePage(context: Context, errors: FieldErrors = {}, status?: number,
   return page(context, {
     title: t("deleteAccount.title"),
     description: t("deleteAccount.intro"),
+    lead: tile("ic-phosphor-trash", "red", "lg"),
     place: "account",
     back: { href: "/", label: t("account.title") },
     status,
@@ -262,9 +266,10 @@ export const accountDataRoutes: readonly AppRoute[] = [
         { ...context, signedIn: undefined },
         {
           title: t("deleteAccount.doneTitle"),
+          illustration: signedOut(),
           body: html`
             <p class="text-body">${t("deleteAccount.done")}</p>
-            <div class="form-actions block"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+            <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
           `,
         },
       );

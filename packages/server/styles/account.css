@@ -1,0 +1,207 @@
+/* ---- The account pages (src/pages/account.ts, account-data.ts) ---------------------------------------------- */
+
+/* The page is a stack of grouped lists, as in Apple's account settings: more room between groups than inside them. */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.account > .page-group {
+  margin: 0;
+}
+
+/* Who the account is: a large avatar, the name, and the address with whether it is confirmed. */
+.account-hero {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.account-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.account-hero-name {
+  overflow: hidden;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  color: var(--color-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-hero-email {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* A connected app's initial on a tile tinted by its client ID, the size of the icon tiles around it. */
+.account-app-tile {
+  display: contents;
+}
+
+.account-app-tile > .avatar {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+}
+
+/* A row's facts, such as an IP address and a time, separated by dots and wrapping between them, not inside. */
+.account-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.375rem;
+}
+
+.account-facts > span {
+  white-space: nowrap;
+}
+
+.account-facts > span:first-child {
+  white-space: normal;
+}
+
+.account-facts > span + span::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+}
+
+.account-facts time {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-lock {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.account-lock > [class*="ic-"] {
+  --ic-size: 0.8125rem;
+}
+
+/* A line under a group that says what it would otherwise show, such as no other device. */
+.account-footnote {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-top: 0.625rem;
+  padding-inline: 1rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.account-footnote > [class*="ic-"] {
+  --ic-size: 0.875rem;
+  color: light-dark(#059669, #34d399);
+}
+
+/* What an app sees, in its removal dialog. */
+.account-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The name, edited in its row when the script is off or the name was refused. */
+.account-edit {
+  align-items: flex-start;
+}
+
+.account-edit > .tile {
+  margin-top: 1.625rem;
+}
+
+.account-edit-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-edit > .settings-row-end {
+  align-self: flex-start;
+  margin-top: 1.625rem;
+}
+
+/* Deleting the account stands apart and last, its one row in the danger color. */
+.account-danger .settings-row-title {
+  color: var(--danger-ink);
+}
+
+@media (width < 40rem) {
+  .account {
+    gap: 1.75rem;
+  }
+
+  /* On a phone the account's owner stands centered at the top, as in a phone's own settings. */
+  .account-hero {
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.5rem 1rem;
+    text-align: center;
+  }
+
+  .account-hero-text {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .account-hero-email {
+    justify-content: center;
+  }
+
+  /* A row's one action, such as "Sign out", stays on the row's line, as a phone's own settings keep it, rather
+     than wrapping under the text. */
+  .account .settings-row:not(.account-edit) {
+    flex-wrap: nowrap;
+  }
+
+  .account .settings-row:not(.account-edit) > .settings-row-text {
+    flex-basis: auto;
+  }
+
+  .account .settings-row:not(.account-edit) > .settings-row-end {
+    margin-inline-start: 0;
+  }
+
+  .account-facts {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .account-facts > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .account-facts > span + span::before {
+    content: none;
+  }
+
+  .account-edit {
+    flex-wrap: wrap;
+  }
+
+  .account-edit-field {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .account-edit > .settings-row-end {
+    margin-top: 0;
+  }
+}

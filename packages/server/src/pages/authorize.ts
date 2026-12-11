@@ -2,13 +2,16 @@ import type { AuthorizationDenial, AuthorizationGrant } from "@codenhub/oidc/pro
 import { object, searchParams, string } from "@codenhub/validation";
 import { randomId, type App } from "@symbolon/core";
 
+import type { Translate } from "../i18n";
 import { createFlow, deleteFlow, findFlow, FLOW_SECONDS, saveFlow, type AuthorizeFlow } from "../oidc/flows";
 import { mayUseApp } from "../oidc/provider";
 import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, page } from "./layout";
+import { forbidden } from "./illustrations";
+import { avatar, errorPage, firstCharacter, instanceMark, page } from "./layout";
+import { tile } from "./ui";
 
 // The scopes the consent page describes in its own words; any other is named as it is.
 const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
@@ -40,7 +43,7 @@ function isSilent(flow: AuthorizeFlow): boolean {
 }
 
 function expired(context: Context): Response {
-  return errorPage(context, 400, context.t("authorize.expired"));
+  return errorPage(context, 400, context.t("authorize.expired"), context.t("error.expiredTitle"));
 }
 
 /**
@@ -131,49 +134,131 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   return page(context, {
     title: t("authorize.noAccessTitle"),
-    description: t("authorize.noAccess", { app: app.name }),
+    illustration: forbidden(),
     status: 403,
     isFocused: true,
     formTargets: [found.flow.interaction.redirectUri],
     body: html`
-      <form class="form-actions block" method="post" action="/consent">
+      <div class="outcome">
+        <p class="text-body outcome-text">${t("authorize.noAccess", { app: app.name })}</p>
+      </div>
+      <form class="form-actions fill outcome-actions" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">
-          ${t("authorize.back", { app: app.name })}
+          <i class="btn-icon ic-phosphor-arrow-left" aria-hidden="true"></i>
+          <span>${t("authorize.back", { app: app.name })}</span>
         </button>
       </form>
     `,
   });
 }
 
-function consentPage(context: Context, found: Found, app: App, email: string): Response {
+/**
+ * Where allowing sends the user, as the consent page says it: the site's host for a web app, "an app on this
+ * device" for a loopback address (RFC 8252 §7.3), and the scheme for an app's own one (RFC 8252 §7.1), such as
+ * `com.example.app:/callback`, which has no host to name.
+ *
+ * @param t - The request's translate function.
+ * @param redirectUri - The redirect URI the app asked for, which the provider checked.
+ * @returns The sentence.
+ */
+export function returnTo(t: Translate, redirectUri: string): string {
+  const url = new URL(redirectUri);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return t("authorize.returnToApp", { scheme: url.protocol.slice(0, -1) });
+  }
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]") {
+    return t("authorize.returnToDevice");
+  }
+  return t("authorize.returnTo", { host: url.host });
+}
+
+const SCOPE_ICONS: Readonly<Record<(typeof KNOWN_SCOPES)[number], string>> = {
+  openid: "ic-phosphor-user-circle",
+  profile: "ic-phosphor-identification-card",
+  email: "ic-phosphor-envelope-simple",
+  address: "ic-phosphor-map-pin",
+  phone: "ic-phosphor-phone",
+  offline_access: "ic-phosphor-arrows-clockwise",
+  roles: "ic-phosphor-users-three",
+};
+
+/**
+ * A scope as the consent page and the account page describe it to the person it is about.
+ *
+ * @param context - The request, for its language.
+ * @param scope - The scope's name.
+ * @returns Its icon class and its words; a scope Symbolon does not know is named as it is.
+ */
+export function describeScope(context: Context, scope: string): { readonly icon: string; readonly text: string } {
+  const known = KNOWN_SCOPES.find((name) => name === scope);
+  return known === undefined
+    ? { icon: "ic-phosphor-key", text: context.t("scope.other", { scope }) }
+    : { icon: SCOPE_ICONS[known], text: context.t(`scope.${known}`) };
+}
+
+function consentPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   const { interaction } = found.flow;
-  const scopes = interaction.scopes.map((scope) => {
-    const known = KNOWN_SCOPES.find((name) => name === scope);
-    return known === undefined ? t("scope.other", { scope }) : t(`scope.${known}`);
-  });
-  const redirectUri = new URL(interaction.redirectUri);
-  const host = redirectUri.host === "" ? redirectUri.protocol : redirectUri.host;
+  const scopes = interaction.scopes.map((scope) => describeScope(context, scope));
+  // `consentPage` is reached only signed in.
+  const user = context.signedIn?.user;
   return page(context, {
     title: t("authorize.title", { app: app.name }),
-    description: t("authorize.signedInAs", { email }),
+    // The app, a link drawing itself between, and the instance whose account it asks for.
+    lead: html`
+      <div class="handshake" aria-hidden="true">
+        <span class="app-mark">${firstCharacter(app.name)}</span>
+        <span class="handshake-link">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        ${instanceMark(context)}
+      </div>
+    `,
     isFocused: true,
+    // Who is agreeing shows in the sheet, with the way to be someone else.
+    hasSignOut: false,
     formTargets: [interaction.redirectUri],
     body: html`
+      ${
+        user !== undefined &&
+        html`
+          <div class="consent-account">
+            ${avatar(user.id, user.name || user.email)}
+            <span class="consent-account-text">
+              ${
+                user.name !== "" &&
+                html`
+                  <span class="consent-account-name">${user.name}</span>
+                `
+              }
+              <span class="consent-account-email">${user.email}</span>
+            </span>
+            <a class="consent-account-switch" href="/login?flow=${found.id}">${t("authorize.notYou")}</a>
+          </div>
+        `
+      }
       <div class="stack tight">
         <p class="text-label">${t("authorize.wants", { app: app.name })}</p>
-        <ul class="rows">
+        <ul class="scopes">
           ${scopes.map(
-            (text) => html`
-              <li class="row text-body">${text}</li>
+            ({ icon, text }) => html`
+              <li>
+                ${tile(icon, "neutral")}
+                <span>${text}</span>
+              </li>
             `,
           )}
         </ul>
       </div>
-      <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
-      <form class="form-actions block" method="post" action="/consent">
+      <p class="hint consent-return">
+        <i class="ic-phosphor-arrow-square-out" aria-hidden="true"></i>
+        <span>${returnTo(context.t, interaction.redirectUri)}</span>
+      </p>
+      <form class="form-actions fill" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">${t("authorize.deny")}</button>
@@ -189,7 +274,9 @@ async function begin(context: Context): Promise<Response> {
   const result = await provider.beginAuthorization(context.request);
   if (!result.ok) {
     // An error the app can be told goes to its redirect URI; one about the app or the URI itself cannot.
-    return result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"));
+    return (
+      result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"), context.t("error.linkTitle"))
+    );
   }
   const interaction = result.value;
   const flow: AuthorizeFlow = { kind: "authorize", interaction };
@@ -265,7 +352,7 @@ export const authorizeRoutes: readonly AppRoute[] = [
       if (app === undefined) {
         return finish(context, found, { error: "access_denied" });
       }
-      return consentPage(context, found, app, user.email);
+      return consentPage(context, found, app);
     },
   },
   {

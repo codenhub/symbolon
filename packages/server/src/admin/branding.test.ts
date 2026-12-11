@@ -47,8 +47,9 @@ describe("branding", () => {
     const saved = await browser.submit("/admin/settings", { name: "Acme ID", accent: "" }, "/admin/settings/branding");
     const login = await (await new Browser(app.handler).get("/login")).text();
 
-    expect(saved.headers.get("Location")).toBe("/admin/settings?done=saved");
-    expect(login).toContain("<title>Sign in · Acme ID</title>");
+    expect(saved.headers.get("Location")).toBe("/admin/settings/branding?done=brandingSaved#settings-identity");
+    expect(login).toContain("<title>Sign in — Acme ID</title>");
+    expect(login).toContain('<link rel="icon" href="/assets/favicon.svg" />');
     // A renamed instance shows its initial, never Symbolon's mark beside another name.
     expect(login).toMatch(
       /<a class="brand" href="\/">\s*<span class="brand-initial" aria-hidden="true">A<\/span>\s*<span class="brand-name">Acme ID<\/span>/,
@@ -60,10 +61,22 @@ describe("branding", () => {
     ]);
   });
 
+  it("shouldDescribeThePreviewAsTheCurrentAppearanceUntilTheScriptRuns", async () => {
+    const browser = await owner(await instance());
+    await browser.submit("/admin/settings", { name: "Acme ID", accent: "#1d4ed8" }, "/admin/settings/branding");
+
+    const page = await (await browser.get("/admin/settings/branding")).text();
+
+    expect(page).toMatch(/<figcaption[^>]*>Current appearance<\/figcaption>/);
+    expect(page).toContain('data-preview-label="Preview"');
+    expect(page).toContain('<span class="brand-preview-name">Acme ID</span>');
+  });
+
   it("shouldShowSymbolonsLogoOnlyOnAnInstanceItsOperatorHasNotBranded", async () => {
     const app = await instance();
     const browser = await owner(app);
     const before = await (await new Browser(app.handler).get("/login")).text();
+    const dashboard = await (await browser.get("/admin/users")).text();
 
     await browser.submit("/admin/settings", { name: "", accent: "#1d4ed8" }, "/admin/settings/branding");
     const after = await (await new Browser(app.handler).get("/login")).text();
@@ -74,6 +87,12 @@ describe("branding", () => {
     );
     expect(svg?.[1]).toBe(LOGO.viewBox);
     expect([...(svg?.[2] ?? "").matchAll(/ d="([^"]+)"/g)].map((match) => match[1])).toEqual([LOGO.mark, LOGO.letters]);
+    expect(/id="sidebar-menu"[^>]*>[\s\S]*?class="brand-logotype"[\s\S]*?<nav class="nav"/.test(dashboard)).toBe(true);
+    expect(
+      /<\/nav>\s*<div class="account-controls">[\s\S]*?class="account-link"\s+href="\/"[\s\S]*?action="\/signout"[\s\S]*?aria-label="Sign out"/.test(
+        dashboard,
+      ),
+    ).toBe(true);
     // An accent is the operator's branding: Symbolon's mark is never drawn in an operator's color.
     expect(after).not.toContain('class="brand-logotype"');
     expect(after).toMatch(
@@ -98,7 +117,7 @@ describe("branding", () => {
 
     await browser.submit("/admin/settings", { name: "  ", accent: "" }, "/admin/settings/branding");
 
-    expect(await (await new Browser(app.handler).get("/login")).text()).toContain("<title>Sign in · Symbolon</title>");
+    expect(await (await new Browser(app.handler).get("/login")).text()).toContain("<title>Sign in — Symbolon</title>");
     expect(await app.store.settings.get(BRANDING_SETTING)).toEqual({});
   });
 
@@ -149,13 +168,15 @@ describe("branding", () => {
     const browser = await owner(app);
 
     const response = await uploadLogo(browser, png());
-    const first = logoSrc(await (await new Browser(app.handler).get("/login")).text()) ?? "";
+    const page = await (await new Browser(app.handler).get("/login")).text();
+    const first = logoSrc(page) ?? "";
     const served = await new Browser(app.handler).get(first);
     await uploadLogo(browser, png(65));
     const second = logoSrc(await (await new Browser(app.handler).get("/login")).text()) ?? "";
 
-    expect(response.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/branding?done=logoSaved#settings-logo");
     expect(first).toMatch(/^\/branding\/logo\/[\w-]{16}$/);
+    expect(page).toContain(`<link rel="icon" href="${first}" />`);
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("image/png");
     expect(served.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");

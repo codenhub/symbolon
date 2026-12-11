@@ -1,0 +1,235 @@
+/* ---- Illustrations (src/pages/illustrations.ts) --------------------------------------------------------------- */
+
+/* Four tones, all from the theme, so a drawing follows light and dark and the instance's accent: a neutral line, a
+   neutral surface (a raised one in front, a quieter one behind), the accent, and tints of it. --ill-stroke is the
+   line's width in the drawing's own units; a drawing shown smaller than its 160 × 120 box raises it so the line
+   stays 1.5 px on screen. */
+.ill {
+  --ill-stroke: 1.5;
+  --ill-line: color-mix(in oklab, var(--color-text-secondary) 72%, var(--frame));
+  --ill-mid: color-mix(in oklab, var(--color-text-secondary) 42%, var(--frame));
+  --ill-faint: color-mix(in oklab, var(--color-text-secondary) 28%, var(--frame));
+  --ill-front: light-dark(var(--frame), color-mix(in oklab, var(--color-surface) 75%, var(--frame)));
+  --ill-back: light-dark(
+    color-mix(in oklab, var(--color-surface) 55%, var(--frame)),
+    color-mix(in oklab, var(--color-surface) 35%, var(--frame))
+  );
+  --ill-accent: var(--color-primary);
+  --ill-on-accent: var(--color-primary-contrast);
+  --ill-tint: light-dark(
+    color-mix(in oklab, var(--color-primary) 14%, transparent),
+    color-mix(in oklab, var(--color-primary) 18%, transparent)
+  );
+  --ill-tint-strong: light-dark(
+    color-mix(in oklab, var(--color-primary) 22%, var(--ill-front)),
+    color-mix(in oklab, var(--color-primary) 26%, var(--ill-front))
+  );
+
+  display: block;
+  flex: none;
+  width: 10rem;
+  height: 7.5rem;
+  fill: none;
+  stroke: var(--ill-line);
+  stroke-width: var(--ill-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+.ill .ill-plate {
+  fill: var(--ill-tint);
+  stroke: none;
+}
+
+.ill .ill-front {
+  fill: var(--ill-front);
+}
+
+.ill .ill-back {
+  fill: var(--ill-back);
+  stroke: var(--ill-faint);
+}
+
+.ill .ill-tint {
+  fill: var(--ill-tint-strong);
+  stroke: none;
+}
+
+.ill .ill-line {
+  stroke: var(--ill-line);
+}
+
+.ill .ill-faint {
+  stroke: var(--ill-faint);
+}
+
+.ill .ill-front-line {
+  stroke: var(--ill-front);
+}
+
+.ill .ill-accent {
+  stroke: var(--ill-accent);
+}
+
+.ill .ill-solid {
+  fill: var(--ill-accent);
+  stroke: var(--ill-accent);
+}
+
+.ill .ill-on-solid {
+  stroke: var(--ill-on-accent);
+}
+
+.ill .ill-on-solid-fill {
+  fill: var(--ill-on-accent);
+  stroke: none;
+}
+
+.ill .ill-bar,
+.ill .ill-dot {
+  fill: var(--ill-faint);
+  stroke: none;
+}
+
+.ill .ill-bar-strong,
+.ill .ill-dot-strong {
+  fill: var(--ill-mid);
+}
+
+.ill .ill-bar-front {
+  fill: var(--ill-front);
+}
+
+.ill .ill-spark {
+  fill: var(--ill-accent);
+  stroke: none;
+}
+
+.ill .ill-dash {
+  stroke-dasharray: 3 4;
+}
+
+.ill .ill-bold {
+  stroke-width: calc(var(--ill-stroke) * 1.6);
+}
+
+.ill .ill-round {
+  stroke-width: calc(var(--ill-stroke) * 3);
+}
+
+.ill .ill-handle {
+  stroke-width: calc(var(--ill-stroke) * 4);
+}
+
+/* Where each is shown: an empty state at full size, a compact one and a page's outcome smaller. */
+.empty-state > .ill {
+  margin-bottom: 0.75rem;
+}
+
+.empty-state-compact > .ill,
+.page-illustration > .ill {
+  --ill-stroke: 1.875;
+
+  width: 8rem;
+  height: 6rem;
+}
+
+.empty-state-compact > .ill {
+  --ill-front: light-dark(var(--frame), color-mix(in oklab, var(--color-surface) 75%, var(--panel)));
+}
+
+/* ---- Entrance: one short pass, only when motion is welcome -------------------------------------------------- */
+
+/* The plate settles in, the main outlines draw themselves as their fill fades in, and the accents pop in after,
+   a beat apart; a success check draws last. Nothing loops. */
+.ill {
+  animation: var(--full-motion, ill-enter 240ms var(--motion-ease) both);
+}
+
+.ill .ill-plate {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--full-motion, ill-plate 480ms var(--motion-ease) both);
+}
+
+.ill .ill-draw {
+  animation: var(--full-motion, ill-draw 520ms var(--motion-ease) 60ms both);
+}
+
+.ill .ill-rise {
+  animation: var(--full-motion, ill-rise 480ms var(--motion-ease) 120ms both);
+}
+
+.ill .ill-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--full-motion, ill-pop 300ms cubic-bezier(0.34, 1.4, 0.64, 1) 260ms both);
+}
+
+.ill .ill-pop.ill-2 {
+  animation-delay: 320ms;
+}
+
+.ill .ill-pop.ill-3 {
+  animation-delay: 380ms;
+}
+
+.ill .ill-pop.ill-4 {
+  animation-delay: 440ms;
+}
+
+.ill .ill-check {
+  animation: var(--full-motion, ill-draw 300ms var(--motion-ease) 340ms both);
+}
+
+@keyframes ill-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ill-plate {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/* The dash is a little longer than the outline (pathLength="1"), so no rounded cap shows before it starts, and it
+   is dropped at the end, so a browser that ignores pathLength is left with a whole line. */
+@keyframes ill-draw {
+  0% {
+    fill-opacity: 0;
+    stroke-dasharray: 1 1.05;
+    stroke-dashoffset: 1.02;
+  }
+
+  60% {
+    fill-opacity: 1;
+  }
+
+  99% {
+    stroke-dasharray: 1 1.05;
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ill-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes ill-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}

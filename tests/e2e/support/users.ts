@@ -17,7 +17,7 @@ export async function addUser(
 ): Promise<{ user: Account; page: Page }> {
   await admin.goto("/admin/users/new");
   await admin.getByLabel("Email").fill(email);
-  await admin.getByRole("button", { name: "Add the user" }).click();
+  await admin.getByRole("button", { name: "Add user", exact: true }).click();
   const link = await admin.getByLabel("Password link").inputValue();
 
   const page = await newDevice(browser, instance);
@@ -28,6 +28,6 @@ export async function addUser(
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page.getByRole("heading", { name: "Password set" })).toBeVisible();
   await signIn(page, user);
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
   return { user, page };
 }

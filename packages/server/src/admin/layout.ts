@@ -2,6 +2,9 @@ import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core
 
 import { formAlert } from "../pages/forms";
 import { errorPage, page, type PageOptions } from "../pages/layout";
+import { emptyState, toast } from "../pages/ui";
+
+export { avatar } from "../pages/layout";
 import type { SignedIn } from "../sessions";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -14,6 +17,10 @@ export const PAGE_SIZE = 50;
 const NOTICES = [
   "created",
   "saved",
+  "profileSaved",
+  "rolesSaved",
+  "permissionsSaved",
+  "roleMfaSaved",
   "deleted",
   "enabled",
   "disabled",
@@ -33,8 +40,10 @@ export type Notice = (typeof NOTICES)[number];
 /** A dashboard page's parts. */
 export interface AdminPageOptions {
   readonly title: string;
-  /** A sentence under the heading that says what the page is for. */
-  readonly description?: string | undefined;
+  /** A sentence under the heading that says what the page is for, or the facts that identify what it shows. */
+  readonly description?: PageOptions["description"];
+  /** What stands beside the heading, such as a user's avatar. */
+  readonly lead?: Html | undefined;
   /** The section the page belongs to, marked in the navigation. */
   readonly section: Section["key"];
   readonly body: Html;
@@ -50,6 +59,18 @@ export interface AdminPageOptions {
   readonly status?: number | undefined;
   /** An error about the whole form, above it. */
   readonly alert?: string | undefined;
+  /** How many records a listing holds, after the heading. */
+  readonly count?: PageOptions["count"];
+  /** What follows the heading on its line, such as a status badge. */
+  readonly badge?: PageOptions["badge"];
+  /** Views of the page under the heading. */
+  readonly tabs?: PageOptions["tabs"];
+  /** A listing's search and filters, under the heading. */
+  readonly toolbar?: PageOptions["toolbar"];
+  /** The heading, when it differs from the title the tab and the breadcrumb show, such as an outcome's sentence. */
+  readonly heading?: PageOptions["heading"];
+  /** A drawing above the heading, for a page that reports an outcome, such as a user added. */
+  readonly illustration?: PageOptions["illustration"];
 }
 
 /**
@@ -107,23 +128,20 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
   return page(context, {
     title: options.title,
     description: options.description,
+    lead: options.lead,
     actions: options.actions,
     back: options.back,
     status: options.status,
+    count: options.count,
+    badge: options.badge,
+    tabs: options.tabs,
+    toolbar: options.toolbar,
+    heading: options.heading,
+    illustration: options.illustration,
     place: options.section,
     isWide: options.isWide ?? true,
     body: html`
-      ${
-        notice !== undefined &&
-        html`
-          <div role="status">
-            <p class="alert success">
-              <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
-              ${t(`notice.${notice}`)}
-            </p>
-          </div>
-        `
-      }
+      ${notice !== undefined && toast(context, { intent: "success", text: t(`notice.${notice}`) })}
       ${formAlert(options.alert)} ${options.body}
     `,
   });
@@ -138,6 +156,58 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
  */
 export function formatTime(context: Context, seconds: number): string {
   return `${new Intl.DateTimeFormat(context.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(seconds * 1000)} UTC`;
+}
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * How far a time is from now, in words, such as "4 days ago", "in 7 days" or "last year". browser/enhance.ts keeps
+ * a copy of the same steps, so the text the script writes matches the server's.
+ *
+ * @param locale - The page's language.
+ * @param seconds - Seconds since the Unix epoch.
+ * @param now - The present, in the same unit.
+ * @returns The text.
+ */
+export function relativeTime(locale: string, seconds: number, now: number): string {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const delta = seconds - now;
+  const distance = Math.abs(delta);
+  if (distance < 45) {
+    return format.format(0, "second");
+  }
+  if (distance < 45 * MINUTE) {
+    return format.format(Math.round(delta / MINUTE), "minute");
+  }
+  if (distance < 22 * HOUR) {
+    return format.format(Math.round(delta / HOUR), "hour");
+  }
+  if (distance < 26 * DAY) {
+    return format.format(Math.round(delta / DAY), "day");
+  }
+  if (distance < 320 * DAY) {
+    return format.format(Math.round(delta / (30.4 * DAY)), "month");
+  }
+  return format.format(Math.round(delta / (365 * DAY)), "year");
+}
+
+/**
+ * A time as how long ago it was, or how long until it, such as "4 days ago" or "in 7 days", with the time
+ * {@link formatTime} writes in its tooltip, so every admin can read the same exact time. The page's script keeps the
+ * words current and adds the reader's own time zone to the tooltip.
+ *
+ * @param context - The request, for its language and the present.
+ * @param seconds - Seconds since the Unix epoch.
+ * @returns The markup.
+ */
+export function time(context: Context, seconds: number): Html {
+  return html`
+    <time datetime="${new Date(seconds * 1000).toISOString()}" title="${formatTime(context, seconds)}" data-local>
+      ${relativeTime(context.locale, seconds, context.now)}
+    </time>
+  `;
 }
 
 /**
@@ -197,6 +267,15 @@ export function pager(context: Context, total: number): Html {
 }
 
 /**
+ * A column heading of {@link table}, with the class its cells share, such as `col-optional` for a column a narrow
+ * screen leaves out.
+ */
+export interface Column {
+  readonly label: string;
+  readonly class: string;
+}
+
+/**
  * A table of rows, scrolling sideways on a narrow screen.
  *
  * @param caption - What the table lists, for screen readers.
@@ -205,13 +284,15 @@ export function pager(context: Context, total: number): Html {
  * @param empty - What to say when there is no row.
  * @returns The markup.
  */
-export function table(caption: string, headers: readonly string[], rows: readonly Html[], empty: string): Html {
+export function table(
+  caption: string,
+  headers: readonly (string | Column)[],
+  rows: readonly Html[],
+  empty: string,
+): Html {
   if (rows.length === 0) {
     return html`
-      <div class="empty">
-        <i class="ic-phosphor-tray" aria-hidden="true"></i>
-        <p class="text-body">${empty}</p>
-      </div>
+      ${emptyState({ icon: "ic-phosphor-tray", title: empty, isCompact: true })}
     `;
   }
   return html`
@@ -220,10 +301,14 @@ export function table(caption: string, headers: readonly string[], rows: readonl
         <caption class="visually-hidden">${caption}</caption>
         <thead>
           <tr>
-            ${headers.map(
-              (header) => html`
-                <th scope="col">${header}</th>
-              `,
+            ${headers.map((header) =>
+              typeof header === "string"
+                ? html`
+                    <th scope="col">${header}</th>
+                  `
+                : html`
+                    <th class="${header.class}" scope="col">${header.label}</th>
+                  `,
             )}
           </tr>
         </thead>

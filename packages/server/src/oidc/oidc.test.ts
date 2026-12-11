@@ -213,6 +213,8 @@ describe("authorization", () => {
     expect(consentText).toContain("Allow Notes to use your account?");
     expect(consentText).toContain("See your email address");
     expect(consentText).toContain("notes.example");
+    // "Not you?" signs in again within the same flow, as someone else.
+    expect(consentText).toMatch(/href="\/login\?flow=[\w-]+">Not you\?<\/a>/);
     expect(consent.headers.get("Content-Security-Policy")).toContain("form-action 'self' https://notes.example;");
     const params = atApp(await answer(browser, consent, "allow"));
 
@@ -808,7 +810,7 @@ describe("logout", () => {
 
     const response = await browser.submit("/", {}, "/signout");
 
-    expect(response.headers.get("Location")).toBe("/login");
+    expect(response.headers.get("Location")).toBe("/login?done=signedOut");
     expect(app.sent).toHaveLength(1);
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
   });

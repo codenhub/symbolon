@@ -1,0 +1,151 @@
+/* ---- What the enhancement script adds (browser/enhance.ts) ---------------------------------------------------- */
+
+/* Each control here is rendered `hidden` and shown by the script, so a page without it shows nothing broken. */
+
+/* A form on its way: its button shows a spinner beside its label and takes no second press. */
+.btn[aria-busy="true"] {
+  pointer-events: none;
+  cursor: progress;
+}
+
+.btn[aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 0.875em;
+  height: 0.875em;
+  border: 1.5px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: busy-spin 700ms linear infinite;
+}
+
+@keyframes busy-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* A password field with a button inside its end that shows what was typed. */
+.password-field {
+  position: relative;
+}
+
+.password-field > .ipt {
+  width: 100%;
+}
+
+.password-field:has(> .reveal:not([hidden])) > .ipt {
+  padding-inline-end: 2.5rem;
+}
+
+.btn.reveal {
+  --ic-size: 1rem;
+  position: absolute;
+  inset-block: 0.1875rem;
+  inset-inline-end: 0.1875rem;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  color: var(--muted);
+  border-radius: calc(var(--radius-control) - 0.125rem);
+}
+
+.btn.reveal:hover {
+  color: var(--color-text);
+}
+
+@media (width < 48rem) {
+  .password-field:has(> .reveal:not([hidden])) > .ipt {
+    min-height: 3.125rem;
+    padding-inline-end: 3.125rem;
+  }
+
+  .btn.reveal {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+.reveal[aria-pressed="true"] > .ic-phosphor-eye,
+.reveal:not([aria-pressed="true"]) > .ic-phosphor-eye-slash {
+  display: none;
+}
+
+/* "Caps Lock is on", under a password field while it is. Empty, it takes no room. */
+.caps-lock {
+  color: var(--color-text);
+}
+
+.caps-lock:empty {
+  margin-top: calc(-1 * var(--field-gap));
+}
+
+/* A button that copies a secret or an identifier; for two seconds after, its icon turns into a check. */
+.copy-icons {
+  display: grid;
+  flex: none;
+}
+
+.copy-icons > * {
+  --ic-size: 1rem;
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease),
+    scale var(--motion-duration-normal) var(--motion-ease);
+}
+
+.btn.sm .copy-icons > * {
+  --ic-size: 0.875rem;
+}
+
+.copy[data-copied] .ic-phosphor-copy,
+.copy:not([data-copied]) .ic-phosphor-check {
+  opacity: 0;
+  scale: 0.5;
+}
+
+.copy .ic-phosphor-check {
+  color: var(--color-success);
+}
+
+/* A listing's search field, which `/` focuses; the key shows at its end until the field is in use. */
+.search-field {
+  position: relative;
+  display: flex;
+}
+
+.search-field > .ipt {
+  width: 100%;
+}
+
+.search-field:has(> .shortcut-hint:not([hidden])) > .ipt {
+  padding-inline-end: 2rem;
+}
+
+.shortcut-hint {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.5rem;
+  height: fit-content;
+  margin-block: auto;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--muted);
+  pointer-events: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease);
+}
+
+.search-field:focus-within > .shortcut-hint,
+.search-field > .ipt:not(:placeholder-shown) ~ .shortcut-hint {
+  opacity: 0;
+}
+
+/* A touch screen has no key to press. */
+@media (hover: none) {
+  .shortcut-hint {
+    display: none;
+  }
+}

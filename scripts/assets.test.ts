@@ -48,7 +48,7 @@ describe("lockup", () => {
 
     // Read from the source: the scripts project cannot import the server's modules, which resolve differently.
     const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
-    const drawn = /LOGO = \{\s*viewBox: "([^"]+)",\s*mark:\s*"([^"]+)",\s*letters:\s*"([^"]+)",?\s*\}/.exec(layout);
+    const drawn = /LOGO = \{\s*viewBox: "([^"]+)",\s*mark:\s*"([^"]+)",\s*letters:\s*"([^"]+)"/.exec(layout);
 
     expect(drawn?.slice(1)).toEqual([`0 0 ${logo.width} ${logo.height}`, mark, letters]);
   });

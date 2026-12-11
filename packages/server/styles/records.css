@@ -1,0 +1,1489 @@
+/* ---- Apps, signing keys, the audit log and settings (src/admin/apps.ts, keys.ts, audit.ts, settings.ts) ------- */
+
+/* ---- Forms split into sections, with their Save in a bar at the foot -------------------------------------------- */
+
+.app-form,
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.appearance-choices {
+  display: grid;
+  gap: 1.25rem;
+  max-inline-size: 36rem;
+  margin-block-start: 0.375rem;
+}
+
+.theme-field {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.theme-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+.theme-choices:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.theme-choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  border-radius: var(--radius-surface);
+  color: var(--muted);
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  cursor: pointer;
+}
+
+.theme-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+  outline-offset: -2px;
+}
+
+.theme-preview > svg {
+  display: block;
+  inline-size: 100%;
+  height: auto;
+  --preview-ground: #f0f0f0;
+  --preview-sidebar: #e5e5e5;
+  --preview-paper: #fdfdfd;
+  --preview-heading: #8d8d8d;
+  --preview-line: #bfbfbf;
+  --preview-highlight: #cee0de;
+  --preview-accent: #53938f;
+  --preview-detail: #eee;
+}
+
+.theme-preview [data-preview-theme="dark"] {
+  --preview-ground: #202020;
+  --preview-sidebar: #303030;
+  --preview-paper: #191919;
+  --preview-heading: #a3a3a3;
+  --preview-line: #626262;
+  --preview-highlight: #254441;
+  --preview-accent: #59b0ab;
+  --preview-detail: #2a2a2a;
+}
+
+.theme-check {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.375rem;
+  display: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+  --ic-size: 0.75rem;
+}
+
+.theme-choice:hover .theme-preview {
+  outline: 2px solid var(--line-strong);
+}
+
+.theme-choice:has(> input:checked) {
+  color: var(--color-text-strong);
+}
+
+.theme-choice > input:checked + .theme-preview {
+  outline: 2px solid var(--color-primary);
+}
+
+.theme-choice > input:checked + .theme-preview .theme-check {
+  display: grid;
+}
+
+.theme-choice:has(> input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.theme-field > .field-error {
+  margin-block-start: 0.5rem;
+}
+
+.appearance-choices > .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(10.5rem, 45%));
+  align-items: center;
+  column-gap: 1rem;
+  row-gap: 0;
+}
+
+.appearance-choices > .field > .select {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.appearance-choices > .field > .hint {
+  grid-column: 1;
+}
+
+@media (width < 34rem) {
+  .theme-choices:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .appearance-choices > .field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(12rem, 55%));
+  }
+}
+
+@media (width < 24rem) {
+  .appearance-choices > .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .appearance-choices > .field > .select {
+    grid-column: 1;
+    grid-row: 3;
+    margin-block-start: 0.375rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .theme-check {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
+.app-form-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-form-sections > .page-group,
+.app-optional {
+  background: color-mix(in oklab, var(--panel), var(--color-surface) 26%);
+  border-radius: var(--radius-surface);
+}
+
+.app-form-sections > .page-group {
+  gap: 1rem;
+  padding: 1rem;
+}
+
+/* The end of a settings form. Without the script, the form's Save in the flow, at its end. */
+.save-bar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.save-bar-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.save-bar-text,
+.save-bar-discard {
+  display: none;
+}
+
+/* With the script, the bar floats in the content area while the form differs from what was loaded. */
+.save-bar.is-live {
+  position: fixed;
+  z-index: 3;
+  inset: auto max(0.75rem, env(safe-area-inset-right)) calc(0.75rem + env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+  background: var(--color-accent);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-surface);
+}
+
+@media (width >= 48rem) {
+  .shell:not(.shell-solo) .save-bar.is-live {
+    inset-inline-start: calc(var(--sidebar-width) + 0.75rem);
+  }
+
+  .save-bar.is-live .btn {
+    --control-height: 2rem;
+    --control-text: 0.875rem;
+  }
+}
+
+html:has(.save-bar.is-dirty) {
+  scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+}
+
+.frame-content:has(.save-bar.is-dirty) {
+  padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+}
+
+.save-bar.is-live:not(.is-dirty) {
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 0.375rem;
+}
+
+.save-bar.is-live > .save-bar-text {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2rem;
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.save-bar-text::before {
+  content: "";
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  background: var(--faint);
+  border-radius: 50%;
+}
+
+.save-bar.is-live .save-bar-discard {
+  display: inline-flex;
+}
+
+.save-bar.is-live > .save-bar-actions {
+  margin-inline-start: auto;
+}
+
+/* Back from saving, the bar shows its "Saved" button for a moment. */
+.save-bar.is-live.is-saved {
+  width: max-content;
+}
+
+.save-bar.is-live.is-saved > .save-bar-text,
+.save-bar.is-live.is-saved .save-bar-discard {
+  display: none;
+}
+
+.save-bar.is-live {
+  transition: var(
+    --full-motion,
+    translate var(--motion-duration-normal) var(--motion-ease),
+    opacity var(--motion-duration-normal) var(--motion-ease),
+    visibility var(--motion-duration-normal)
+  );
+}
+
+/* A page that asks before a change, for a browser without the script. */
+.confirm-panel > .text-body {
+  margin: 0;
+}
+
+/* ---- Apps ------------------------------------------------------------------------------------------------------ */
+
+/* An app's tile: its initial on a tint, square-cornered where a person's avatar is round. */
+.app-tile {
+  display: inline-flex;
+  flex: none;
+}
+
+.app-tile > .avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.8125rem;
+  border-radius: var(--radius-control);
+}
+
+.app-tile > .avatar.avatar-md {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1rem;
+  border-radius: var(--radius-surface);
+}
+
+.app-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.app-row {
+  position: relative;
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  padding: 0.75rem 0.875rem;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.app-row + .app-row {
+  border-top: 1px solid var(--line);
+}
+
+.app-row:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.app-row:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.app-row:hover {
+  background: var(--hover);
+}
+
+.app-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-row-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole row opens the app. */
+.app-row-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.app-row-name:focus-visible {
+  outline: none;
+}
+
+.app-row:has(.app-row-name:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.app-row-host {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-row-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.app-row-chevron {
+  --ic-size: 0.875rem;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease);
+}
+
+.app-row:hover > .app-row-chevron {
+  opacity: 1;
+}
+
+.app-kind,
+.app-flag {
+  display: inline-flex;
+  gap: 0.3125rem;
+  align-items: center;
+}
+
+.app-kind > [class*="ic-"],
+.app-flag > [class*="ic-"] {
+  --ic-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* A narrow window: the badges go under the name. */
+@media (width < 40rem) {
+  .app-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .app-row-text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .app-row-badges {
+    justify-content: flex-start;
+    margin-inline-start: 2.875rem;
+  }
+
+  .app-row-chevron {
+    display: none;
+  }
+}
+
+/* Without the script, the tabs wrap so the current one stays in view; with it, they scroll like every other tab bar,
+   centered on the current tab. */
+@media (width < 48rem) {
+  .app-detail-tabs .tabs:not([data-scroll-tabs]) .tab-indicator {
+    bottom: 0;
+  }
+}
+
+@media (width < 64rem) {
+  .app-detail.detail {
+    grid-template-areas: "main" "rail";
+  }
+
+  .app-detail:not(.app-detail-overview) .detail-rail {
+    display: none;
+  }
+}
+
+@media (width < 40rem) {
+  [aria-labelledby="app-consents"] .data-table {
+    table-layout: fixed;
+  }
+
+  .app-consent-action {
+    width: 6.5rem;
+    padding-inline-start: 0.25rem;
+  }
+
+  .data-table .app-consent-identity {
+    padding-inline-end: 0.5rem;
+  }
+
+  .app-consent-action > .btn {
+    min-block-size: 2.75rem;
+  }
+
+  .app-consent-identity .identity {
+    white-space: normal;
+  }
+
+  .app-consent-identity .identity > span:last-child,
+  .app-consent-identity .code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.app-lifetimes {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.app-lifetimes-summary {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-lifetimes-summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-lifetimes-summary > [class*="ic-"] {
+  --ic-size: 1rem;
+  color: var(--muted);
+}
+
+.app-lifetimes-caret {
+  margin-inline-start: auto;
+  transition: transform var(--motion-duration-fast) var(--motion-ease);
+}
+
+.app-lifetimes[open] > summary .app-lifetimes-caret,
+.app-optional[open] > summary .app-lifetimes-caret {
+  transform: rotate(90deg);
+}
+
+.app-lifetimes > .stack {
+  padding: 0 0.875rem 0.875rem;
+}
+
+.app-optional > summary {
+  align-items: start;
+  padding-block: 1rem;
+  border-radius: inherit;
+}
+
+.app-optional > summary:hover {
+  background: var(--hover);
+}
+
+.app-optional-description {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.app-optional-defaults {
+  margin: 0;
+  font-weight: 400;
+}
+
+.app-optional-fields {
+  display: grid;
+  gap: 2rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+/* Only what the choices above use: PKCE is always on for a public app, and the roles and users apply only to
+   restricted access. A browser without :has() shows them all, as the form always did; the server reads only what
+   applies. */
+@supports selector(:has(*)) {
+  .app-form:has(input[name="authMethod"][value="none"]:checked) .app-pkce,
+  .app-access:has(input[name="access"][value="all"]:checked) > .app-allowed {
+    display: none;
+  }
+}
+
+.secret-panel {
+  text-align: start;
+}
+
+/* Registering an app starts with its kind: three large cards, one way of authenticating each. */
+.app-types {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-types > .hint {
+  margin: 0;
+}
+
+.app-type-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+@container (width >= 34rem) {
+  .app-type-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.app-type {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  background: var(--frame);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease),
+    background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.app-type:hover {
+  border-color: var(--line-strong);
+}
+
+.app-type:has(> :checked) {
+  background: color-mix(in oklab, var(--color-primary) 6%, var(--frame));
+  border-color: var(--color-primary);
+}
+
+.app-type:has(> :focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.app-type-input,
+.app-type-check {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+}
+
+.app-type-input {
+  margin: 0;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.app-type-check {
+  --ic-size: 0.875rem;
+  visibility: hidden;
+  color: var(--color-primary-strong);
+  pointer-events: none;
+}
+
+.app-type > :checked ~ .app-type-check {
+  visibility: visible;
+}
+
+.app-type-heading {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-inline-end: 0.75rem;
+}
+
+.app-type-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--muted);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.app-type-icon > [class*="ic-"] {
+  --ic-size: 1rem;
+}
+
+.app-type:has(> :checked) .app-type-icon {
+  color: var(--color-primary-strong);
+  background: var(--color-primary-subtle);
+}
+
+.app-type-name {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.app-type-text {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+
+.app-type-tech {
+  align-self: flex-start;
+  margin-block-start: auto;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted);
+}
+
+@media (forced-colors: active) {
+  .app-type:has(> :checked) {
+    border-color: Highlight;
+  }
+
+  .app-type:has(> :focus-visible) {
+    outline-color: Highlight;
+  }
+}
+
+/* A scope's plain title, its name as the app asks for it under. */
+.app-scopes .choice-card-description {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/* How the app authenticates, in words, with the specification's name under them. */
+.app-auth-text {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-auth-tech {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted);
+}
+
+.app-form-actions {
+  justify-content: flex-start;
+}
+
+.secret-panel > .alert {
+  margin: 0;
+}
+
+/* ---- Signing keys ------------------------------------------------------------------------------------------- */
+
+.key-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.key-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.key-card-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.key-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.key-card-title > .section-title,
+.key-card-title > .hint {
+  margin: 0;
+}
+
+.key-card-title > .hint {
+  color: var(--muted);
+}
+
+.key-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+
+.key-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.key-fact > dt {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted);
+}
+
+.key-fact > dd {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--color-text-strong);
+}
+
+.key-kid {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.key-kid > .code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+@media (width < 40rem) {
+  .key-facts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .key-fact:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* What a rotation does, each line with its icon. */
+.key-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--color-text);
+}
+
+.key-impact > li {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+}
+
+.key-impact > li > [class*="ic-"] {
+  --ic-size: 1rem;
+  flex: none;
+  margin-top: 0.1875rem;
+  color: var(--muted);
+}
+
+.dialog .key-impact {
+  margin-top: 0.75rem;
+}
+
+/* ---- The audit log ---------------------------------------------------------------------------------------------- */
+
+.audit-subject {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+
+.audit-subject > [class*="ic-"] {
+  --ic-size: 0.875rem;
+}
+
+.audit-subject-name {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.audit-subject-clear {
+  margin-inline-start: 0.25rem;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.audit-subject-clear:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Each day's heading stays at the top while its entries scroll under it. */
+.audit-log {
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.audit-day + .audit-day {
+  padding-top: 0.75rem;
+}
+
+.audit-day-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--panel) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.audit-day:first-child > .audit-day-title {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.audit-log,
+.audit-day {
+  border-radius: var(--radius-surface);
+}
+
+.audit-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-entry + .audit-entry {
+  border-top: 1px solid var(--line);
+}
+
+/* One line per entry: who, the kind of action, the sentence, and the time at the end. The line is the disclosure's
+   summary: opening it shows the event, the address and the details. */
+.audit-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-row::-webkit-details-marker {
+  display: none;
+}
+
+.audit-row:hover {
+  background: var(--hover);
+}
+
+.audit-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.audit-actor {
+  display: inline-flex;
+  flex: none;
+}
+
+.audit-face {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--muted);
+  background: var(--color-surface);
+  border-radius: 999px;
+}
+
+.audit-face > [class*="ic-"] {
+  --ic-size: 0.9375rem;
+}
+
+.audit-icon {
+  --ic-size: 1rem;
+  flex: none;
+  color: var(--muted);
+}
+
+.audit-icon.audit-icon-warning {
+  color: light-dark(var(--color-amber-600), var(--color-amber-300));
+}
+
+.audit-text {
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-text);
+  overflow-wrap: break-word;
+}
+
+.audit-name {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.audit-by {
+  margin-inline-start: 0.25rem;
+  color: var(--muted);
+}
+
+.audit-by .audit-name {
+  font-weight: 400;
+  color: inherit;
+}
+
+/* An id nobody could name shows its start; its title has the rest. */
+.audit-text .code {
+  font-size: 0.75rem;
+}
+
+.audit-id {
+  display: inline-block;
+  max-width: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.audit-time {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.audit-caret {
+  --ic-size: 0.875rem;
+  color: var(--faint);
+  opacity: 0;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease),
+    transform var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-row:hover > .audit-caret,
+.audit-row:focus-visible > .audit-caret,
+.audit-disclosure[open] .audit-caret {
+  opacity: 1;
+}
+
+.audit-disclosure[open] .audit-caret {
+  transform: rotate(180deg);
+}
+
+/* The details, under the sentence, lined up with it. */
+.audit-more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem 0.875rem 0.875rem calc(0.875rem + 1.75rem + 0.75rem + 1rem + 0.75rem);
+}
+
+.audit-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.375rem 1.25rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.audit-fact {
+  display: contents;
+}
+
+.audit-fact > dt {
+  color: var(--muted);
+}
+
+.audit-fact > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+}
+
+/* Ids are the only words that may break anywhere: they have no spaces to break at. */
+.audit-fact > dd .code {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-fact-id {
+  margin-inline-start: 0.25rem;
+}
+
+.audit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.audit-link {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.audit-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.audit-link > [class*="ic-"] {
+  --ic-size: 0.8125rem;
+}
+
+.audit-disclosure[open] > .audit-more {
+  animation: var(--full-motion, audit-more-in var(--motion-duration-fast) var(--motion-ease));
+}
+
+@keyframes audit-more-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+/* A narrow window: the time goes under the sentence, and the details stay closed until asked for. */
+@media (width < 40rem) {
+  .audit-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.125rem 0.625rem;
+    align-items: start;
+    padding-block: 0.625rem;
+  }
+
+  .audit-actor {
+    grid-row: 1 / 3;
+  }
+
+  .audit-icon {
+    display: none;
+  }
+
+  .audit-text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .audit-time {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .audit-caret {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0.1875rem;
+    opacity: 1;
+  }
+
+  .audit-more {
+    padding-inline-start: calc(0.875rem + 1.75rem + 0.625rem);
+  }
+
+  .audit-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .audit-fact > dd + dt {
+    margin-top: 0.5rem;
+  }
+}
+
+/* A search that named several people, apps or roles: pick one. */
+.audit-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.audit-chooser-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.audit-chooser-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.audit-chooser-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.625rem 0.875rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-chooser-item:hover {
+  background: var(--hover);
+}
+
+.audit-chooser-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.audit-chooser-name {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.audit-chooser-detail {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-chooser-chevron {
+  --ic-size: 0.875rem;
+  color: var(--faint);
+}
+
+/* A value shown to be copied, such as a client ID or a secret shown once: set in the code face. */
+.ipt.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Settings ------------------------------------------------------------------------------------------------- */
+
+/* How the name and the accent look now: the mark, the name and a button in the accent. */
+.brand-preview {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.875rem 1rem;
+  background: var(--panel);
+  border-radius: var(--radius-surface);
+}
+
+.brand-preview-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-preview-button {
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: var(--radius-small);
+}
+
+.brand-preview-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.brand-preview-swatch > rect:not([fill]) {
+  fill: var(--color-primary);
+}
+
+/* Clearing a custom accent previews the default before the page can load its default theme. */
+.brand-preview-swatch > rect[data-preview-default] {
+  fill: light-dark(#06726e, #51cec7);
+}
+
+/* Under a section titled the same, a list's legend is left to screen readers. */
+.settings-choice > .choice-list > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* The preview, labeled as one, its button only a sample. */
+.brand-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.brand-sample-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* The accent's swatch, beside its field once the script has put it there. */
+.accent-swatch[hidden] {
+  display: none;
+}
+
+.accent-input {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.accent-input > .ipt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.accent-swatch {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+}
+
+.accent-swatch::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.accent-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+}
+
+.accent-swatch::-moz-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+}
+
+.accent-swatch:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* The logo's file input as a zone to click, or to drop an image on once the script is there. */
+.logo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.logo-drop {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-surface);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease),
+    background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.logo-drop:hover,
+.logo-drop.is-over {
+  background: color-mix(in oklab, var(--color-primary) 5%, var(--panel));
+  border-color: var(--color-primary);
+}
+
+.logo-drop:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.logo-drop-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  color: var(--muted);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.logo-drop-icon > [class*="ic-"] {
+  --ic-size: 1.375rem;
+}
+
+.logo-drop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.logo-drop-title {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.logo-drop-text > .hint {
+  margin: 0;
+}
+
+.logo-drop-file {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
+}
+
+.logo-drop-file:empty {
+  display: none;
+}
+
+.logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mail-legend {
+  margin-bottom: 0.25rem;
+}
+
+.mail-server {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--field-gap, 1rem);
+}
+
+/* Email: only the fields the chosen way of sending uses. A browser without :has() shows them all, as the form always
+   did; fields left hidden are still sent, and the server reads only the chosen provider's. */
+@supports selector(:has(*)) {
+  .mail-form:has(input[name="provider"][value="none"]:checked) .mail-from,
+  .mail-form:not(:has(input[name="provider"][value="smtp"]:checked)) .mail-smtp,
+  .mail-form:not(:has(input[name="provider"]:is([value="resend"], [value="postmark"]):checked)) .mail-api {
+    display: none;
+  }
+}

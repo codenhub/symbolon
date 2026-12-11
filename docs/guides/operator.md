@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -148,6 +148,12 @@ Pages show the name "Symbolon" in black and white until you change it in **Setti
 - **Logo**, a PNG, JPEG or WebP image of up to 100 KB, shown next to the name. SVG is not accepted.
 
 Emails still name the instance by its domain.
+
+## Appearance
+
+In **Settings → Appearance**, choose the default theme (System, Light or Dark), contrast (System, Standard or More), and motion (System, Full, Reduced or None). Each starts at **System** and follows the device's preference. **Reduced** keeps fades and removes movement. **None** also turns off fades.
+
+Visitors use these defaults. Signed-in users can choose any of the same options in **Your account → Appearance**. Each preference starts at **Instance default**, which follows the administrator's choice. Pick **System** to follow the device even if the administrator chose a fixed value. The account remembers these choices across devices, and pages apply them before they appear, with or without JavaScript.
 
 ## Sessions
 

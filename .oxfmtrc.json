@@ -6,7 +6,8 @@
     // Committed paths to leave unformatted. oxfmt already skips what .gitignore and .prettierignore list.
     "**/*.md",
     // Written by packages/server/scripts/build-styles.mjs, which a test compares byte for byte.
-    "packages/server/src/web/styles.generated.ts"
+    "packages/server/src/web/styles.generated.ts",
+    "packages/server/src/web/script.generated.ts"
   ],
   "printWidth": 120,
   "semi": true,

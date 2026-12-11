@@ -17,6 +17,7 @@ import { loginFlow, signedInDuringFlow } from "./authorize";
 import { csrfField, field, formAlert } from "./forms";
 import { page } from "./layout";
 import { MAX_EMAIL_LENGTH } from "./setup";
+import { tile, toast } from "./ui";
 
 const loginForm = searchParams(
   object({
@@ -96,6 +97,8 @@ async function loginPage(
     flow?: LoginFlow;
     /** Whether the user is signed in and confirms their password for a page that needs a recent sign-in. */
     isReauth?: boolean;
+    /** Whether the browser was just signed out, which the page says before anything else. */
+    isSignedOut?: boolean;
     alert?: string;
     status?: number;
   },
@@ -107,13 +110,17 @@ async function loginPage(
   // Signing up confirms the address by email, so it is offered only with mail.
   const canRegister = canReset && (await registrationMode(context.services.store)) === "open";
   return page(context, {
-    title: t("login.title"),
+    title: state.isReauth === true ? t("login.reauthTitle") : t("login.title"),
+    // The heading names who the account is with: the operator's name, or the instance's.
+    heading: state.isReauth === true ? undefined : t("login.heading", { name: context.branding.name }),
     description:
       flow !== undefined
         ? t("authorize.loginFor", { app: flow.appName })
         : state.isReauth === true
           ? t("login.reauth")
           : undefined,
+    // Confirming a password is a step inside the app, so it shows the step's icon; signing in shows the brand alone.
+    lead: state.isReauth === true ? tile("ic-phosphor-lock-key", "accent") : undefined,
     status: state.status,
     // Signing in is one task, also for someone signed in who confirms their password or an app's sign-in.
     isFocused: true,
@@ -137,6 +144,7 @@ async function loginPage(
           `
         : undefined,
     body: html`
+      ${state.isSignedOut === true && toast(context, { intent: "success", text: t("login.signedOut") })}
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/login">
         ${csrfField(context)}
@@ -192,7 +200,7 @@ export const loginRoutes: readonly AppRoute[] = [
       if (flow === undefined) {
         const { signedIn } = context;
         if (signedIn === undefined) {
-          return loginPage(context, { next });
+          return loginPage(context, { next, isSignedOut: context.url.searchParams.get("done") === "signedOut" });
         }
         // A page that needs a recent sign-in sent the user here to confirm their password.
         return context.url.searchParams.get("reauth") === "1"

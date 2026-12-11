@@ -1,0 +1,104 @@
+/* Symbolon's own rules, appended after the @codenhub/styles rules its pages use, in the order
+   scripts/build-styles.mjs lists these files. They are unlayered, so they win over the package's layered rules;
+   colors and radii are the package's tokens, set here. The root color scheme also controls the accent stylesheet
+   and illustrations through light-dark().
+
+   Two layouts share them. The app (app.css): the chrome, a sidebar of sections on the window's ground, and the
+   frame, a raised sheet holding the page, at the package's compact density. The focused layout (focus.css): one
+   task, such as signing in, in a sheet at the center of the window, at the package's default density. Each
+   boundary is drawn once, by a background step and its hairline. */
+
+:root {
+  color-scheme: light dark;
+
+  /* The window's ground, the frame on it, and what sits on the frame. */
+  --chrome: light-dark(#f3f3f3, #0a0a0a);
+  --frame: light-dark(#ffffff, #121212);
+  --panel: light-dark(#fbfbfb, #171717);
+  --line: var(--contrast-border, light-dark(#e6e6e6, #232323));
+  --line-strong: var(--contrast-border, light-dark(#d2d2d2, #313131));
+  --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 5%));
+  --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+  --muted: light-dark(#5c5c5c, #a3a3a3);
+  /* The faintest text that still reads at 4.5:1, on the chrome and on the frame. */
+  --faint: light-dark(#696969, #8c8c8c);
+  /* A field's own ground: white on the light frame, a step below the dark one. */
+  --field: light-dark(#ffffff, #0e0e0e);
+  /* The text control paints its resting border at reduced strength. */
+  --field-border: light-dark(#3f3f3f, #aeaeae);
+
+  /* The package's neutrals, on the same greys. */
+  --color-background: light-dark(#fafafa, #0a0a0a);
+  --color-foreground: var(--panel);
+  --color-surface: light-dark(#ececec, #262626);
+  --color-text: light-dark(#0a0a0a, #f5f5f5);
+  --color-text-strong: light-dark(#171717, #fafafa);
+  --color-text-secondary: var(--muted);
+  --color-text-hover: light-dark(#404040, #e5e5e5);
+  /* A quiet action: a raised neutral button with a hairline, text in the page's color. */
+  --color-accent: light-dark(#ffffff, #1f1f1f);
+  --color-accent-contrast: var(--color-text);
+  --color-accent-hover: light-dark(#f5f5f5, #282828);
+  --color-accent-subtle: var(--hover);
+  --color-accent-strong: var(--color-text);
+
+  /* The default accent, verdigris (docs/guidelines/brand.md#the-default-instance-accent): #06726e with white text
+     on light grounds, #51cec7 with ink text on dark ones. An instance's own accent replaces the five, from
+     /branding/<rrggbb>.css, linked after this stylesheet. The shades are accentPalette's for each color. */
+  --color-primary: light-dark(#06726e, #51cec7);
+  --color-primary-contrast: light-dark(#ffffff, #0a0a0a);
+  --color-primary-hover: light-dark(#05615e, #6bd5cf);
+  --color-primary-subtle: light-dark(#d5e6e5, #1c3b39);
+  --color-primary-strong: light-dark(#066c69, #51cec7);
+
+  --font-default: "Inter", "Segoe UI", system-ui, sans-serif;
+  --radius-small: 0.25rem;
+  --radius-control: 0.4375rem;
+  --radius-surface: 0.625rem;
+  --layout-gap: 1rem;
+  --field-gap: 0.375rem;
+  /* Buttons and badges set their labels at medium weight, not the package's semibold and bold. */
+  --ui-label-weight: 500;
+  /* Components draw their edges with the hairline; fields keep the stronger control border people find them by. */
+  --ui-ink: var(--line);
+  --ui-rule-ink: var(--line);
+  --table-cell-padding: 0.625rem 0.875rem;
+  --table-hover: var(--hover);
+  --sidebar-width: 15rem;
+  /* The bar a narrow window shows in place of the sidebar. */
+  --topbar-height: 3.5rem;
+  /* Workaround for codenhub/codenhub#959: the package's strong destructive shade is near black in light, so red text
+     and outlines that must read as red in both themes use this. */
+  --danger-ink: light-dark(var(--color-rose-700), var(--color-rose-300));
+  /* The line around a checkbox, radio or switch at rest: 3:1 or more against the field it sits on, in both themes,
+     once the package draws it at its resting strength. */
+  --control-ink: light-dark(#3d3d3d, #a8a8a8);
+  /* What "done" and "news" are drawn in: status dots and alert icons. */
+  --status-green: light-dark(#059669, #34d399);
+  --status-blue: light-dark(#2563eb, #60a5fa);
+
+  /* Motion: the package's --motion-duration-fast (120 ms, hover and color) and --motion-duration-normal (200 ms,
+     state changes and entrances) with its --motion-ease, which decelerates; exits accelerate. Nothing runs longer
+     than 300 ms; a page change takes 250 ms at most. */
+  --motion-ease-in: cubic-bezier(0.3, 0, 1, 1);
+  /* What opens, a dialog, a sheet or a menu, settles with a hint of a spring: a slight overshoot, no bounce. */
+  --motion-ease-spring: cubic-bezier(0.32, 1.25, 0.6, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-contrast="more"] {
+  --contrast-border: var(--color-border);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast]) {
+    --contrast-border: var(--color-border);
+  }
+}

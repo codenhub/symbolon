@@ -4,6 +4,13 @@
 /** Whether a user can sign in. `pending` waits on an email verification or an invitation being accepted. */
 export type UserStatus = "active" | "disabled" | "pending";
 
+/** Appearance preferences. An omitted preference inherits the instance default. */
+export interface Appearance {
+  readonly theme?: "system" | "light" | "dark" | undefined;
+  readonly contrast?: "system" | "standard" | "more" | undefined;
+  readonly motion?: "system" | "full" | "reduce" | "none" | undefined;
+}
+
 /** A person's account. The `id` is the OIDC subject, stable for the life of the account. */
 export interface User {
   /** A UUID; the `sub` every app sees. Never reused. */
@@ -18,6 +25,8 @@ export interface User {
   readonly status: UserStatus;
   /** The user's preferred language, a BCP 47 tag, or `undefined` to follow the browser. */
   readonly locale?: string | undefined;
+  /** The user's appearance choices, shared across their sessions. */
+  readonly appearance?: Appearance | undefined;
   /** When the account was created. */
   readonly createdAt: number;
   /** When the profile last changed. */

@@ -68,7 +68,7 @@ export async function setUpOwner(page: Page, instance: Instance): Promise<Accoun
   await page.getByLabel("Password", { exact: true }).fill(owner.password);
   await page.getByLabel("Repeat the password").fill(owner.password);
   await page.getByRole("button", { name: "Create the owner account" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
   return owner;
 }
 
@@ -85,7 +85,7 @@ export async function newDevice(browser: Browser, instance: Instance): Promise<P
 export async function submit(page: Page, button: string): Promise<void> {
   await Promise.all([
     page.waitForResponse((response) => response.request().method() === "POST"),
-    page.getByRole("button", { name: button }).click(),
+    page.getByRole("button", { name: button, exact: true }).click(),
   ]);
 }
 
@@ -93,11 +93,11 @@ export async function submit(page: Page, button: string): Promise<void> {
 export async function signIn(page: Page, account: Account): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await submit(page, "Sign in");
 }
 
-/** Signs out with the button every signed-in page shows. */
+/** Signs out with the signed-in layout's Sign out button. */
 export async function signOut(page: Page): Promise<void> {
   await submit(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

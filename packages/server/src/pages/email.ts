@@ -17,8 +17,10 @@ import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, page } from "./layout";
+import { error as errorIllustration, expired, mailSent, success } from "./illustrations";
+import { errorPage, outcome, page } from "./layout";
 import { MAX_EMAIL_LENGTH } from "./setup";
+import { tile } from "./ui";
 
 const MAX_TOKEN_LENGTH = 128;
 
@@ -47,6 +49,7 @@ function changePage(
   return page(context, {
     title: t("emailChange.title"),
     description: t("emailChange.intro"),
+    lead: tile("ic-phosphor-envelope-simple", "blue", "lg"),
     place: "account",
     back: { href: "/", label: t("account.title") },
     status: state.status,
@@ -77,24 +80,53 @@ function invalidLinkPage(context: Context): Response {
   const { t } = context;
   return page(context, {
     title: t("confirmEmail.invalidTitle"),
+    illustration: expired(),
     status: 400,
     isFocused: true,
-    body: html`
-      <p class="text-body">${t("confirmEmail.invalid")}</p>
-    `,
+    hasSignOut: false,
+    // The account page sends a new link.
+    body: outcome(
+      t("confirmEmail.invalid"),
+      html`
+        <a class="btn primary" href="/">
+          <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+          <span>${t("error.account")}</span>
+        </a>
+      `,
+    ),
   });
+}
+
+// Whether a link could confirm or change an address now, by the checks its button makes, without spending it:
+// opening a link that cannot work says so at once. The token is too long to guess, so the answer tells nothing to
+// someone who does not already hold a link.
+async function isLiveLink(context: Context, token: string): Promise<boolean> {
+  const { store } = context.services;
+  const found = await store.oneTimeTokens.find(await sha256(token), "email_verification", context.now);
+  const sentTo = emailedTo(found?.data);
+  const owner = found?.userId === undefined ? undefined : await store.users.findById(found.userId);
+  if (owner === undefined || sentTo === undefined || owner.user.status === "disabled") {
+    return false;
+  }
+  return sentTo.from === undefined ? sentTo.email === owner.user.email : sentTo.from === owner.user.email;
 }
 
 // The end of a confirmation link, opened from an email by someone who may not be signed in.
 function donePage(context: Context, title: string, message: string, status = 200): Response {
   return page(context, {
     title,
+    illustration: status === 200 ? success() : errorIllustration(),
     status,
     isFocused: true,
-    body: html`
-      <p class="text-body">${message}</p>
-      <div class="form-actions block"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
-    `,
+    body: outcome(
+      message,
+      html`
+        <a class="btn primary" href="/">
+          <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+          <span>${context.t("account.back")}</span>
+        </a>
+      `,
+    ),
   });
 }
 
@@ -115,7 +147,7 @@ export const emailRoutes: readonly AppRoute[] = [
         return redirect("/");
       }
       if (settings === undefined) {
-        return errorPage(context, 409, context.t("emailChange.unavailable"));
+        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.title"));
       }
       if (!(await mayMailAddress(context, user.email))) {
         return redirect("/?done=confirmationSent");
@@ -150,7 +182,7 @@ export const emailRoutes: readonly AppRoute[] = [
     recent: true,
     async handle(context) {
       if ((await mailSettings(context.services)) === undefined) {
-        return errorPage(context, 409, context.t("emailChange.unavailable"));
+        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.title"));
       }
       return changePage(context);
     },
@@ -166,7 +198,7 @@ export const emailRoutes: readonly AppRoute[] = [
       const { user } = me(context);
       const settings = await mailSettings(context.services);
       if (settings === undefined) {
-        return errorPage(context, 409, t("emailChange.unavailable"));
+        return errorPage(context, 409, t("emailChange.unavailable"), t("emailChange.title"));
       }
       const parsed = emailForm(context.form);
       if (!parsed.ok) {
@@ -208,14 +240,16 @@ export const emailRoutes: readonly AppRoute[] = [
       });
       return page(context, {
         title: t("emailChange.sentTitle"),
+        illustration: mailSent(),
         place: "account",
         back: { href: "/", label: t("account.title") },
-        body: html`
-          <p class="text-body">
-            ${t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 })}
-          </p>
-          <div class="form-actions"><a class="btn primary" href="/">${t("account.back")}</a></div>
-        `,
+        body: outcome(
+          t("emailChange.sent", { email: address, current: user.email, hours: CONFIRM_LINK_SECONDS / 3600 }),
+          html`
+            <a class="btn primary" href="/">${t("account.back")}</a>
+          `,
+          t("common.checkSpam"),
+        ),
       });
     },
   },
@@ -226,13 +260,14 @@ export const emailRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       const token = context.url.searchParams.get("token") ?? "";
-      if (token === "" || token.length > MAX_TOKEN_LENGTH) {
+      if (token === "" || token.length > MAX_TOKEN_LENGTH || !(await isLiveLink(context, token))) {
         return invalidLinkPage(context);
       }
       // Confirmed by a button, not by opening the link: mail scanners open links.
       return page(context, {
         title: t("confirmEmail.title"),
         description: t("confirmEmail.intro"),
+        lead: tile("ic-phosphor-envelope-simple-open", "accent"),
         isFocused: true,
         body: html`
           <form class="stack" method="post" action="/email/confirm">
