@@ -1,1 +1,145 @@
-/* ---- The dashboard's sections (src/admin/) ------------------------------------------------------------------ */
+/* ---- The dashboard's frame, users and roles (src/admin/layout.ts, users.ts, roles.ts) ---------------------- */
+
+/* A person's initial, tinted by their id (avatar() in src/admin/layout.ts): soft in both themes, with the letter in
+   a deeper shade of the same hue so it stays readable. */
+.avatar[class*="avatar-tint-"] {
+  background: light-dark(oklch(0.93 0.045 var(--avatar-hue)), oklch(0.33 0.06 var(--avatar-hue)));
+  color: light-dark(oklch(0.42 0.11 var(--avatar-hue)), oklch(0.9 0.07 var(--avatar-hue)));
+}
+
+.avatar-tint-0 {
+  --avatar-hue: 25;
+}
+.avatar-tint-1 {
+  --avatar-hue: 65;
+}
+.avatar-tint-2 {
+  --avatar-hue: 110;
+}
+.avatar-tint-3 {
+  --avatar-hue: 155;
+}
+.avatar-tint-4 {
+  --avatar-hue: 200;
+}
+.avatar-tint-5 {
+  --avatar-hue: 245;
+}
+.avatar-tint-6 {
+  --avatar-hue: 290;
+}
+.avatar-tint-7 {
+  --avatar-hue: 335;
+}
+
+.avatar.avatar-lg {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1.125rem;
+}
+
+/* An avatar beside a name and its secondary line. */
+.identity {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.identity > .cell-main,
+.identity > .cell-truncate {
+  min-width: 0;
+}
+
+/* A page heading with an avatar: the avatar beside the title and the line under it, the back link above both. */
+.page-header-text:has(> .avatar) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: center;
+}
+
+.page-header-text:has(> .avatar) > .crumb {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.page-header-text > .avatar {
+  grid-row: span 2;
+}
+
+.identity-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+/* A user's status: a dot in its color, then its word. */
+.status {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--color-text);
+}
+
+.status::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  content: "";
+  background: var(--status-color);
+  border-radius: 999px;
+}
+
+.status-active {
+  --status-color: light-dark(#059669, #34d399);
+}
+
+.status-pending {
+  --status-color: light-dark(#d97706, #fbbf24);
+}
+
+.status-disabled {
+  --status-color: var(--faint);
+
+  color: var(--muted);
+}
+
+.row-value {
+  color: var(--muted);
+}
+
+/* The facts about a record: label at the start, value at the end, one line each. */
+.facts > .row {
+  padding-block: 0.625rem;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What cannot be undone or signs someone out, apart at the bottom: the panel's edge in the danger ink. */
+.danger-rows {
+  border-color: color-mix(in oklab, var(--danger-ink) 30%, var(--line));
+}
+
+.danger-rows > .row + .row {
+  border-top-color: color-mix(in oklab, var(--danger-ink) 18%, var(--line));
+}
+
+/* A row whose end is a short value stays one line, the value at the end, however narrow the window. */
+.row:has(> .row-end > .row-value) {
+  flex-wrap: nowrap;
+}
+
+.row:has(> .row-end > .row-value) > .row-text {
+  flex-basis: auto;
+}

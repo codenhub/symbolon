@@ -809,3 +809,33 @@ describe("second factor", () => {
     expect((await member.get("/admin/settings")).status).toBe(403);
   });
 });
+
+describe("dashboard presentation", () => {
+  it("shouldShowBuiltInRolesByTheirLabelAndTheNameAppsSee", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const list = await (await browser.get("/admin/roles")).text();
+    const detail = await (await browser.get("/admin/roles/owner")).text();
+
+    expect(list).toMatch(/href="\/admin\/roles\/owner">\s*Owner\s*</);
+    expect(detail).toMatch(/<h1 class="text-title">\s*Owner\s*<\/h1>/);
+    expect(detail).toContain('<code class="code">owner</code>');
+  });
+
+  it("shouldListUsersByNameWithTheSameAvatarAsTheirPageAndTheDangerZoneLast", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const user = await addUser(app, { email: "ada@example.com", name: "Ada Lovelace" });
+
+    const list = await (await browser.get("/admin/users")).text();
+    const detail = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const tint = (page: string) => new RegExp(`(avatar-tint-\\d)[^>]*>\\s*A\\s*<`).exec(page)?.[1];
+
+    expect(list).toMatch(new RegExp(`href="/admin/users/${user.id}">\\s*Ada Lovelace\\s*<`));
+    expect(tint(list)).toBeDefined();
+    expect(tint(detail)).toBe(tint(list));
+    expect(detail.indexOf('id="user-danger"')).toBeGreaterThan(detail.indexOf('id="user-sessions"'));
+    expect(detail.slice(detail.indexOf('id="user-danger"'))).toContain(`action="/admin/users/${user.id}/status"`);
+  });
+});

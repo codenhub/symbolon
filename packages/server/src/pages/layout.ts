@@ -13,10 +13,14 @@ export type Place = "account" | Section["key"];
 
 /** A page's parts. */
 export interface PageOptions {
-  /** The page's title, also its heading. */
+  /** The page's title, also its heading unless {@link PageOptions.heading} says otherwise. */
   readonly title: string;
-  /** A sentence under the heading that says what the page is for. */
-  readonly description?: string | undefined;
+  /** The heading, when it says more than the title, such as "Sign in to Acme" for a page titled "Sign in". */
+  readonly heading?: string | undefined;
+  /** A sentence under the heading that says what the page is for, or the facts that identify what it shows. */
+  readonly description?: string | Html | undefined;
+  /** What stands beside the heading, such as a user's avatar. */
+  readonly lead?: Html | undefined;
   /** What goes under the heading. */
   readonly body: Html;
   /** Buttons at the end of the heading, such as a listing's "Add". */
@@ -89,7 +93,7 @@ function brand(context: Context): Html {
 }
 
 /** The first character a reader sees, kept whole when it is several code points, such as a flag. */
-function firstCharacter(text: string): string {
+export function firstCharacter(text: string): string {
   return (
     new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value?.segment ??
     ""
@@ -205,7 +209,8 @@ function header(options: PageOptions): Html {
             </a>
           `
         }
-        <h1 class="text-title">${options.title}</h1>
+        ${options.lead !== undefined && options.lead}
+        <h1 class="text-title">${options.heading ?? options.title}</h1>
         ${
           options.description !== undefined &&
           html`
@@ -370,15 +375,18 @@ export function page(context: Context, options: PageOptions): Response {
  * @param context - The request.
  * @param status - The status code.
  * @param message - What to tell the user.
+ * @param title - Its heading; by default one that fits the status, such as "Page not found" for a 404.
  * @returns The response.
  */
-export function errorPage(context: Context, status: number, message: string): Response {
+export function errorPage(context: Context, status: number, message: string, title?: string): Response {
+  const { t } = context;
   return page(context, {
-    title: context.t("error.title"),
+    title:
+      title ?? (status === 404 ? t("error.notFoundTitle") : status === 429 ? t("error.laterTitle") : t("error.title")),
     body: html`
       <p class="text-body">${message}</p>
-      <div class="form-actions">
-        <a class="btn secondary" href="/">${context.t("error.home")}</a>
+      <div class="form-actions fill">
+        <a class="btn secondary" href="/">${t("error.home")}</a>
       </div>
     `,
     status,

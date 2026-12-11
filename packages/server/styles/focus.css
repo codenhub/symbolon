@@ -1,14 +1,16 @@
 /* ---- The focused layout -------------------------------------------------------------------------------------- */
 
-/* Controls here are the package's default density, 40 px, as a page seen once and briefly wants. */
+/* One task, such as signing in, in a sheet about 400 px wide at the center of the window, under the operator's
+   brand. Controls here are the package's default density, 40 px, as a page seen once and briefly wants; fields
+   take 16 px text on a narrow screen (components.css), so a phone does not zoom into them. */
 
 .focus {
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 1.5rem;
   align-items: center;
   min-height: 100dvh;
-  padding: clamp(2rem, 10vh, 6rem) 1rem 3rem;
+  padding: clamp(2rem, 11vh, 6.5rem) 1rem 3rem;
 }
 
 .focus > .brand {
@@ -16,7 +18,7 @@
 }
 
 .focus .brand-logotype {
-  height: 2.5rem;
+  height: 2.25rem;
 }
 
 .focus .brand-initial {
@@ -25,7 +27,7 @@
 }
 
 .focus .brand-logo {
-  height: 2.5rem;
+  height: 2.25rem;
 }
 
 .sheet {
@@ -33,7 +35,7 @@
   flex-direction: column;
   gap: 1.5rem;
   width: 100%;
-  max-width: 26rem;
+  max-width: 25rem;
   padding: 2rem;
   background: var(--frame);
   border: 1px solid var(--line);
@@ -45,14 +47,27 @@
   max-width: 34rem;
 }
 
+/* The heading names the task, centered over the form like the brand above it. */
+.sheet .page-header {
+  justify-content: center;
+  text-align: center;
+}
+
+.sheet .page-header-text {
+  align-items: center;
+  gap: 0.375rem;
+}
+
 .sheet .text-title {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
-  letter-spacing: -0.017em;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.875rem;
+  letter-spacing: -0.018em;
 }
 
 .sheet .page-header-text > .hint {
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .sheet .page-body {
@@ -65,19 +80,33 @@
   flex: 1;
 }
 
+.sheet .form-actions {
+  margin-top: 0.25rem;
+}
+
 .sheet .card {
   padding: 1rem;
 }
 
-/* Links under the sheet, such as "Forgot your password?". */
+/* Links under the sheet, such as "Forgot your password?": quiet until pointed at. */
 .focus-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: 0.5rem 1.5rem;
   justify-content: center;
   font-size: 0.8125rem;
   letter-spacing: -0.003em;
   color: var(--muted);
+}
+
+.focus-links a:not([class]) {
+  color: var(--muted);
+  text-decoration-color: transparent;
+}
+
+.focus-links a:not([class]):hover {
+  color: var(--color-text);
+  text-decoration-color: currentColor;
 }
 
 .focus-signout {
@@ -97,10 +126,190 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- One-time codes ------------------------------------------------------------------------------------------- */
+
+/* The code from an authenticator app: one field, large, its digits evenly spaced like the app shows them. One field
+   rather than six boxes, so autofill and pasting work. The indent balances the spacing after the last digit. */
+.ipt[data-one-time-code] {
+  min-height: 3rem;
+  font-size: 1.375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  text-align: center;
+  text-indent: 0.3em;
+}
+
+/* "Use a recovery code": a quiet line that opens a form of its own. */
+.disclosure > summary {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-small);
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-block-end: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  rotate: -45deg;
+  transition: rotate var(--motion-duration-fast) var(--motion-ease);
+}
+
+.disclosure[open] > summary::before {
+  rotate: 45deg;
+}
+
+.disclosure > summary:hover {
+  color: var(--color-text);
+}
+
+.disclosure > form {
+  margin-top: 1rem;
+}
+
+.sheet .disclosure {
+  margin-top: -0.25rem;
+  text-align: center;
+}
+
+.sheet .disclosure > form {
+  text-align: start;
+}
+
+/* ---- Setting up an authenticator ------------------------------------------------------------------------------ */
+
+/* The QR code on its white tile, with what to do above it and the link that opens the app on this device below. */
+.totp-scan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: center;
+  text-align: center;
+}
+
+.totp-scan > .qr {
+  width: 11rem;
+  padding: 0.25rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+/* The key to type instead, grouped by four for reading, with its copy button. */
+.totp-key {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.totp-key > code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Recovery codes ------------------------------------------------------------------------------------------- */
+
+/* Two columns of codes in a panel, large enough to copy by hand, with "Copy" for all of them under a hairline. */
+.recovery-codes {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.recovery-codes > .code-list {
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.625rem 1.5rem;
+  padding: 1rem 1.25rem;
+  background: none;
+  border-radius: 0;
+}
+
+.recovery-codes .code {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  letter-spacing: 0.03em;
+}
+
+.recovery-codes-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.625rem 0.625rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.recovery-codes-footer > .hint {
+  font-size: 0.8125rem;
+}
+
+/* ---- Agreeing to an app --------------------------------------------------------------------------------------- */
+
+/* The app's initial, as the operator registered its name, so the page is plainly about that app. */
+.app-mark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-primary-strong);
+  background: var(--color-primary-subtle);
+  border-radius: 0.75rem;
+}
+
+/* What the app asks for, one line each with its icon. */
+.scopes {
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.scopes > li {
+  --ic-size: 1.125rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.5rem 1rem;
+  line-height: 1.375rem;
+}
+
+.scopes > li > i {
+  margin-top: 0.125rem;
+  color: var(--muted);
+}
+
+/* ---- Narrow screens ------------------------------------------------------------------------------------------- */
+
 @media (width < 30rem) {
   .focus {
-    padding-top: 1.5rem;
     gap: 1.25rem;
+    padding-top: 1.5rem;
   }
 
   .sheet {

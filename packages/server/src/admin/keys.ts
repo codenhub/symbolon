@@ -3,14 +3,23 @@ import type { SigningKeyState } from "@symbolon/core";
 import { csrfField } from "../pages/forms";
 import { KEY_PREPUBLISH_SECONDS, RETIRED_KEY_SECONDS } from "../signing-keys";
 import type { AppRoute, Context } from "../web/context";
-import { html } from "../web/html";
+import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
-import { admin, adminPage, formatTime, storeError, table } from "./layout";
+import { admin, adminPage, storeError, table, time } from "./layout";
 
 function stateBadge(context: Context, state: SigningKeyState) {
   const intent = state === "active" ? "success" : state === "next" ? "info" : "";
   return html`
     <span class="badge ${intent}">${context.t(`keys.state.${state}`)}</span>
+  `;
+}
+
+function nextChange(what: string, when: Html): Html {
+  return html`
+    <div class="cell-main">
+      <span>${what}</span>
+      <span class="hint">${when}</span>
+    </div>
   `;
 }
 
@@ -22,17 +31,17 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
     // When the key moves on by itself: a next key starts signing, a retired one leaves the JWKS.
     const change =
       key.state === "next"
-        ? t("keys.signsFrom", { time: formatTime(context, key.stateChangedAt + KEY_PREPUBLISH_SECONDS) })
+        ? nextChange(t("keys.startsSigning"), time(context, key.stateChangedAt + KEY_PREPUBLISH_SECONDS))
         : key.state === "retired"
-          ? t("keys.removedAt", { time: formatTime(context, key.stateChangedAt + RETIRED_KEY_SECONDS) })
+          ? nextChange(t("keys.unpublished"), time(context, key.stateChangedAt + RETIRED_KEY_SECONDS))
           : "";
     return html`
       <tr>
-        <td><code class="code">${key.kid}</code></td>
-        <td>${key.alg}</td>
+        <td><code class="code" title="${key.kid}">${key.kid}</code></td>
+        <td class="col-optional">${key.alg}</td>
         <td>${stateBadge(context, key.state)}</td>
-        <td>${formatTime(context, key.createdAt)}</td>
-        <td>${change}</td>
+        <td class="cell-nowrap col-optional">${time(context, key.createdAt)}</td>
+        <td class="cell-nowrap">${change}</td>
       </tr>
     `;
   });
@@ -56,7 +65,13 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
     body: html`
       ${table(
         t("keys.title"),
-        [t("keys.kid"), t("keys.alg"), t("keys.stateLabel"), t("keys.created"), t("keys.next")],
+        [
+          t("keys.kid"),
+          { label: t("keys.alg"), class: "col-optional" },
+          t("keys.stateLabel"),
+          { label: t("keys.created"), class: "col-optional" },
+          t("keys.next"),
+        ],
         rows,
         t("keys.none"),
       )}

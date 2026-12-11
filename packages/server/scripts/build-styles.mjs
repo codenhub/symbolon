@@ -33,6 +33,7 @@ const STYLES = [
   "focus.css",
   "account.css",
   "admin.css",
+  "records.css",
   "motion.css",
 ];
 const require = createRequire(import.meta.url);

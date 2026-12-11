@@ -40,8 +40,25 @@ function postedValues(context: Context): RoleValues {
   };
 }
 
+/**
+ * A role's name as the dashboard shows it: a built-in role's in the page's language, such as "Owner" for `owner`,
+ * and a custom role's as its admins wrote it. Apps see the stored name either way.
+ *
+ * @param context - The request, for its language.
+ * @param role - The role.
+ * @returns The name.
+ */
+export function roleName(context: Context, role: Role): string {
+  return role.isBuiltin && (role.id === "owner" || role.id === "admin")
+    ? context.t(`roles.builtinNames.${role.id}`)
+    : role.name;
+}
+
 function permissionList(context: Context, role: Role): string {
-  const granted = role.isBuiltin ? PERMISSIONS : role.permissions.filter(isPermission);
+  if (role.isBuiltin) {
+    return context.t("roles.allPermissions");
+  }
+  const granted = role.permissions.filter(isPermission);
   return granted.length === 0 ? context.t("roles.noPermissions") : granted.join(", ");
 }
 
@@ -91,7 +108,7 @@ function roleFormPage(
   const action = role === undefined ? "/admin/roles/new" : `/admin/roles/${role.id}`;
   const chosen = new Set(values.permissions ?? []);
   return adminPage(context, {
-    title: role === undefined ? t("roles.newTitle") : role.name,
+    title: role === undefined ? t("roles.newTitle") : roleName(context, role),
     section: "roles",
     back: { href: "/admin/roles", label: t("roles.title") },
     isWide: false,
@@ -153,14 +170,25 @@ function roleFormPage(
 function roleView(context: Context, role: Role, members: number, canChangeMfa: boolean): Response {
   const { t } = context;
   const count = t("roles.memberCount", { count: members });
+  // A built-in role says why it cannot be changed where a custom one says what it is for.
+  const hasHint = role.isBuiltin && role.description !== "";
   return adminPage(context, {
-    title: role.name,
-    description: role.description === "" ? undefined : role.description,
+    title: roleName(context, role),
+    description: role.description !== "" ? role.description : role.isBuiltin ? t("roles.builtinHint") : undefined,
     section: "roles",
     back: { href: "/admin/roles", label: t("roles.title") },
     isWide: false,
     body: html`
-      <dl class="rows">
+      <dl class="rows facts">
+        ${
+          role.isBuiltin &&
+          html`
+            <div class="row">
+              <dt class="row-title">${t("roles.claimName")}</dt>
+              <dd><code class="code">${role.name}</code></dd>
+            </div>
+          `
+        }
         <div class="row">
           <dt class="row-title">${t("roles.permissions")}</dt>
           <dd>${permissionList(context, role)}</dd>
@@ -179,7 +207,7 @@ function roleView(context: Context, role: Role, members: number, canChangeMfa: b
         </div>
       </dl>
       ${
-        role.isBuiltin &&
+        hasHint &&
         html`
           <p class="text-body hint">${t("roles.builtinHint")}</p>
         `
@@ -221,10 +249,10 @@ export const roleRoutes: readonly AppRoute[] = [
       const rows = roles.map(
         (role) => html`
           <tr>
-            <td>
+            <td class="cell-wrap">
               <div class="cell-main">
-                <span>
-                  <a class="row-link" href="/admin/roles/${role.id}">${role.name}</a>
+                <span class="cell-title">
+                  <a class="row-link stretched" href="/admin/roles/${role.id}">${roleName(context, role)}</a>
                   ${
                     role.isBuiltin &&
                     html`
@@ -240,8 +268,8 @@ export const roleRoutes: readonly AppRoute[] = [
                 }
               </div>
             </td>
-            <td>${permissionList(context, role)}</td>
-            <td>${counts.get(role.id) ?? 0}</td>
+            <td class="col-optional hint">${permissionList(context, role)}</td>
+            <td class="cell-count">${counts.get(role.id) ?? 0}</td>
           </tr>
         `,
       );
@@ -259,7 +287,11 @@ export const roleRoutes: readonly AppRoute[] = [
           : undefined,
         body: table(
           t("roles.title"),
-          [t("common.name"), t("roles.permissions"), t("roles.members")],
+          [
+            t("common.name"),
+            { label: t("roles.permissions"), class: "col-optional" },
+            { label: t("roles.members"), class: "cell-count" },
+          ],
           rows,
           t("roles.none"),
         ),

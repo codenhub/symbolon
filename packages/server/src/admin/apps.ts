@@ -2,13 +2,13 @@ import { generateClientSecret, hashClientSecret } from "@codenhub/oidc/provider"
 import { randomId, type App, type AppAuthMethod, type AppSecret, type Role } from "@symbolon/core";
 
 import { APP_AUTH_METHODS, APP_SCOPES, REFRESH_TOKEN_MAX_SECONDS } from "../oidc/provider";
-import { checkbox, checkboxes, csrfField, field, select, textarea, type FieldErrors } from "../pages/forms";
+import { checkbox, checkboxes, copyButton, csrfField, field, select, textarea, type FieldErrors } from "../pages/forms";
 import { group, row } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
-import { adminPage, auditBy, forbidden, formatTime, notFound, PAGE_SIZE, pageNumber, pager, table } from "./layout";
+import { adminPage, auditBy, forbidden, notFound, PAGE_SIZE, pageNumber, pager, table, time } from "./layout";
 import { isAcceptableRedirectUri, isHttpsUrl, MAX_URL_LENGTH } from "./urls";
 
 const MAX_APP_NAME_LENGTH = 100;
@@ -432,13 +432,39 @@ async function secretPage(
         <p class="text-body">${t("apps.secretIntro", { name: app.name })}</p>
         <div class="field">
           <label class="label" for="field-client-id">${t("apps.clientId")}</label>
-          <input class="ipt" id="field-client-id" type="text" value="${app.clientId}" readonly autocomplete="off" />
+          <div class="copy-field">
+            <input
+              class="ipt mono"
+              id="field-client-id"
+              type="text"
+              value="${app.clientId}"
+              readonly
+              autocomplete="off"
+              spellcheck="false"
+            />
+            ${copyButton(context, app.clientId)}
+          </div>
         </div>
         <div class="field">
           <label class="label" for="field-secret">${t("apps.secret")}</label>
-          <input class="ipt" id="field-secret" type="text" value="${plain}" readonly autocomplete="off" />
-          <p class="hint">${t("apps.secretOnce")}</p>
+          <div class="copy-field">
+            <input
+              class="ipt mono"
+              id="field-secret"
+              type="text"
+              value="${plain}"
+              readonly
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="field-secret-once"
+            />
+            ${copyButton(context, plain)}
+          </div>
         </div>
+        <p class="alert warning" id="field-secret-once">
+          <i class="ic-phosphor-warning" aria-hidden="true"></i>
+          <span>${t("apps.secretOnce")}</span>
+        </p>
         <div class="form-actions">
           <a class="btn secondary" href="/admin/apps/${app.clientId}">${t("apps.back")}</a>
         </div>
@@ -455,6 +481,31 @@ function enabledBadge(context: Context, app: App): Html {
     : html`
         <span class="badge destructive">${context.t("apps.disabled")}</span>
       `;
+}
+
+// What sets an app apart in the listing: whether it is off, skips consent, or lets in only some users.
+function appBadges(context: Context, app: App): Html {
+  const { t } = context;
+  return html`
+    ${
+      !app.isEnabled &&
+      html`
+        <span class="badge destructive">${t("apps.disabled")}</span>
+      `
+    }
+    ${
+      app.isFirstParty &&
+      html`
+        <span class="badge">${t("apps.firstPartyBadge")}</span>
+      `
+    }
+    ${
+      app.access === "restricted" &&
+      html`
+        <span class="badge">${t("apps.restrictedBadge")}</span>
+      `
+    }
+  `;
 }
 
 /** Whether the signed-in admin may see who has an account, and so the emails of the users an app lists. */
@@ -493,7 +544,10 @@ async function appPage(
     <dl class="rows">
       <div class="row">
         <dt class="row-title">${t("apps.clientId")}</dt>
-        <dd><code class="code">${app.clientId}</code></dd>
+        <dd class="copy-value">
+          <code class="code">${app.clientId}</code>
+          ${copyButton(context, app.clientId)}
+        </dd>
       </div>
       <div class="row">
         <dt class="row-title">${t("users.statusLabel")}</dt>
@@ -505,7 +559,7 @@ async function appPage(
       </div>
       <div class="row">
         <dt class="row-title">${t("users.created")}</dt>
-        <dd>${formatTime(context, app.createdAt)}</dd>
+        <dd>${time(context, app.createdAt)}</dd>
       </div>
     </dl>
   `;
@@ -531,7 +585,7 @@ async function appPage(
                       html`
                         <code class="code">…${secret.hint}</code>
                       `,
-                      formatTime(context, secret.createdAt),
+                      time(context, secret.createdAt),
                       canWrite &&
                         html`
                           <form method="post" action="/admin/apps/${app.clientId}/secrets/${secret.id}/delete">
@@ -604,8 +658,8 @@ async function appPage(
               : consentUsers[index].user.email
           }
         </td>
-        <td>${consent.scopes.join(" ")}</td>
-        <td>${formatTime(context, consent.updatedAt)}</td>
+        <td class="col-optional">${consent.scopes.join(" ")}</td>
+        <td class="cell-nowrap col-optional">${time(context, consent.updatedAt)}</td>
         <td class="cell-actions">
           ${
             canWrite &&
@@ -638,7 +692,12 @@ async function appPage(
         html`
           ${table(
             t("apps.consents"),
-            [seesUsers(context) ? t("common.email") : t("apps.userId"), t("apps.scopes"), t("apps.consentChanged"), ""],
+            [
+              seesUsers(context) ? t("common.email") : t("apps.userId"),
+              { label: t("apps.scopes"), class: "col-optional" },
+              { label: t("apps.consentChanged"), class: "col-optional" },
+              "",
+            ],
             consentRows,
             t("apps.noConsents"),
           )}
@@ -669,14 +728,16 @@ export const appRoutes: readonly AppRoute[] = [
       const rows = apps.map(
         (app) => html`
           <tr>
-            <td>
+            <td class="cell-grow">
               <div class="cell-main">
-                <a class="row-link" href="/admin/apps/${app.clientId}">${app.name}</a>
-                <span class="hint"><code class="code">${app.clientId}</code></span>
+                <span class="cell-title app-title">
+                  <a class="row-link stretched" href="/admin/apps/${app.clientId}">${app.name}</a>
+                  ${appBadges(context, app)}
+                </span>
+                <span class="hint"><code class="code" title="${app.clientId}">${app.clientId}</code></span>
               </div>
             </td>
-            <td>${t(`apps.auth.${app.authMethod}`)}</td>
-            <td>${enabledBadge(context, app)}</td>
+            <td class="cell-nowrap">${t(`apps.authShort.${app.authMethod}`)}</td>
           </tr>
         `,
       );
@@ -692,12 +753,7 @@ export const appRoutes: readonly AppRoute[] = [
               </a>
             `
           : undefined,
-        body: table(
-          t("apps.title"),
-          [t("common.name"), t("apps.authMethod"), t("users.statusLabel")],
-          rows,
-          t("apps.none"),
-        ),
+        body: table(t("apps.title"), [t("common.name"), t("apps.authMethod")], rows, t("apps.none")),
       });
     },
   },

@@ -33,8 +33,10 @@ export type Notice = (typeof NOTICES)[number];
 /** A dashboard page's parts. */
 export interface AdminPageOptions {
   readonly title: string;
-  /** A sentence under the heading that says what the page is for. */
-  readonly description?: string | undefined;
+  /** A sentence under the heading that says what the page is for, or the facts that identify what it shows. */
+  readonly description?: PageOptions["description"];
+  /** What stands beside the heading, such as a user's avatar. */
+  readonly lead?: Html | undefined;
   /** The section the page belongs to, marked in the navigation. */
   readonly section: Section["key"];
   readonly body: Html;
@@ -107,6 +109,7 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
   return page(context, {
     title: options.title,
     description: options.description,
+    lead: options.lead,
     actions: options.actions,
     back: options.back,
     status: options.status,
@@ -212,6 +215,41 @@ export function pager(context: Context, total: number): Html {
 }
 
 /**
+ * A column heading of {@link table}, with the class its cells share, such as `col-optional` for a column a narrow
+ * screen leaves out.
+ */
+export interface Column {
+  readonly label: string;
+  readonly class: string;
+}
+
+/** How many tints {@link avatar} picks from, as `avatar-tint-0` to `avatar-tint-7`. */
+const AVATAR_TINTS = 8;
+
+/**
+ * A person's initial in a circle, tinted by their id so the same person keeps the same color on every page.
+ *
+ * @param id - What picks the tint, such as the user's id.
+ * @param name - The name or email the initial comes from.
+ * @param size - `lg` for a page's heading.
+ * @returns The markup, hidden from screen readers, which read the name beside it.
+ */
+export function avatar(id: string, name: string, size?: "lg"): Html {
+  let hash = 0;
+  for (const character of id) {
+    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 1_000_003;
+  }
+  const initial =
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)[Symbol.iterator]().next().value?.segment ??
+    "";
+  return html`
+    <span class="avatar avatar-tint-${hash % AVATAR_TINTS} ${size === "lg" ? "avatar-lg" : ""}" aria-hidden="true">
+      ${initial}
+    </span>
+  `;
+}
+
+/**
  * A table of rows, scrolling sideways on a narrow screen.
  *
  * @param caption - What the table lists, for screen readers.
@@ -220,7 +258,12 @@ export function pager(context: Context, total: number): Html {
  * @param empty - What to say when there is no row.
  * @returns The markup.
  */
-export function table(caption: string, headers: readonly string[], rows: readonly Html[], empty: string): Html {
+export function table(
+  caption: string,
+  headers: readonly (string | Column)[],
+  rows: readonly Html[],
+  empty: string,
+): Html {
   if (rows.length === 0) {
     return html`
       <div class="empty">
@@ -235,10 +278,14 @@ export function table(caption: string, headers: readonly string[], rows: readonl
         <caption class="visually-hidden">${caption}</caption>
         <thead>
           <tr>
-            ${headers.map(
-              (header) => html`
-                <th scope="col">${header}</th>
-              `,
+            ${headers.map((header) =>
+              typeof header === "string"
+                ? html`
+                    <th scope="col">${header}</th>
+                  `
+                : html`
+                    <th class="${header.class}" scope="col">${header.label}</th>
+                  `,
             )}
           </tr>
         </thead>

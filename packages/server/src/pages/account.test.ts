@@ -74,6 +74,7 @@ describe("account page", () => {
     expect(page).not.toContain("Ada <b>");
     expect(page).toContain("This device");
     expect(page).toContain("Notes");
+    expect(page).toContain("Know who you are");
     expect(page).toContain('action="/account/apps/notes/remove"');
   });
 

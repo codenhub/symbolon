@@ -91,17 +91,17 @@ export function totpSetup(
       novalidate
     >
       ${csrfField(context)} ${options.hidden}
-      <div class="stack tight">
+      <div class="totp-scan">
         <p class="text-body">${t("mfa.scan")}</p>
         ${qrCode(uri, t("mfa.qrLabel"))}
+        <p class="text-body"><a href="${uri}">${t("mfa.openApp")}</a></p>
       </div>
-      <div class="stack tight">
-        <p class="text-body hint">${t("mfa.typeKey")}</p>
-        <div class="cluster tight">
-          <code class="code" id="totp-key">${key}</code>
+      <div class="field">
+        <p class="hint">${t("mfa.typeKey")}</p>
+        <div class="totp-key">
+          <code id="totp-key">${key}</code>
           ${copyButton(context, options.secret)}
         </div>
-        <p class="text-body hint"><a href="${uri}">${t("mfa.openApp")}</a></p>
       </div>
       ${field({
         name: "code",
@@ -132,15 +132,21 @@ export function totpSetup(
  */
 export function recoveryCodeList(context: Context, codes: readonly string[]): Html {
   const { t } = context;
+  // "Copy" takes them all, one per line, as a password manager's note keeps them.
   return html`
-    <ul class="code-list" id="recovery-codes">
-      ${codes.map(
-        (code) => html`
-          <li><code class="code">${code}</code></li>
-        `,
-      )}
-    </ul>
-    <p class="text-body hint">${t("mfa.recoveryOnce")}</p>
+    <div class="recovery-codes">
+      <ul class="code-list" id="recovery-codes">
+        ${codes.map(
+          (code) => html`
+            <li><code class="code">${code}</code></li>
+          `,
+        )}
+      </ul>
+      <div class="recovery-codes-footer">
+        <p class="hint">${t("mfa.recoveryOnce")}</p>
+        ${copyButton(context, codes.join("\n"))}
+      </div>
+    </div>
   `;
 }
 
@@ -196,7 +202,7 @@ async function setupSecret(context: Context, signIn: PendingSignIn): Promise<str
 }
 
 function expired(context: Context): Response {
-  return errorPage(context, 400, context.t("mfa.expired"));
+  return errorPage(context, 400, context.t("mfa.expired"), context.t("error.expiredTitle"));
 }
 
 function signInField(signIn: PendingSignIn): Html {
@@ -205,17 +211,33 @@ function signInField(signIn: PendingSignIn): Html {
   `;
 }
 
+/**
+ * Where "Use another account" goes from the second step: the login page, for the same app or the same page. The
+ * sign-in left behind expires on its own.
+ */
+function restartPath(signIn: PendingSignIn): string {
+  const { authorizeFlow, next } = signIn.flow;
+  return `/login?${new URLSearchParams(authorizeFlow === undefined ? { next } : { flow: authorizeFlow }).toString()}`;
+}
+
+function otherAccountLink(context: Context, signIn: PendingSignIn): Html {
+  return html`
+    <a href="${restartPath(signIn)}">${context.t("mfa.otherAccount")}</a>
+  `;
+}
+
 function codePage(context: Context, signIn: PendingSignIn, error?: string, status?: number): Response {
   const { t } = context;
+  const intro = t("mfa.codeIntro", { email: signIn.user.email });
+  // The code from the app takes digits, and its field shows a keypad on a phone. A recovery code has letters, so it
+  // has a form of its own, which posts the same field: the server takes either in either.
   return page(context, {
     title: t("mfa.codeTitle"),
-    description:
-      signIn.appName === undefined
-        ? t("mfa.codeIntro")
-        : `${t("authorize.loginFor", { app: signIn.appName })} ${t("mfa.codeIntro")}`,
+    description: signIn.appName === undefined ? intro : `${t("authorize.loginFor", { app: signIn.appName })} ${intro}`,
     status,
     isFocused: true,
     formTargets: signIn.formTargets,
+    links: otherAccountLink(context, signIn),
     body: html`
       ${formAlert(error)}
       <form class="stack" method="post" action="/login/code" novalidate>
@@ -225,13 +247,38 @@ function codePage(context: Context, signIn: PendingSignIn, error?: string, statu
           label: t("mfa.code"),
           type: "text",
           autocomplete: "one-time-code",
+          inputMode: "numeric",
           isOneTimeCode: true,
-          hint: t("mfa.codeHint"),
           maxLength: MAX_CODE_LENGTH,
           hasFocus: true,
         })}
         <div class="form-actions"><button class="btn primary" type="submit">${t("login.submit")}</button></div>
       </form>
+      <details class="disclosure">
+        <summary>${t("mfa.useRecovery")}</summary>
+        <form class="stack" method="post" action="/login/code" novalidate>
+          ${csrfField(context)} ${signInField(signIn)}
+          <div class="field">
+            <label class="label" for="field-recovery-code">${t("mfa.recoveryCode")}</label>
+            <input
+              class="ipt"
+              id="field-recovery-code"
+              name="code"
+              type="text"
+              autocomplete="off"
+              maxlength="${MAX_CODE_LENGTH}"
+              required
+              spellcheck="false"
+              autocapitalize="none"
+              aria-describedby="field-recovery-code-hint"
+            />
+            <p class="hint" id="field-recovery-code-hint">${t("mfa.recoveryCodeHint")}</p>
+          </div>
+          <div class="form-actions fill">
+            <button class="btn secondary" type="submit">${t("login.submit")}</button>
+          </div>
+        </form>
+      </details>
     `,
   });
 }
@@ -244,6 +291,7 @@ function setupPage(context: Context, signIn: PendingSignIn, secret: string, erro
     status: error === undefined ? undefined : 400,
     isFocused: true,
     formTargets: signIn.formTargets,
+    links: otherAccountLink(context, signIn),
     body: html`
       ${totpSetup(context, { user: signIn.user, secret, action: "/login/setup", hidden: signInField(signIn), error })}
     `,

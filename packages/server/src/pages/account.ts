@@ -4,10 +4,11 @@ import {
   generateRecoveryCodes,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
+  type Consent,
   type Session,
 } from "@symbolon/core";
 
-import { auditBy, formatTime, table } from "../admin/layout";
+import { auditBy, time } from "../admin/layout";
 import { mailSettings } from "../mail";
 import { confirmTotp, isMfaRequired, openTotp, recoveryHashes, startTotp } from "../mfa";
 import { deleteFlow, findFlow, FLOW_SECONDS, saveFlow, totpSetupId, type TotpSetupFlow } from "../oidc/flows";
@@ -17,6 +18,7 @@ import { isSessionLive, sessionLifetimes, type SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
+import { parseUserAgent } from "../web/user-agent";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { errorPage, group, page, row } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
@@ -61,6 +63,88 @@ function postButton(context: Context, action: string, label: string, kind = "sec
       ${csrfField(context)}
       <button class="btn ${kind}" type="submit">${label}</button>
     </form>
+  `;
+}
+
+// The scopes the account page describes in the consent page's words; any other is named as it is.
+const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
+
+/** The first character a reader sees of a name, kept whole when it is several code points. */
+function initial(name: string): string {
+  return (
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)[Symbol.iterator]().next().value?.segment ??
+    ""
+  );
+}
+
+/** A signed-in browser, named from its user agent, with where it signed in from and when it was last used. */
+function deviceRow(context: Context, session: Session, isCurrent: boolean): Html {
+  const { t } = context;
+  const { browser, os, kind } = parseUserAgent(session.userAgent);
+  const name =
+    browser !== undefined && os !== undefined
+      ? t("account.deviceOn", { browser, os })
+      : (browser ?? os ?? t("account.unknownDevice"));
+  const icon = {
+    desktop: "ic-phosphor-desktop",
+    phone: "ic-phosphor-device-mobile",
+    tablet: "ic-phosphor-device-tablet",
+    unknown: "ic-phosphor-globe-simple",
+  }[kind];
+  return html`
+    <li class="row item">
+      <span class="item-icon"><i class="${icon}" aria-hidden="true"></i></span>
+      <div class="row-text">
+        <p class="row-title">
+          <span title="${session.userAgent ?? ""}">${name}</span>
+          ${
+            isCurrent &&
+            html`
+              <span class="badge success">${t("account.thisDevice")}</span>
+            `
+          }
+        </p>
+        <p class="hint item-facts">
+          ${
+            session.ip !== undefined &&
+            html`
+              <span class="tabular">${session.ip}</span>
+            `
+          }
+          <span>${t("account.activeAt")} ${time(context, session.lastSeenAt)}</span>
+        </p>
+      </div>
+      ${
+        !isCurrent &&
+        html`
+          <div class="row-end">
+            ${postButton(context, `/account/sessions/${session.id}/end`, t("account.endSession"), "secondary sm")}
+          </div>
+        `
+      }
+    </li>
+  `;
+}
+
+/** An app the user let in: what it may see, since when, and a way to take that back. */
+function appRow(context: Context, consent: Consent, name: string): Html {
+  const { t } = context;
+  const scopes = consent.scopes.map((scope) => {
+    const known = KNOWN_SCOPES.find((each) => each === scope);
+    return known === undefined ? t("scope.other", { scope }) : t(`scope.${known}`);
+  });
+  return html`
+    <li class="row item">
+      <span class="item-icon app-initial" aria-hidden="true">${initial(name)}</span>
+      <div class="row-text">
+        <p class="row-title">${name}</p>
+        <p class="hint">${scopes.join(" · ")}</p>
+        <p class="hint">${t("account.connectedAt")} ${time(context, consent.createdAt)}</p>
+      </div>
+      <div class="row-end">
+        ${postButton(context, `/account/apps/${consent.clientId}/remove`, t("account.removeApp"), "destructive ghost edged sm")}
+      </div>
+    </li>
   `;
 }
 
@@ -179,43 +263,19 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     `,
   );
 
-  const live = sessions.filter((session) => isSessionLive(session, lifetimes, context.now) && session.level === "full");
+  const live = sessions
+    .filter((session) => isSessionLive(session, lifetimes, context.now) && session.level === "full")
+    // This device first, then the most recently used.
+    .toSorted((a, b) => Number(b.id === current.id) - Number(a.id === current.id) || b.lastSeenAt - a.lastSeenAt);
   const others = live.filter((session) => session.id !== current.id);
-  const sessionRow = (session: Session): Html => html`
-    <tr>
-      <td>
-        <div class="cell-main">
-          <span>
-            ${session.ip ?? "—"}
-            ${
-              session.id === current.id &&
-              html`
-                <span class="badge success">${t("account.thisDevice")}</span>
-              `
-            }
-          </span>
-          <span class="hint" title="${session.userAgent ?? ""}">${session.userAgent ?? "—"}</span>
-        </div>
-      </td>
-      <td>${formatTime(context, session.createdAt)}</td>
-      <td>${formatTime(context, session.lastSeenAt)}</td>
-      <td class="cell-actions">
-        ${
-          session.id !== current.id &&
-          postButton(context, `/account/sessions/${session.id}/end`, t("account.endSession"), "secondary sm")
-        }
-      </td>
-    </tr>
-  `;
   const sessionList = group(
     "account-sessions",
     t("account.sessions"),
-    table(
-      t("account.sessions"),
-      [t("account.sessionDevice"), t("account.sessionStarted"), t("account.sessionSeen"), t("account.sessionAction")],
-      live.map((session) => sessionRow(session)),
-      t("account.noSessions"),
-    ),
+    html`
+      <ul class="rows">
+        ${live.map((session) => deviceRow(context, session, session.id === current.id))}
+      </ul>
+    `,
     others.length > 0 && postButton(context, "/account/sessions/end-others", t("account.endOthers"), "secondary sm"),
   );
 
@@ -223,27 +283,18 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const appList = group(
     "account-apps",
     t("account.apps"),
-    table(
-      t("account.apps"),
-      [t("account.appName"), t("account.appSince"), t("account.appAction")],
-      consents.map(
-        (consent) => html`
-          <tr>
-            <td>${names.get(consent.clientId) ?? consent.clientId}</td>
-            <td>${formatTime(context, consent.createdAt)}</td>
-            <td class="cell-actions">
-              ${postButton(
-                context,
-                `/account/apps/${consent.clientId}/remove`,
-                t("account.removeApp"),
-                "destructive ghost edged sm",
-              )}
-            </td>
-          </tr>
+    consents.length === 0
+      ? html`
+          <div class="empty">
+            <i class="ic-phosphor-squares-four" aria-hidden="true"></i>
+            <p class="text-body">${t("account.noApps")}</p>
+          </div>
+        `
+      : html`
+          <ul class="rows">
+            ${consents.map((consent) => appRow(context, consent, names.get(consent.clientId) ?? consent.clientId))}
+          </ul>
         `,
-      ),
-      t("account.noApps"),
-    ),
   );
 
   const data = group(
@@ -261,16 +312,24 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
             </a>
           `,
         )}
-        ${row(
-          t("account.deleteTitle"),
-          t("account.deleteIntro"),
-          html`
-            <a class="btn destructive ghost edged" href="/account/delete">${t("account.deleteAccount")}</a>
-          `,
-        )}
       </div>
     `,
   );
+
+  // Apart and last, so it is not reached by accident.
+  const danger = html`
+    <section class="page-group danger-zone" aria-labelledby="account-delete">
+      <div class="group-heading"><h2 class="text-title-sm" id="account-delete">${t("account.deleteTitle")}</h2></div>
+      <div class="rows">
+        <div class="row">
+          <p class="row-text hint">${t("account.deleteIntro")}</p>
+          <div class="row-end">
+            <a class="btn destructive ghost edged" href="/account/delete">${t("account.deleteAccount")}</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
 
   return page(context, {
     title: t("account.title"),
@@ -290,7 +349,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         `
       }
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${security}
-      ${sessionList} ${appList} ${data}
+      ${sessionList} ${appList} ${data} ${danger}
     `,
   });
 }

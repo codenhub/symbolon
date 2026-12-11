@@ -113,6 +113,20 @@ describe("second step", () => {
     expect((await enterCode(other, await passwordStep(other), code)).status).toBe(401);
   });
 
+  it("shouldOfferARecoveryCodeFieldThatTakesLettersAndAWayBack", async () => {
+    const app = await instance();
+    const { browser } = await enrolledUser(app);
+
+    const page = await (await browser.get(await passwordStep(browser))).text();
+
+    // The one-time code field brings up a number pad on phones, which has no letters for a recovery code.
+    expect(page).toMatch(/<input[^>]*inputmode="numeric"/);
+    const recovery = /<input[^>]*id="field-recovery-code"[^>]*>/.exec(page)?.[0] ?? "";
+    expect(recovery).toContain('name="code"');
+    expect(recovery).not.toContain("inputmode");
+    expect(page).toContain('href="/login?next=%2F">Use another account</a>');
+  });
+
   it("shouldEndTheSignInAfterFiveWrongCodes", async () => {
     const app = await instance();
     const { user, secret, browser } = await enrolledUser(app);

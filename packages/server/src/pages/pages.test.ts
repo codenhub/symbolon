@@ -363,6 +363,16 @@ describe("csrf", () => {
 });
 
 describe("pages", () => {
+  it("shouldTitleAnUnknownAddressPageNotFound", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+
+    const response = await browser.get("/no-such-page");
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain(">Page not found</h1>");
+  });
+
   it("shouldServeTheStylesheetForGoodAndNothingElseUnderAssets", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);

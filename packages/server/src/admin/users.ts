@@ -14,21 +14,22 @@ import { mayInvite } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import { checkbox, checkboxes, csrfField, field, fieldErrors, searchField, type FieldErrors } from "../pages/forms";
-import { errorPage } from "../pages/layout";
+import { errorPage, group, row } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
 import { mailAccountLink, pendingInvitations, type Invitation } from "../registration";
 import { isSessionLive, sessionLifetimes } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
+import { parseUserAgent } from "../web/user-agent";
 import { mayGrant, mayTakeRoles } from "./guard";
 import {
   actorRoles,
   admin,
   adminPage,
   auditBy,
+  avatar,
   forbidden,
-  formatTime,
   notFound,
   PAGE_SIZE,
   pageNumber,
@@ -37,6 +38,7 @@ import {
   table,
   time,
 } from "./layout";
+import { roleName } from "./roles";
 
 /** How long a password link an admin creates works: long enough to reach someone who is away for a weekend. */
 export const PASSWORD_LINK_SECONDS = 7 * 86_400;
@@ -72,10 +74,10 @@ async function mayChange(context: Context, target: Target): Promise<boolean> {
   return context.permissions.has("users:write") && mayGrant(await actorRoles(context), target.roles);
 }
 
-function statusBadge(context: Context, status: UserStatus): Html {
-  const intent = status === "active" ? "success" : status === "disabled" ? "destructive" : "warning";
+// A user's status as a colored dot and its word, so a column of them reads at a glance without shouting.
+function statusLabel(context: Context, status: UserStatus): Html {
   return html`
-    <span class="badge ${intent}">${context.t(`users.status.${status}`)}</span>
+    <span class="status status-${status}">${context.t(`users.status.${status}`)}</span>
   `;
 }
 
@@ -92,7 +94,7 @@ function roleChoices(context: Context, roles: readonly Role[], chosen: readonly 
     hint: context.t("users.rolesHint"),
     choices: roles.map((role) => ({
       value: role.id,
-      label: role.name,
+      label: roleName(context, role),
       hint: role.description === "" ? undefined : role.description,
       isChosen: chosen.some((other) => other.id === role.id),
       // A role that grants more than the admin holds is shown, not offered.
@@ -268,11 +270,16 @@ async function invitationList(context: Context): Promise<Html | false> {
     const canRevoke = context.permissions.has("users:write") && mayGrant(mine, granted);
     return html`
       <tr>
-        <td>${invitation.email}</td>
-        <td>${inviters.get(invitation.invitedBy ?? "") ?? ""}</td>
-        <td>${granted.length === 0 ? "—" : granted.map((role) => role.name).join(", ")}</td>
-        <td>${formatTime(context, invitation.expiresAt)}</td>
-        <td>
+        <td class="cell-grow">
+          <div class="identity">
+            ${avatar(invitation.id, invitation.email)}
+            <span class="cell-truncate">${invitation.email}</span>
+          </div>
+        </td>
+        <td class="col-optional">${inviters.get(invitation.invitedBy ?? "") ?? ""}</td>
+        <td>${granted.length === 0 ? "—" : granted.map((role) => roleName(context, role)).join(", ")}</td>
+        <td class="cell-nowrap col-optional">${time(context, invitation.expiresAt)}</td>
+        <td class="cell-actions">
           ${
             canRevoke &&
             html`
@@ -293,10 +300,10 @@ async function invitationList(context: Context): Promise<Html | false> {
         t("users.invitations"),
         [
           t("common.email"),
-          t("users.invitedBy"),
+          { label: t("users.invitedBy"), class: "col-optional" },
           t("users.roles"),
-          t("users.invitationExpires"),
-          t("users.invitationAction"),
+          { label: t("users.invitationExpires"), class: "col-optional" },
+          { label: t("users.invitationAction"), class: "cell-actions" },
         ],
         rows,
         "",
@@ -329,6 +336,16 @@ async function findInvitation(
   }
 }
 
+// A row of the danger zone: what the action does, then its button, which names it.
+function dangerRow(text: string, button: Html): Html {
+  return html`
+    <div class="row">
+      <p class="row-text">${text}</p>
+      <div class="row-end">${button}</div>
+    </div>
+  `;
+}
+
 async function userPage(
   context: Context,
   target: Target,
@@ -353,11 +370,7 @@ async function userPage(
   const liveSessions = sessions.filter((session) => isSessionLive(session, lifetimes, now) && session.level === "full");
 
   const facts = html`
-    <dl class="rows">
-      <div class="row">
-        <dt class="row-title">${t("users.statusLabel")}</dt>
-        <dd>${statusBadge(context, user.status)}</dd>
-      </div>
+    <dl class="rows facts">
       ${
         !canChange &&
         html`
@@ -377,15 +390,11 @@ async function userPage(
       }
       <div class="row">
         <dt class="row-title">${t("users.created")}</dt>
-        <dd>${formatTime(context, user.createdAt)}</dd>
+        <dd>${time(context, user.createdAt)}</dd>
       </div>
       <div class="row">
         <dt class="row-title">${t("users.lastSignIn")}</dt>
-        <dd>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</dd>
-      </div>
-      <div class="row">
-        <dt class="row-title">${t("users.mfa")}</dt>
-        <dd>${factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff")}</dd>
+        <dd>${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}</dd>
       </div>
       <div class="row">
         <dt class="row-title">${t("users.id")}</dt>
@@ -394,133 +403,199 @@ async function userPage(
     </dl>
   `;
 
-  const profile = canChange
-    ? html`
-        <section class="page-group" aria-labelledby="user-profile">
-          <h2 class="text-title-sm group-heading" id="user-profile">${t("users.profile")}</h2>
-          <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
-            ${csrfField(context)}
-            ${field({
-              name: "email",
-              label: t("common.email"),
-              type: "email",
-              autocomplete: "off",
-              value: state.values?.email ?? user.email,
-              error: errors["email"],
-              maxLength: MAX_EMAIL_LENGTH,
-            })}
-            ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
-            ${field({
-              name: "name",
-              label: t("common.name"),
-              type: "text",
-              autocomplete: "off",
-              value: state.values?.name ?? user.name,
-              error: errors["name"],
-              maxLength: MAX_NAME_LENGTH,
-              isRequired: false,
-            })}
-            <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
-          </form>
-        </section>
-      `
-    : false;
-
-  const roleSection = html`
-    <section class="page-group" aria-labelledby="user-roles">
-      <h2 class="text-title-sm group-heading" id="user-roles">${t("users.roles")}</h2>
-      ${
-        canChangeRoles
-          ? html`
-              <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
-                ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
-                <div class="form-actions">
-                  <button class="btn primary" type="submit">${t("users.saveRoles")}</button>
-                </div>
-              </form>
-            `
-          : html`
-              <div class="rows">
-                <p class="row text-body">
-                  ${target.roles.length === 0 ? t("users.noRoles") : target.roles.map((role) => role.name).join(", ")}
-                </p>
-              </div>
-            `
-      }
-    </section>
-  `;
-
-  const actions =
+  const profile =
     canChange &&
-    html`
-      <section class="page-group" aria-labelledby="user-access">
-        <h2 class="text-title-sm group-heading" id="user-access">${t("users.access")}</h2>
-        <div class="rows">
-          <div class="row">
-            <p class="row-text hint">${t("users.accessHint")}</p>
-            <div class="row-end">
+    group(
+      "user-profile",
+      t("users.profile"),
+      html`
+        <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
+          ${csrfField(context)}
+          ${field({
+            name: "email",
+            label: t("common.email"),
+            type: "email",
+            autocomplete: "off",
+            value: state.values?.email ?? user.email,
+            error: errors["email"],
+            maxLength: MAX_EMAIL_LENGTH,
+          })}
+          ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
+          ${field({
+            name: "name",
+            label: t("common.name"),
+            type: "text",
+            autocomplete: "off",
+            value: state.values?.name ?? user.name,
+            error: errors["name"],
+            maxLength: MAX_NAME_LENGTH,
+            isRequired: false,
+          })}
+          <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
+        </form>
+      `,
+    );
+
+  const roleSection = group(
+    "user-roles",
+    t("users.roles"),
+    canChangeRoles
+      ? html`
+          <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
+            ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
+            <div class="form-actions">
+              <button class="btn primary" type="submit">${t("users.saveRoles")}</button>
+            </div>
+          </form>
+        `
+      : html`
+          <div class="rows">
+            <p class="row text-body">
               ${
-                !isSelf &&
-                html`
-                  <form method="post" action="/admin/users/${user.id}/status">
-                    ${csrfField(context)}
-                    ${
-                      user.status === "active"
-                        ? html`
-                            <input type="hidden" name="status" value="disabled" />
-                            <button class="btn destructive ghost edged" type="submit">${t("users.disable")}</button>
-                          `
-                        : html`
-                            <input type="hidden" name="status" value="active" />
-                            <button class="btn secondary" type="submit">${t("users.enable")}</button>
-                          `
-                    }
-                  </form>
-                `
+                target.roles.length === 0
+                  ? t("users.noRoles")
+                  : target.roles.map((role) => roleName(context, role)).join(", ")
               }
-              <form method="post" action="/admin/users/${user.id}/sessions/end">
+            </p>
+          </div>
+        `,
+  );
+
+  // Routine: what helps someone back in. Their two-step state, and for an admin who may change them, a password link,
+  // and enabling a disabled user.
+  const signIn = group(
+    "user-sign-in",
+    t("users.signIn"),
+    html`
+      <div class="rows">
+        ${row(
+          t("users.mfa"),
+          false,
+          html`
+            <span class="row-value">${factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff")}</span>
+          `,
+        )}
+        ${
+          canChange &&
+          !isSelf &&
+          user.status !== "active" &&
+          row(
+            statusLabel(context, user.status),
+            t("users.enableHint"),
+            html`
+              <form method="post" action="/admin/users/${user.id}/status">
                 ${csrfField(context)}
-                <button class="btn secondary" type="submit">${t("users.endSessions")}</button>
+                <input type="hidden" name="status" value="active" />
+                <button class="btn secondary" type="submit">${t("users.enable")}</button>
               </form>
+            `,
+          )
+        }
+        ${
+          canChange &&
+          row(
+            t("users.link"),
+            t("users.linkHint", { days: PASSWORD_LINK_SECONDS / 86_400 }),
+            html`
               <form method="post" action="/admin/users/${user.id}/password-link">
                 ${csrfField(context)}
                 <button class="btn secondary" type="submit">${t("users.createLink")}</button>
               </form>
-              ${
-                factor !== undefined &&
-                html`
-                  <form method="post" action="/admin/users/${user.id}/mfa/remove">
-                    ${csrfField(context)}
-                    <button class="btn destructive ghost edged" type="submit">${t("users.removeMfa")}</button>
-                  </form>
-                `
-              }
-              ${
-                !isSelf &&
-                html`
-                  <a class="btn destructive ghost" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
-                `
-              }
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-
-  const sessionRows = liveSessions.map(
-    (session) => html`
-      <tr>
-        <td>${formatTime(context, session.createdAt)}</td>
-        <td>${formatTime(context, session.lastSeenAt)}</td>
-        <td>${session.ip ?? "—"}</td>
-        <td>${session.userAgent ?? "—"}</td>
-      </tr>
+            `,
+          )
+        }
+      </div>
     `,
   );
 
+  // Destructive: what signs them out, weakens their sign-in, or removes them, last and apart from the rest.
+  const danger =
+    canChange &&
+    group(
+      "user-danger",
+      t("users.dangerZone"),
+      html`
+        <div class="rows danger-rows">
+          ${dangerRow(
+            t("users.endSessionsHint"),
+            html`
+              <form method="post" action="/admin/users/${user.id}/sessions/end">
+                ${csrfField(context)}
+                <button class="btn destructive ghost edged" type="submit">${t("users.endSessions")}</button>
+              </form>
+            `,
+          )}
+          ${
+            factor !== undefined &&
+            dangerRow(
+              t("users.removeMfaHint"),
+              html`
+                <form method="post" action="/admin/users/${user.id}/mfa/remove">
+                  ${csrfField(context)}
+                  <button class="btn destructive ghost edged" type="submit">${t("users.removeMfa")}</button>
+                </form>
+              `,
+            )
+          }
+          ${
+            !isSelf &&
+            user.status === "active" &&
+            dangerRow(
+              t("users.disableHint"),
+              html`
+                <form method="post" action="/admin/users/${user.id}/status">
+                  ${csrfField(context)}
+                  <input type="hidden" name="status" value="disabled" />
+                  <button class="btn destructive ghost edged" type="submit">${t("users.disable")}</button>
+                </form>
+              `,
+            )
+          }
+          ${
+            !isSelf &&
+            dangerRow(
+              t("users.deleteHint"),
+              html`
+                <a class="btn destructive ghost edged" href="/admin/users/${user.id}/delete">${t("users.delete")}</a>
+              `,
+            )
+          }
+        </div>
+      `,
+    );
+
+  const sessionRows = liveSessions.map((session) => {
+    const { browser, os } = parseUserAgent(session.userAgent);
+    const device =
+      browser !== undefined && os !== undefined
+        ? t("account.deviceOn", { browser, os })
+        : (browser ?? os ?? t("account.unknownDevice"));
+    return html`
+      <tr>
+        <td class="cell-grow">
+          <span class="cell-truncate" title="${session.userAgent ?? ""}">${device}</span>
+        </td>
+        <td class="cell-nowrap">${time(context, session.lastSeenAt)}</td>
+        <td class="cell-nowrap col-optional">${time(context, session.createdAt)}</td>
+        <td class="cell-nowrap col-optional">${session.ip ?? "—"}</td>
+      </tr>
+    `;
+  });
+
   return adminPage(context, {
     title: user.name === "" ? user.email : user.name,
-    description: user.name === "" ? undefined : user.email,
+    lead: avatar(user.id, user.name || user.email, "lg"),
+    description: html`
+      <span class="identity-line">
+        ${
+          user.name !== "" &&
+          html`
+            <span>${user.email}</span>
+          `
+        }
+        ${statusLabel(context, user.status)}
+      </span>
+    `,
     back: { href: "/admin/users", label: t("users.title") },
     actions: context.permissions.has("audit:read")
       ? html`
@@ -535,16 +610,23 @@ async function userPage(
     status: state.status,
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
     body: html`
-      ${facts} ${profile} ${roleSection} ${actions}
-      <section class="page-group" aria-labelledby="user-sessions">
-        <h2 class="text-title-sm group-heading" id="user-sessions">${t("users.sessions")}</h2>
-        ${table(
+      ${facts} ${profile} ${roleSection} ${signIn}
+      ${group(
+        "user-sessions",
+        t("users.sessions"),
+        table(
           t("users.sessions"),
-          [t("users.sessionStarted"), t("users.sessionSeen"), t("users.sessionIp"), t("users.sessionBrowser")],
+          [
+            t("users.sessionBrowser"),
+            t("users.sessionSeen"),
+            { label: t("users.sessionStarted"), class: "col-optional" },
+            { label: t("users.sessionIp"), class: "col-optional" },
+          ],
           sessionRows,
           t("users.noSessions"),
-        )}
-      </section>
+        ),
+      )}
+      ${danger}
     `,
   });
 }
@@ -580,19 +662,24 @@ export const userRoutes: readonly AppRoute[] = [
       const rows = found.items.map(
         (user) => html`
           <tr>
-            <td>
-              <div class="cell-main">
-                <a class="row-link" href="/admin/users/${user.id}">${user.email}</a>
-                ${
-                  user.name !== "" &&
-                  html`
-                    <span class="hint">${user.name}</span>
-                  `
-                }
+            <td class="cell-grow">
+              <div class="identity">
+                ${avatar(user.id, user.name || user.email)}
+                <div class="cell-main">
+                  <a class="row-link stretched" href="/admin/users/${user.id}">${user.name || user.email}</a>
+                  ${
+                    user.name !== "" &&
+                    html`
+                      <span class="hint">${user.email}</span>
+                    `
+                  }
+                </div>
               </div>
             </td>
-            <td>${statusBadge(context, user.status)}</td>
-            <td>${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}</td>
+            <td class="cell-nowrap">${statusLabel(context, user.status)}</td>
+            <td class="cell-nowrap col-optional">
+              ${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}
+            </td>
           </tr>
         `,
       );
@@ -643,7 +730,7 @@ export const userRoutes: readonly AppRoute[] = [
                       `
                     }
                   >
-                    ${role.name}
+                    ${roleName(context, role)}
                   </option>
                 `,
               )}
@@ -652,7 +739,7 @@ export const userRoutes: readonly AppRoute[] = [
           </form>
           ${table(
             t("users.title"),
-            [t("common.email"), t("users.statusLabel"), t("users.lastSignIn")],
+            [t("common.name"), t("users.statusLabel"), { label: t("users.lastSignIn"), class: "col-optional" }],
             rows,
             search === "" && roleId === undefined ? t("users.none") : t("users.noMatch"),
           )}

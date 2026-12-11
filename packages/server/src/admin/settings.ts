@@ -325,7 +325,7 @@ async function settingsPage(
         "settings-mail",
         t("settings.mail"),
         html`
-          <form class="form-panel" method="post" action="/admin/settings/mail" novalidate>
+          <form class="form-panel mail-form" method="post" action="/admin/settings/mail" novalidate>
             ${csrfField(context)}
             <p class="text-body hint">${t("settings.mailIntro")}</p>
             ${select({
@@ -341,20 +341,22 @@ async function settingsPage(
                 })),
               ],
             })}
-            ${field({
-              name: "from",
-              label: t("settings.from"),
-              type: "email",
-              autocomplete: "off",
-              value: mail.from,
-              hint: t("settings.fromHint"),
-              error: errors["from"],
-              maxLength: MAX_EMAIL_LENGTH,
-            })}
+            <div class="mail-from">
+              ${field({
+                name: "from",
+                label: t("settings.from"),
+                type: "email",
+                autocomplete: "off",
+                value: mail.from,
+                hint: t("settings.fromHint"),
+                error: errors["from"],
+                maxLength: MAX_EMAIL_LENGTH,
+              })}
+            </div>
             ${
               providers.includes("smtp") &&
               html`
-                <fieldset class="stack">
+                <fieldset class="stack mail-smtp">
                   <legend class="text-label">${t("settings.smtp")}</legend>
                   ${field({
                     name: "host",
@@ -402,17 +404,19 @@ async function settingsPage(
                 </fieldset>
               `
             }
-            ${field({
-              name: "api_key",
-              label: t("settings.apiKey"),
-              type: "password",
-              autocomplete: "off",
-              hint:
-                mail.provider === "resend" || mail.provider === "postmark"
-                  ? (keeps ?? t("settings.apiKeyHint"))
-                  : t("settings.apiKeyHint"),
-              error: errors["api_key"],
-            })}
+            <div class="mail-api">
+              ${field({
+                name: "api_key",
+                label: t("settings.apiKey"),
+                type: "password",
+                autocomplete: "off",
+                hint:
+                  mail.provider === "resend" || mail.provider === "postmark"
+                    ? (keeps ?? t("settings.apiKeyHint"))
+                    : t("settings.apiKeyHint"),
+                error: errors["api_key"],
+              })}
+            </div>
             <div class="form-actions"><button class="btn primary" type="submit">${t("common.save")}</button></div>
           </form>
           ${

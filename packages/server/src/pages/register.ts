@@ -198,7 +198,7 @@ export const registerRoutes: readonly AppRoute[] = [
     access: "signed-in",
     async handle(context) {
       if ((await inviteSettings(context)) === undefined) {
-        return errorPage(context, 404, context.t("invite.unavailable"));
+        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"));
       }
       return invitePage(context);
     },
@@ -211,7 +211,7 @@ export const registerRoutes: readonly AppRoute[] = [
       const settings = await inviteSettings(context);
       const { user } = context.signedIn ?? {};
       if (settings === undefined || user === undefined) {
-        return errorPage(context, 404, context.t("invite.unavailable"));
+        return errorPage(context, 404, context.t("invite.unavailable"), context.t("invite.unavailableTitle"));
       }
       const parsed = registerForm(context.form);
       if (!parsed.ok) {
@@ -242,10 +242,10 @@ export const registerRoutes: readonly AppRoute[] = [
     access: "public",
     async handle(context) {
       if ((await registrationMode(context.services.store)) !== "open") {
-        return errorPage(context, 404, context.t("register.closed"));
+        return errorPage(context, 404, context.t("register.closed"), context.t("register.closedTitle"));
       }
       if ((await mailSettings(context.services)) === undefined) {
-        return errorPage(context, 409, context.t("register.unavailable"));
+        return errorPage(context, 409, context.t("register.unavailable"), context.t("register.closedTitle"));
       }
       return registerPage(context);
     },
@@ -257,11 +257,11 @@ export const registerRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       if ((await registrationMode(context.services.store)) !== "open") {
-        return errorPage(context, 404, t("register.closed"));
+        return errorPage(context, 404, t("register.closed"), t("register.closedTitle"));
       }
       const settings = await mailSettings(context.services);
       if (settings === undefined) {
-        return errorPage(context, 409, t("register.unavailable"));
+        return errorPage(context, 409, t("register.unavailable"), t("register.closedTitle"));
       }
       const parsed = registerForm(context.form);
       if (!parsed.ok) {

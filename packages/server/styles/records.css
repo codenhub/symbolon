@@ -1,0 +1,200 @@
+/* ---- Apps, signing keys, the audit log and settings (src/admin/apps.ts, keys.ts, audit.ts, settings.ts) ------- */
+
+/* The audit log: one sentence per entry, what it acted on named where the reader may see it, and the codes, the IP
+   address and the details on a quieter line under it. */
+.activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.activity-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.125rem 0.75rem;
+  align-items: start;
+  padding: 0.625rem 0.875rem;
+}
+
+.activity-item + .activity-item {
+  border-top: 1px solid var(--line);
+}
+
+.activity-icon {
+  --ic-size: 1rem;
+  margin-top: 0.125rem;
+  color: var(--faint);
+}
+
+.activity-icon.warning {
+  color: light-dark(var(--color-amber-600), var(--color-amber-300));
+}
+
+.activity-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.activity-text {
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.activity-name {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+a.activity-name {
+  text-decoration: none;
+}
+
+a.activity-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Codes and ids, which repeat down the list, go quiet; an id shows its start, and its title the rest. */
+.activity .code {
+  font-size: 0.75rem;
+}
+
+.activity-id,
+.activity-action {
+  text-decoration: none;
+}
+
+.activity-id > .code {
+  display: inline-block;
+  max-width: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.activity-id:hover > .code,
+.activity-action:hover > .code {
+  color: var(--color-text);
+}
+
+.activity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  align-items: baseline;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.activity-meta:empty {
+  display: none;
+}
+
+.activity-meta > * + *::before {
+  content: "·";
+  margin-inline-end: 0.5rem;
+  color: var(--faint);
+}
+
+.activity-meta .activity-name {
+  font-weight: 400;
+  color: inherit;
+}
+
+.activity-time {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* A narrow window: the time leads the quieter line, under the sentence. */
+@media (width < 40rem) {
+  .activity-item {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  .activity-icon {
+    margin-inline-end: 0.75rem;
+  }
+
+  .activity-main {
+    display: contents;
+  }
+
+  .activity-text {
+    grid-column: 2 / 4;
+    grid-row: 1;
+  }
+
+  .activity-time {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .activity-time::after {
+    content: "·";
+    margin-inline: 0.5rem;
+    color: var(--faint);
+  }
+
+  .activity-meta {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}
+
+/* A value shown to be copied, such as a client ID or a secret shown once: set in the code face, with its copy
+   button beside it. */
+.ipt.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.copy-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.copy-field > .ipt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.copy-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.copy-value > .code {
+  overflow-wrap: anywhere;
+}
+
+/* Settings, email: only the fields the chosen way of sending uses. A browser without :has() shows them all, as the
+   form always did; fields left hidden are still sent, and the server reads only the chosen provider's. */
+@supports selector(:has(*)) {
+  .mail-form:has(select[name="provider"] option[value="none"]:checked) .mail-from,
+  .mail-form:not(:has(select[name="provider"] option[value="smtp"]:checked)) .mail-smtp,
+  .mail-form:not(:has(select[name="provider"] :is(option[value="resend"], option[value="postmark"]):checked))
+    .mail-api {
+    display: none;
+  }
+}
+
+/* Apps: an app's badges wrap under its name on a narrow screen rather than being cut off. */
+.cell-grow .cell-main > .app-title {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  white-space: normal;
+}

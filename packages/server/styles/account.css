@@ -1,1 +1,84 @@
 /* ---- The account pages (src/pages/account.ts, account-data.ts) ---------------------------------------------- */
+
+/* A row led by an icon tile: a signed-in device, a connected app. The tile stays beside the text at any width, and
+   the button moves under the text only when the row has no room for it. */
+.row.item {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.row.item > .row-text {
+  flex: 1 1 auto;
+}
+
+.row.item > .row-end {
+  flex: none;
+  align-self: center;
+}
+
+.item-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.item-icon > [class^="ic-"] {
+  --ic-size: 1.25rem;
+}
+
+.app-initial {
+  color: var(--color-text-strong);
+}
+
+/* The facts of a device, IP address and times, separated by dots and wrapping between them, not inside. */
+.item-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.375rem;
+}
+
+.item-facts > span {
+  white-space: nowrap;
+}
+
+.item-facts > span + span::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+}
+
+.item-facts time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Deleting the account stands apart from the rest, last, in a panel edged in the danger colour. */
+.danger-zone {
+  margin-top: 1rem;
+}
+
+.danger-zone > .rows {
+  border-color: color-mix(in srgb, var(--danger-ink) 35%, var(--line));
+}
+
+@media (width < 30rem) {
+  /* No room beside the text: the button goes under it, lined up with the text. */
+  .row.item {
+    flex-wrap: wrap;
+  }
+
+  .row.item > .row-text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .row.item > .row-end {
+    margin-inline-start: 3rem;
+  }
+}

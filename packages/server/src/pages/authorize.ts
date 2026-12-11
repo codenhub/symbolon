@@ -2,13 +2,14 @@ import type { AuthorizationDenial, AuthorizationGrant } from "@codenhub/oidc/pro
 import { object, searchParams, string } from "@codenhub/validation";
 import { randomId, type App } from "@symbolon/core";
 
+import type { Translate } from "../i18n";
 import { createFlow, deleteFlow, findFlow, FLOW_SECONDS, saveFlow, type AuthorizeFlow } from "../oidc/flows";
 import { mayUseApp } from "../oidc/provider";
 import type { AppRoute, Context } from "../web/context";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
-import { errorPage, page } from "./layout";
+import { errorPage, firstCharacter, page } from "./layout";
 
 // The scopes the consent page describes in its own words; any other is named as it is.
 const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
@@ -40,7 +41,7 @@ function isSilent(flow: AuthorizeFlow): boolean {
 }
 
 function expired(context: Context): Response {
-  return errorPage(context, 400, context.t("authorize.expired"));
+  return errorPage(context, 400, context.t("authorize.expired"), context.t("error.expiredTitle"));
 }
 
 /**
@@ -132,6 +133,9 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
   return page(context, {
     title: t("authorize.noAccessTitle"),
     description: t("authorize.noAccess", { app: app.name }),
+    lead: html`
+      <span class="app-mark" aria-hidden="true">${firstCharacter(app.name)}</span>
+    `,
     status: 403,
     isFocused: true,
     formTargets: [found.flow.interaction.redirectUri],
@@ -147,32 +151,68 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
   });
 }
 
+/**
+ * Where allowing sends the user, as the consent page says it: the site's host for a web app, "an app on this
+ * device" for a loopback address (RFC 8252 §7.3), and the scheme for an app's own one (RFC 8252 §7.1), such as
+ * `com.example.app:/callback`, which has no host to name.
+ *
+ * @param t - The request's translate function.
+ * @param redirectUri - The redirect URI the app asked for, which the provider checked.
+ * @returns The sentence.
+ */
+export function returnTo(t: Translate, redirectUri: string): string {
+  const url = new URL(redirectUri);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return t("authorize.returnToApp", { scheme: url.protocol.slice(0, -1) });
+  }
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]") {
+    return t("authorize.returnToDevice");
+  }
+  return t("authorize.returnTo", { host: url.host });
+}
+
+const SCOPE_ICONS: Readonly<Record<(typeof KNOWN_SCOPES)[number], string>> = {
+  openid: "ic-phosphor-user-circle",
+  profile: "ic-phosphor-identification-card",
+  email: "ic-phosphor-envelope-simple",
+  address: "ic-phosphor-map-pin",
+  phone: "ic-phosphor-phone",
+  offline_access: "ic-phosphor-arrows-clockwise",
+  roles: "ic-phosphor-users-three",
+};
+
 function consentPage(context: Context, found: Found, app: App, email: string): Response {
   const { t } = context;
   const { interaction } = found.flow;
   const scopes = interaction.scopes.map((scope) => {
     const known = KNOWN_SCOPES.find((name) => name === scope);
-    return known === undefined ? t("scope.other", { scope }) : t(`scope.${known}`);
+    return known === undefined
+      ? { icon: "ic-phosphor-key", text: t("scope.other", { scope }) }
+      : { icon: SCOPE_ICONS[known], text: t(`scope.${known}`) };
   });
-  const redirectUri = new URL(interaction.redirectUri);
-  const host = redirectUri.host === "" ? redirectUri.protocol : redirectUri.host;
   return page(context, {
     title: t("authorize.title", { app: app.name }),
     description: t("authorize.signedInAs", { email }),
+    lead: html`
+      <span class="app-mark" aria-hidden="true">${firstCharacter(app.name)}</span>
+    `,
     isFocused: true,
     formTargets: [interaction.redirectUri],
     body: html`
       <div class="stack tight">
         <p class="text-label">${t("authorize.wants", { app: app.name })}</p>
-        <ul class="rows">
+        <ul class="scopes">
           ${scopes.map(
-            (text) => html`
-              <li class="row text-body">${text}</li>
+            ({ icon, text }) => html`
+              <li>
+                <i class="${icon}" aria-hidden="true"></i>
+                ${text}
+              </li>
             `,
           )}
         </ul>
       </div>
-      <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
+      <p class="hint">${returnTo(context.t, interaction.redirectUri)}</p>
       <form class="form-actions fill" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
@@ -189,7 +229,9 @@ async function begin(context: Context): Promise<Response> {
   const result = await provider.beginAuthorization(context.request);
   if (!result.ok) {
     // An error the app can be told goes to its redirect URI; one about the app or the URI itself cannot.
-    return result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"));
+    return (
+      result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"), context.t("error.linkTitle"))
+    );
   }
   const interaction = result.value;
   const flow: AuthorizeFlow = { kind: "authorize", interaction };

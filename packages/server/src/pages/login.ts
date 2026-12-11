@@ -107,7 +107,9 @@ async function loginPage(
   // Signing up confirms the address by email, so it is offered only with mail.
   const canRegister = canReset && (await registrationMode(context.services.store)) === "open";
   return page(context, {
-    title: t("login.title"),
+    title: state.isReauth === true ? t("login.reauthTitle") : t("login.title"),
+    // The heading names who the account is with: the operator's name, or the instance's.
+    heading: state.isReauth === true ? undefined : t("login.heading", { name: context.branding.name }),
     description:
       flow !== undefined
         ? t("authorize.loginFor", { app: flow.appName })

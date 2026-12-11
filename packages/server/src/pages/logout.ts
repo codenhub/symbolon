@@ -15,6 +15,7 @@ function signedOutPage(context: Context): Response {
       title: t("logout.signedOutTitle"),
       body: html`
         <p class="text-body">${t("logout.signedOut")}</p>
+        <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
       `,
     },
   );
@@ -34,7 +35,7 @@ async function rpLogout(context: Context): Promise<Response> {
   const provider = await context.services.provider();
   const result = await provider.endSession(context.request);
   if (!result.ok) {
-    return errorPage(context, 400, t("logout.invalid"));
+    return errorPage(context, 400, t("logout.invalid"), t("error.linkTitle"));
   }
   const ending = result.value;
   const { signedIn } = context;
@@ -66,11 +67,11 @@ async function rpLogout(context: Context): Promise<Response> {
     hasSignOut: false,
     formTargets: location === undefined ? undefined : [location],
     body: html`
-      <form class="form-actions" method="post" action="/signout">
+      <form class="form-actions fill" method="post" action="/signout">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${id}" />
-        <button class="btn primary" type="submit">${t("common.signOut")}</button>
         <a class="btn secondary" href="/">${t("logout.stay")}</a>
+        <button class="btn primary" type="submit">${t("common.signOut")}</button>
       </form>
     `,
   });
