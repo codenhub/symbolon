@@ -390,9 +390,10 @@
   padding: 2.5rem clamp(1rem, 4vw, 3rem) 4rem;
 }
 
-/* Two widths: the full one for listings and for a record with its rail beside it, a reading column for the rest. */
+/* Start the reading column where a full-width listing starts. */
 .frame-content.frame-narrow:not(:has(.detail)) {
   max-width: 46rem;
+  margin-inline: max(0px, calc((100% - 68rem) / 2)) auto;
 }
 
 /* ---- The page's heading -------------------------------------------------------------------------------------- */

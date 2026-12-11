@@ -31,6 +31,51 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+// ---- Page navigation ---------------------------------------------------------------------------------------------
+
+async function centerCurrentTabs(): Promise<void> {
+  const tabBars = document.querySelectorAll<HTMLElement>(".tabs");
+  for (const tabs of tabBars) {
+    tabs.dataset.scrollTabs = "";
+  }
+  // Center against the final label widths, and leave any scrolling the reader already did in place.
+  await document.fonts.ready;
+  for (const tabs of tabBars) {
+    const current = tabs.querySelector("[aria-current='page']");
+    if (current === null || tabs.scrollLeft !== 0 || tabs.scrollWidth <= tabs.clientWidth) {
+      continue;
+    }
+    const bar = tabs.getBoundingClientRect();
+    const tab = current.getBoundingClientRect();
+    const left = tab.left + tab.width / 2 - (bar.left + bar.width / 2);
+    tabs.scrollBy({ left, behavior: "instant" });
+  }
+}
+
+void centerCurrentTabs();
+
+// The browser scrolls to the fragment. Give keyboard and screen reader users the same starting point.
+let fragment = location.hash.slice(1);
+try {
+  fragment = decodeURIComponent(fragment);
+} catch {
+  // A malformed escape can still be part of a literal fragment.
+}
+const heading = document.getElementById(fragment);
+if (heading?.matches("h2.section-title") === true) {
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+// A result of a POST can name the page to GET on reload while keeping this response on screen.
+const path = document.querySelector<HTMLElement>("[data-replace-url]")?.dataset.replaceUrl;
+if (path?.startsWith("/") === true && !path.startsWith("//") && !/[\s\\]/.test(path)) {
+  const url = new URL(path, location.origin);
+  if (url.origin === location.origin) {
+    history.replaceState(history.state, "", url);
+  }
+}
+
 // ---- A form on its way -------------------------------------------------------------------------------------------
 
 // A form that posts shows a spinner on the button that sent it and takes no second submission, so a slow network
@@ -565,13 +610,7 @@ if (menu !== null) {
 // The bar docks at the foot of the window and shows only while its form differs from what the page loaded, with a
 // Discard that puts the form back. A page that comes back from saving shows it once more, then lets it slide away.
 function formState(form: HTMLFormElement): string {
-  const entries: string[] = [];
-  for (const [name, value] of new FormData(form)) {
-    if (name !== "csrf" && typeof value === "string") {
-      entries.push(`${name}=${value}`);
-    }
-  }
-  return entries.join("&");
+  return JSON.stringify([...new FormData(form)].filter(([name]) => name !== "csrf"));
 }
 
 for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
@@ -579,19 +618,37 @@ for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
   if (form === null) {
     continue;
   }
-  let loaded = formState(form);
+  const loaded = formState(form);
+  // A form sent back with errors needs attention even before another edit.
+  let needsSave = form.querySelector("[aria-invalid='true']") !== null;
+  const warn = (event: BeforeUnloadEvent): void => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  const clearWarning = (): void => {
+    window.removeEventListener("beforeunload", warn);
+  };
   const update = (): void => {
-    bar.classList.toggle("is-dirty", formState(form) !== loaded || bar.classList.contains("is-saved"));
+    const dirty = needsSave || formState(form) !== loaded;
+    bar.classList.toggle("is-dirty", dirty || bar.classList.contains("is-saved"));
+    if (dirty) {
+      window.addEventListener("beforeunload", warn);
+    } else {
+      clearWarning();
+    }
   };
   bar.classList.add("is-live");
-  // A form sent back with errors still needs sending, so its bar starts out shown.
-  if (form.querySelector("[aria-invalid='true']") !== null) {
-    loaded = "";
-  }
   update();
   form.addEventListener("input", update);
   form.addEventListener("change", update);
+  document.addEventListener("submit", (event) => {
+    if (event.target === form && !event.defaultPrevented) {
+      clearWarning();
+    }
+  });
   form.addEventListener("reset", () => {
+    needsSave = false;
+    clearWarning();
     // The fields change after the event.
     setTimeout(() => {
       form.dispatchEvent(new Event("symbolon:reset"));
@@ -603,14 +660,49 @@ for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
       update();
     }
   });
-  const target = location.hash === "" ? null : document.getElementById(decodeURIComponent(location.hash.slice(1)));
-  if (target !== null && form.contains(target) && document.querySelector(".toast.alert.success") !== null) {
+  if (heading !== null && form.contains(heading) && document.querySelector(".toast.alert.success") !== null) {
     bar.classList.add("is-saved", "is-dirty");
     setTimeout(() => {
       bar.classList.remove("is-saved");
       update();
     }, 1600);
   }
+}
+
+// ---- End of the save bar section ---------------------------------------------------------------------------------
+
+// ---- Branding preview and editor (src/admin/settings.ts) --------------------------------------------------------
+
+const HEX_ACCENT = /^#[0-9a-f]{6}$/i;
+
+for (const preview of document.querySelectorAll<HTMLElement>("[data-brand-preview]")) {
+  const form = preview.closest("form");
+  if (form === null) {
+    continue;
+  }
+  const name = form.querySelector<HTMLInputElement>("#field-name");
+  const accent = form.querySelector<HTMLInputElement>("#field-accent");
+  const label = preview.querySelector("figcaption");
+  const sampleName = preview.querySelector(".brand-preview-name");
+  const sampleAccent = preview.querySelector(".brand-preview-swatch > rect");
+  if (name === null || accent === null || label === null || sampleName === null || sampleAccent === null) {
+    continue;
+  }
+  label.textContent = preview.dataset.previewLabel ?? label.textContent;
+  const update = (): void => {
+    sampleName.textContent = name.value.trim() || preview.dataset.previewDefaultName || "";
+    const color = accent.value.trim();
+    const valid = HEX_ACCENT.test(color);
+    if (valid) {
+      sampleAccent.setAttribute("fill", color);
+    } else {
+      sampleAccent.removeAttribute("fill");
+    }
+    sampleAccent.toggleAttribute("data-preview-default", color === "" && preview.dataset.previewSavedAccent !== "");
+  };
+  update();
+  form.addEventListener("input", update);
+  form.addEventListener("symbolon:reset", update);
 }
 
 // The accent's color picker, beside its text field: each sets the other.
@@ -625,9 +717,8 @@ for (const swatch of document.querySelectorAll<HTMLInputElement>("input[data-acc
   row.append(swatch, text);
   swatch.hidden = false;
   const fromText = (): void => {
-    if (/^#[0-9a-f]{6}$/i.test(text.value.trim())) {
-      swatch.value = text.value.trim().toLowerCase();
-    }
+    const typed = text.value.trim().toLowerCase();
+    swatch.value = HEX_ACCENT.test(typed) ? typed : swatch.defaultValue;
   };
   fromText();
   text.addEventListener("input", fromText);
@@ -670,6 +761,6 @@ for (const zone of document.querySelectorAll<HTMLElement>("[data-logo-drop]")) {
   });
 }
 
-// ---- End of the save bar section ---------------------------------------------------------------------------------
+// ---- End of the branding preview and editor section -------------------------------------------------------------
 
 export {};

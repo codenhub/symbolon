@@ -230,7 +230,15 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
     back: isNew ? { href: "/admin/users", label: t("users.title") } : { href: `/admin/users/${user.id}`, label: name },
     isWide: false,
     body: html`
-      <div class="result">
+      <div
+        class="result"
+        ${
+          isNew &&
+          html`
+            data-replace-url="/admin/users/${user.id}"
+          `
+        }
+      >
         <div class="result-panel">
           <div class="field">
             <label class="label" for="field-link">${t("users.link")}</label>
@@ -1073,7 +1081,6 @@ async function userPage(
           `,
   });
 
-  // The header shows the status and the email, and the profile whether it is confirmed, so the rail holds the rest.
   const rail = propertyList([
     {
       label: t("users.mfa"),
@@ -1103,7 +1110,6 @@ async function userPage(
     title: name,
     lead: avatar(user.id, name, "lg"),
     badge: statusLabel(context, user.status),
-    description: user.name === "" ? undefined : user.email,
     back: { href: "/admin/users", label: t("users.title") },
     actions:
       items.length === 0
@@ -1213,12 +1219,7 @@ export const userRoutes: readonly AppRoute[] = [
                     ${
                       status !== undefined &&
                       html`
-                        <span
-                          class="user-dot user-dot-${status.tone}"
-                          role="img"
-                          aria-label="${status.label}"
-                          title="${status.label}"
-                        ></span>
+                        <span class="user-status user-status-${status.tone}">${status.label}</span>
                       `
                     }
                   </span>
@@ -1558,7 +1559,7 @@ export const userRoutes: readonly AppRoute[] = [
         }
         return userPage(context, target, { values, errors: { email: context.t("users.emailTaken") }, status: 409 });
       }
-      return redirect(`/admin/users/${user.id}?done=saved#user-profile`);
+      return redirect(`/admin/users/${user.id}?done=profileSaved#user-profile`);
     }),
   },
   {
@@ -1596,7 +1597,7 @@ export const userRoutes: readonly AppRoute[] = [
         }
         return userPage(context, target, { alert: context.t("users.lastOwner"), status: 409 });
       }
-      return redirect(`/admin/users/${target.user.id}?done=saved#user-roles`);
+      return redirect(`/admin/users/${target.user.id}?done=rolesSaved#user-roles`);
     }),
   },
   {

@@ -267,6 +267,58 @@
   }
 }
 
+/* Keep the current tab and the panel visible together on a phone, including without the script. */
+@media (width < 48rem) {
+  .app-detail-tabs .tabs {
+    flex-wrap: wrap;
+  }
+
+  .app-detail-tabs .tab-indicator {
+    bottom: 0;
+  }
+}
+
+@media (width < 64rem) {
+  .app-detail.detail {
+    grid-template-areas: "main" "rail";
+  }
+
+  .app-detail:not(.app-detail-overview) .detail-rail {
+    display: none;
+  }
+}
+
+@media (width < 40rem) {
+  [aria-labelledby="app-consents"] .data-table {
+    table-layout: fixed;
+  }
+
+  .app-consent-action {
+    width: 6.5rem;
+    padding-inline-start: 0.25rem;
+  }
+
+  .data-table .app-consent-identity {
+    padding-inline-end: 0.5rem;
+  }
+
+  .app-consent-action > .btn {
+    min-block-size: 2.75rem;
+  }
+
+  .app-consent-identity .identity {
+    white-space: normal;
+  }
+
+  .app-consent-identity .identity > span:last-child,
+  .app-consent-identity .code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.app-optional,
 .app-lifetimes {
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
@@ -298,12 +350,34 @@
   transition: transform var(--motion-duration-fast) var(--motion-ease);
 }
 
-.app-lifetimes[open] .app-lifetimes-caret {
+.app-lifetimes[open] > summary .app-lifetimes-caret,
+.app-optional[open] > summary .app-lifetimes-caret {
   transform: rotate(90deg);
 }
 
 .app-lifetimes > .stack {
   padding: 0 0.875rem 0.875rem;
+}
+
+.app-optional > summary {
+  align-items: start;
+}
+
+.app-optional-description {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.app-optional-defaults {
+  margin: 0;
+  font-weight: 400;
+}
+
+.app-optional-fields {
+  display: grid;
+  gap: 2rem;
+  padding: 1rem 0.875rem;
+  border-top: 1px solid var(--line);
 }
 
 /* Only what the choices above use: PKCE is always on for a public app, and the roles and users apply only to
@@ -437,10 +511,6 @@
 }
 
 /* How the app authenticates, in words, with the specification's name under them. */
-.app-auth > .label {
-  margin: 0 0 0.25rem;
-}
-
 .app-auth-text {
   display: inline-flex;
   flex-direction: column;
@@ -456,6 +526,17 @@
 
 .app-form-actions {
   justify-content: flex-start;
+}
+
+@media (width < 48rem) {
+  .secret-panel .copy-input > .btn.copy {
+    width: auto;
+    padding-inline: 0.625rem;
+  }
+
+  .secret-panel .copy-input > .btn.copy::after {
+    content: attr(aria-label) / "";
+  }
 }
 
 .secret-panel > .alert {
@@ -1023,7 +1104,29 @@
 }
 
 .brand-preview-button {
-  pointer-events: none;
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: var(--radius-small);
+}
+
+.brand-preview-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.brand-preview-swatch > rect:not([fill]) {
+  fill: var(--color-primary);
+}
+
+/* Clearing a custom accent previews the default before the page can load its default theme. */
+.brand-preview-swatch > rect[data-preview-default] {
+  fill: light-dark(#06726e, #51cec7);
 }
 
 /* Under a section titled the same, a list's legend is left to screen readers. */

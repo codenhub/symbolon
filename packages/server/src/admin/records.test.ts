@@ -146,6 +146,19 @@ describe("audit log", () => {
   });
 });
 
+describe("app registration", () => {
+  it("shouldKeepOptionalSettingsInAClosedDisclosureAndExplainTheDefaults", async () => {
+    const { browser } = await signedIn(await instance(), "owner@example.com", ["owner"]);
+
+    const page = await (await browser.get("/admin/apps/new")).text();
+
+    expect(/<details\s+class="app-optional"\s*>/.test(page)).toBe(true);
+    expect(page).toContain("Optional settings");
+    expect(page).toContain("Everyone can sign in.");
+    expect(page).toContain("Required for sign-in");
+  });
+});
+
 describe("shown-once secret", () => {
   it("shouldOfferToCopyTheSecretAndWarnItIsShownOnce", async () => {
     const app = await instance();
@@ -170,7 +183,8 @@ describe("shown-once secret", () => {
 
     const secret = new RegExp(`id="field-secret"[^>]*value="([^"]+)"`).exec(page)?.[1] ?? "";
     expect(secret).not.toBe("");
-    expect(page).toContain(`data-copy="${secret}"`);
+    expect(page.includes(`data-copy="${secret}"`)).toBe(true);
+    expect(/data-replace-url="\/admin\/apps\/[^"/]+"/.test(page)).toBe(true);
     expect(page).toMatch(/class="alert warning"\s+id="field-secret-once"/);
   });
 });

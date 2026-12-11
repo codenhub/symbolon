@@ -247,9 +247,14 @@ describe("settings presentation", () => {
     const signInPage = await (await browser.get("/admin/settings?done=signInSaved")).text();
     const branding = await (await browser.get("/admin/settings/branding?done=brandingSaved")).text();
 
+    const sessions = await (await browser.get("/admin/settings/sessions?done=sessionsSaved")).text();
+    const mail = await (await browser.get("/admin/settings/mail?done=mailSaved")).text();
+
     expect(signInPage).toContain("Sign-in settings saved.");
     expect(signInPage).not.toContain('<p class="alert-text">Saved.</p>');
     expect(branding).toContain("Branding saved.");
+    expect(sessions).toContain("Session settings saved.");
+    expect(mail).toContain("Email settings saved.");
     expect(branding.match(/<span>Save<\/span>/g)).toHaveLength(1);
     expect(branding).toContain("Upload logo");
     expect(branding).toMatch(/<input\s+class="visually-hidden"\s+id="field-logo"/);

@@ -16,6 +16,7 @@ eachRuntime(() => {
         await page.goto("/admin/apps/new");
         await page.getByLabel("Name", { exact: true }).fill("Test app");
         await page.getByLabel("Redirect URIs", { exact: true }).fill(app.redirectUri);
+        await page.getByText("Optional settings", { exact: true }).click();
         await page.getByLabel("Post-logout redirect URIs").fill(app.postLogoutRedirectUri);
         await page.getByRole("button", { name: "Register the app" }).click();
         await expect(page.getByRole("heading", { name: "App registered" })).toBeVisible();

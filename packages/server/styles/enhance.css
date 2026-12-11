@@ -56,6 +56,18 @@
   color: var(--color-text);
 }
 
+@media (width < 48rem) {
+  .password-field:has(> .reveal:not([hidden])) > .ipt {
+    min-height: 3.125rem;
+    padding-inline-end: 3.125rem;
+  }
+
+  .btn.reveal {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
 .reveal[aria-pressed="true"] > .ic-phosphor-eye,
 .reveal:not([aria-pressed="true"]) > .ic-phosphor-eye-slash {
   display: none;

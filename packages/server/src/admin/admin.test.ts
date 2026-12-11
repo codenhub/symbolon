@@ -557,7 +557,7 @@ describe("apps", () => {
     const consents = await (await browser.get(`/admin/apps/${clientId}?tab=consents`)).text();
     const page = await (await browser.get(`/admin/apps/${clientId}?tab=access`)).text();
     const saved = await browser.submit(`/admin/apps/${clientId}`, {
-      ...fields,
+      tab: "access",
       access: "restricted",
       allowedUsers: "nobody@example.com",
     });
@@ -569,34 +569,77 @@ describe("apps", () => {
     expect((await app.store.apps.find(clientId))?.allowedUserIds).toEqual([member.id]);
   });
 
-  it("shouldSaveOneTabAndKeepTheOthersAsTheyWere", async () => {
+  it("shouldKeepEditsFromTwoAppTabsOpenedBeforeEitherWasSaved", async () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
-    await browser.submit("/admin/apps/new", { ...fields, authMethod: "none", access: "restricted", allowedUsers: "" });
+    await browser.submit("/admin/apps/new", { ...fields, authMethod: "none", access: "restricted" });
     const [registered] = await app.store.apps.list();
     const clientId = registered?.clientId ?? "";
-    const page = await (await browser.get(`/admin/apps/${clientId}`)).text();
-    // What the Overview tab's form sends besides its name: the rest of the app, as it is.
-    const kept = Object.fromEntries(
-      [...page.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)]
-        .filter(([, name]) => !["csrf", "scope", "requirePkce"].includes(name ?? ""))
-        .map(([, name, value]) => [name ?? "", (value ?? "").replaceAll("&#10;", "\n")]),
-    );
+    const path = `/admin/apps/${clientId}`;
+    const overview = await (await browser.get(path)).text();
+    const signIn = await (await browser.get(`${path}?tab=sign-in`)).text();
+    const csrf = (page: string): string => /name="csrf" value="([^"]+)"/.exec(page)?.[1] ?? "";
+    const logoutUri = "https://notes.example/signed-out";
 
-    const saved = await browser.post(`/admin/apps/${clientId}`, {
-      csrf: (/name="csrf" value="([^"]+)"/.exec(page) ?? [])[1] ?? "",
-      ...kept,
-      scope: "email",
-      requirePkce: "1",
+    const renamed = await browser.post(path, {
+      csrf: csrf(overview),
+      tab: "overview",
       name: "Renamed",
     });
+    const logoutSaved = await browser.post(path, {
+      csrf: csrf(signIn),
+      tab: "sign-in",
+      redirectUris: fields.redirectUris,
+      postLogoutRedirectUris: logoutUri,
+      scope: "email",
+      name: "Notes",
+      access: "all",
+    });
 
-    expect(kept["tab"]).toBe("overview");
-    expect(saved.headers.get("Location")).toBe(`/admin/apps/${clientId}?done=appSaved#app-general`);
-    const after = await app.store.apps.find(clientId);
-    expect(after?.name).toBe("Renamed");
-    expect(after?.redirectUris).toEqual(registered?.redirectUris);
-    expect(after?.access).toBe("restricted");
+    expect(renamed.headers.get("Location")).toBe(`${path}?done=appSaved#app-general`);
+    expect(logoutSaved.headers.get("Location")).toBe(`${path}?tab=sign-in&done=appSaved#app-addresses`);
+    expect(overview).not.toContain('name="redirectUris"');
+    expect(signIn).not.toContain('name="name"');
+    expect(signIn).not.toContain('name="access"');
+    expect(await app.store.apps.find(clientId)).toMatchObject({
+      name: "Renamed",
+      postLogoutRedirectUris: [logoutUri],
+      access: "restricted",
+      requirePkce: true,
+    });
+  });
+
+  it("shouldOnlyRevokeTheSecretAndConsentWhenTheirConfirmationFormsAreSubmitted", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app);
+    await browser.submit("/admin/apps/new", fields);
+    const [registered] = await app.store.apps.list();
+    const clientId = registered?.clientId ?? "";
+    const secretId = registered?.secrets[0]?.id ?? "";
+    const path = `/admin/apps/${clientId}`;
+    const revoke = `${path}/secrets/${secretId}/delete`;
+    const withdraw = `${path}/consents/${member.id}/delete`;
+    await app.store.consents.save(member.id, clientId, ["openid"], START, audit("consent.granted"));
+
+    const credentials = await (await browser.get(`${path}?tab=credentials`)).text();
+    const consents = await (await browser.get(`${path}?tab=consents`)).text();
+    const revokePage = await browser.get(revoke);
+    const withdrawPage = await browser.get(withdraw);
+
+    expect(credentials).toContain(`href="${revoke}"`);
+    expect(consents).toContain(`href="${withdraw}"`);
+    expect(revokePage.status).toBe(200);
+    expect(withdrawPage.status).toBe(200);
+    expect(await revokePage.text()).toContain(`method="post" action="${revoke}"`);
+    expect(await withdrawPage.text()).toContain(`method="post" action="${withdraw}"`);
+    expect((await app.store.apps.find(clientId))?.secrets.some(({ id }) => id === secretId)).toBe(true);
+    expect(await app.store.consents.find(member.id, clientId)).toBeDefined();
+
+    expect((await browser.submit(revoke, {})).status).toBe(303);
+    expect((await browser.submit(withdraw, {})).status).toBe(303);
+    expect((await app.store.apps.find(clientId))?.secrets).toHaveLength(0);
+    expect(await app.store.consents.find(member.id, clientId)).toBeUndefined();
   });
 
   it("shouldReturnToTheTabAndSectionThatChanged", async () => {
@@ -839,7 +882,7 @@ describe("second factor", () => {
 
     expect(refused.status).toBe(403);
     expect(page).toContain('action="/admin/roles/admin/mfa"');
-    expect(allowed.headers.get("Location")).toBe("/admin/roles/admin?done=saved#role-mfa");
+    expect(allowed.headers.get("Location")).toBe("/admin/roles/admin?done=roleMfaSaved#role-mfa");
     expect((await app.store.roles.find("admin"))?.requiresMfa).toBe(true);
     expect(await (await owner.get("/admin/roles/admin")).text()).toContain("Stop requiring it");
   });
@@ -931,6 +974,7 @@ describe("dashboard presentation", () => {
     const created = (await app.store.users.findByEmail("new@example.com"))?.user;
     const done = `/admin/users?highlight=${created?.id}#user-${created?.id}`;
     expect(page).toContain(`href="${done}"`);
+    expect(page).toContain(`data-replace-url="/admin/users/${created?.id}"`);
     expect(page).toMatch(/\?highlight=[^"]*"[^>]*>[\s\S]*?Done/);
     expect(page).toContain('href="/admin/users/new"');
     // "Done" marks the new user's row on the list and scrolls to it; no other row is marked.
@@ -944,11 +988,15 @@ describe("dashboard presentation", () => {
     const app = await instance();
     const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
     await addUser(app, { email: "unconfirmed@example.com", isEmailVerified: false });
+    await addUser(app, { email: "pending@example.com", status: "pending" });
+    await addUser(app, { email: "disabled@example.com", status: "disabled" });
 
     const list = await (await browser.get("/admin/users")).text();
 
     expect(list).not.toMatch(/>\s*Active\s*</);
-    expect(list).toMatch(/>\s*Not confirmed\s*</);
+    expect(list).toMatch(/class="user-status user-status-pending">\s*Not confirmed\s*</);
+    expect(list).toMatch(/class="user-status user-status-pending">\s*Pending\s*</);
+    expect(list).toMatch(/class="user-status user-status-inactive">\s*Disabled\s*</);
   });
 
   it("shouldSayWhenAPageIsPastTheEndAndLinkToTheFirst", async () => {
@@ -981,9 +1029,14 @@ describe("dashboard presentation", () => {
     expect(page).toContain('id="user-edit"');
     expect(editing).toContain('name="name"');
     expect(editing).not.toContain('id="user-edit"');
-    expect(profile.headers.get("Location")).toBe(`/admin/users/${user.id}?done=saved#user-profile`);
-    expect(roles.headers.get("Location")).toBe(`/admin/users/${user.id}?done=saved#user-roles`);
-    expect(permissions.headers.get("Location")).toBe(`/admin/roles/${role.id}?done=saved#role-permissions`);
+    expect(profile.headers.get("Location")).toBe(`/admin/users/${user.id}?done=profileSaved#user-profile`);
+    expect(roles.headers.get("Location")).toBe(`/admin/users/${user.id}?done=rolesSaved#user-roles`);
+    expect(permissions.headers.get("Location")).toBe(`/admin/roles/${role.id}?done=permissionsSaved#role-permissions`);
+    expect(await (await browser.get(`/admin/users/${user.id}?done=profileSaved`)).text()).toContain("Profile saved.");
+    expect(await (await browser.get(`/admin/users/${user.id}?done=rolesSaved`)).text()).toContain("Roles saved.");
+    expect(await (await browser.get(`/admin/roles/${role.id}?done=permissionsSaved`)).text()).toContain(
+      "Permissions saved.",
+    );
     expect((await app.store.users.findById(user.id))?.user.name).toBe("Ada L");
   });
 });

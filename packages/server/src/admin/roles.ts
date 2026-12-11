@@ -710,7 +710,7 @@ export const roleRoutes: readonly AppRoute[] = [
           auditBy(context, requiresMfa ? "role.mfa_required" : "role.mfa_not_required", { type: "role", id: role.id }),
         );
       }
-      return redirect(`/admin/roles/${role.id}?done=saved#role-mfa`);
+      return redirect(`/admin/roles/${role.id}?done=roleMfaSaved#role-mfa`);
     },
   },
   {
@@ -758,7 +758,7 @@ export const roleRoutes: readonly AppRoute[] = [
           status: 409,
         });
       }
-      return redirect(`/admin/roles/${role.id}?done=saved#role-permissions`);
+      return redirect(`/admin/roles/${role.id}?done=permissionsSaved#role-permissions`);
     }),
   },
   {

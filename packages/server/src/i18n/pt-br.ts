@@ -259,6 +259,10 @@ export const ptBR = {
   notice: {
     created: "Criado.",
     saved: "Salvo.",
+    profileSaved: "Perfil salvo.",
+    rolesSaved: "Funções salvas.",
+    permissionsSaved: "Permissões salvas.",
+    roleMfaSaved: "Exigência de login em duas etapas salva.",
     deleted: "Excluído.",
     enabled: "Ativado.",
     disabled: "Desativado. Suas sessões foram encerradas e seus tokens pararam de funcionar.",
@@ -543,6 +547,12 @@ export const ptBR = {
     postLogoutRedirectUrisHint:
       "Para onde o app pode mandar os usuários depois que eles saem. Uma por linha; pode ficar vazio.",
     scopes: "Escopos",
+    openidRequired: "Obrigatório para o login",
+    optionalSettings: "Configurações opcionais",
+    registrationDefaults:
+      "Padrões: Todos podem entrar. Os escopos de identidade, perfil e e-mail ficam ativos. PKCE e consentimento são obrigatórios. Os tokens seguem a validade padrão da instância. Sem URLs de saída.",
+    logoutAddresses: "Endereços de saída",
+    accessSaved: "Acesso ao app salvo.",
     scopesHint: "O que o app pode pedir. Os usuários precisam concordar, a menos que o app seja próprio.",
     backchannelLogoutUri: "URI de logout por back-channel",
     backchannelHint:
@@ -997,6 +1007,7 @@ export const ptBR = {
       sessions: "Configurações de sessão salvas.",
       mail: "Configurações de e-mail salvas.",
     },
+    currentAppearance: "Aparência atual",
     preview: "Prévia",
     accentPicker: "Escolher a cor de destaque",
     logoUploadAction: "Enviar logo",

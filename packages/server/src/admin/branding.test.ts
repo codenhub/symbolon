@@ -60,6 +60,17 @@ describe("branding", () => {
     ]);
   });
 
+  it("shouldDescribeThePreviewAsTheCurrentAppearanceUntilTheScriptRuns", async () => {
+    const browser = await owner(await instance());
+    await browser.submit("/admin/settings", { name: "Acme ID", accent: "#1d4ed8" }, "/admin/settings/branding");
+
+    const page = await (await browser.get("/admin/settings/branding")).text();
+
+    expect(page).toMatch(/<figcaption[^>]*>Current appearance<\/figcaption>/);
+    expect(page).toContain('data-preview-label="Preview"');
+    expect(page).toContain('<span class="brand-preview-name">Acme ID</span>');
+  });
+
   it("shouldShowSymbolonsLogoOnlyOnAnInstanceItsOperatorHasNotBranded", async () => {
     const app = await instance();
     const browser = await owner(app);

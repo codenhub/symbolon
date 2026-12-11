@@ -439,6 +439,16 @@
   scrollbar-width: none;
 }
 
+/* Wrapping keeps every destination visible when the script cannot position the current tab. */
+.tabs:not([data-scroll-tabs]) {
+  flex-wrap: wrap;
+}
+
+.tabs[data-scroll-tabs]::after {
+  flex: 0 0 1rem;
+  content: "";
+}
+
 .tab {
   position: relative;
   display: inline-flex;

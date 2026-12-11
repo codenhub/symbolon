@@ -24,6 +24,8 @@
   --faint: light-dark(#696969, #8c8c8c);
   /* A field's own ground: white on the light frame, a step below the dark one. */
   --field: light-dark(#ffffff, #0e0e0e);
+  /* The text control paints its resting border at reduced strength. */
+  --field-border: light-dark(#3f3f3f, #aeaeae);
 
   /* The package's neutrals, on the same greys. */
   --color-background: light-dark(#fafafa, #0a0a0a);

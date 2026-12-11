@@ -255,12 +255,23 @@ function brandingArea(context: Context, state: PageState): Html {
         icon: "ic-phosphor-palette",
         body: html`
           <div class="stack">
-            <figure class="brand-sample">
-              <figcaption class="brand-sample-label">${t("settings.preview")}</figcaption>
+            <figure
+              class="brand-sample"
+              data-brand-preview
+              data-preview-label="${t("settings.preview")}"
+              data-preview-default-name="${DEFAULT_NAME}"
+              data-preview-saved-accent="${brand.accent ?? ""}"
+            >
+              <figcaption class="brand-sample-label">${t("settings.currentAppearance")}</figcaption>
               <div class="brand-preview" aria-hidden="true" inert>
                 ${instanceMark(context)}
                 <span class="brand-preview-name">${brand.name}</span>
-                <span class="btn primary sm brand-preview-button">${t("settings.previewButton")}</span>
+                <span class="brand-preview-button">
+                  <svg class="brand-preview-swatch" viewBox="0 0 12 12" aria-hidden="true">
+                    <rect width="12" height="12" rx="3"></rect>
+                  </svg>
+                  ${t("settings.previewButton")}
+                </span>
               </div>
             </figure>
             ${field({
@@ -288,7 +299,7 @@ function brandingArea(context: Context, state: PageState): Html {
             <input
               class="accent-swatch"
               type="color"
-              value="${ACCENT_PATTERN.test(branding.accent) ? branding.accent : "#0f766e"}"
+              value="${ACCENT_PATTERN.test(branding.accent) ? branding.accent : "#06726e"}"
               aria-label="${t("settings.accentPicker")}"
               data-accent-swatch="field-accent"
               hidden

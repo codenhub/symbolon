@@ -577,7 +577,7 @@
   }
 }
 
-/* A name and, on a phone where the status column is left out, a dot for a status worth noticing. */
+/* Show exceptional statuses beside the name when the status column is hidden. */
 .user-name {
   display: inline-flex;
   gap: 0.375rem;
@@ -591,25 +591,30 @@
   text-overflow: ellipsis;
 }
 
-.user-dot {
+.user-status {
   display: none;
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 999px;
+  gap: 0.25rem;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
-.user-dot-pending {
+.user-status::before {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  content: "";
+  background: var(--faint);
+  border-radius: 50%;
+}
+
+.user-status-pending::before {
   background: light-dark(#d97706, #fbbf24);
 }
 
-.user-dot-inactive {
-  background: var(--faint);
-}
-
 @media (width < 40rem) {
-  .user-dot {
-    display: inline-block;
+  .user-status {
+    display: inline-flex;
   }
 }
 

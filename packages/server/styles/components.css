@@ -33,6 +33,7 @@
 .ipt,
 .select,
 .textarea {
+  --ui-control-ink: var(--field-border);
   background-color: var(--field);
 }
 

@@ -17,6 +17,10 @@ export const PAGE_SIZE = 50;
 const NOTICES = [
   "created",
   "saved",
+  "profileSaved",
+  "rolesSaved",
+  "permissionsSaved",
+  "roleMfaSaved",
   "deleted",
   "enabled",
   "disabled",
