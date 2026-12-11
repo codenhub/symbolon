@@ -38,6 +38,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { admin, adminPage, auditBy } from "./layout";
+import { doneToast, saveBar } from "./save-bar";
 
 const fromAddress = pipe(string({ trim: true, case: "lower", min: 1, max: MAX_EMAIL_LENGTH }), email());
 
@@ -141,15 +142,6 @@ const AREA_PATHS: Readonly<Record<Area, string>> = {
   mail: "/admin/settings/mail",
 };
 
-/** The bar at the foot of an area's form, which stays in view while the form scrolls. */
-function saveBar(context: Context): Html {
-  return html`
-    <div class="save-bar">
-      ${button({ label: context.t("common.save"), icon: "ic-phosphor-check", kind: "primary", type: "submit" })}
-    </div>
-  `;
-}
-
 interface PageState {
   readonly mail?: MailForm;
   readonly sessions?: SessionsForm;
@@ -191,44 +183,55 @@ async function signInArea(context: Context, state: PageState): Promise<Html> {
       ${csrfField(context)}
       ${section({
         id: "settings-mfa",
-        title: t("settings.signIn"),
+        title: t("settings.mfa"),
         icon: "ic-phosphor-shield-check",
-        body: choiceList({
-          name: "mfa_required",
-          legend: t("settings.mfa"),
-          type: "checkbox",
-          choices: [
-            {
-              value: "1",
-              label: t("settings.mfaRequired"),
-              description: t("settings.mfaRequiredHint"),
-              icon: "ic-phosphor-device-mobile",
-              isChosen: isMfaRequired,
-            },
-          ],
-        }),
+        // The section's title names the list, so its legend is left to screen readers.
+        body: html`
+          <div class="settings-choice">
+            ${choiceList({
+              name: "mfa_required",
+              legend: t("settings.mfa"),
+              type: "checkbox",
+              choices: [
+                {
+                  value: "1",
+                  label: t("settings.mfaRequired"),
+                  description: t("settings.mfaRequiredHint"),
+                  icon: "ic-phosphor-device-mobile",
+                  isChosen: isMfaRequired,
+                },
+              ],
+            })}
+          </div>
+        `,
       })}
       ${section({
         id: "settings-registration",
         title: t("settings.registration"),
         icon: "ic-phosphor-user-plus",
-        body: choiceList({
-          name: "registration",
-          legend: t("settings.registration"),
-          hint: t("settings.registrationHint"),
-          type: "radio",
-          error: errors["registration"],
-          choices: REGISTRATION_MODES.map((value) => ({
-            value,
-            label: t(modes[value].label),
-            description: t(modes[value].text),
-            icon: modes[value].icon,
-            isChosen: mode === value,
-            // Signing up confirms the address by email, so open registration waits for mail; the server checks too.
-            lockedReason:
-              value === "open" && mode !== "open" && mail === undefined ? t("settings.openNeedsMailShort") : undefined,
-          })),
-        }),
+        body: html`
+          <div class="settings-choice">
+            ${choiceList({
+              name: "registration",
+              legend: t("settings.registration"),
+              hint: t("settings.registrationHint"),
+              type: "radio",
+              error: errors["registration"],
+              choices: REGISTRATION_MODES.map((value) => ({
+                value,
+                label: t(modes[value].label),
+                description: t(modes[value].text),
+                icon: modes[value].icon,
+                isChosen: mode === value,
+                // Signing up confirms the address by email, so open registration waits for mail; the server checks too.
+                lockedReason:
+                  value === "open" && mode !== "open" && mail === undefined
+                    ? t("settings.openNeedsMailShort")
+                    : undefined,
+              })),
+            })}
+          </div>
+        `,
       })}
       ${saveBar(context)}
     </form>
@@ -252,11 +255,14 @@ function brandingArea(context: Context, state: PageState): Html {
         icon: "ic-phosphor-palette",
         body: html`
           <div class="stack">
-            <div class="brand-preview" aria-hidden="true">
-              ${instanceMark(context)}
-              <span class="brand-preview-name">${brand.name}</span>
-              <span class="btn primary sm brand-preview-button">${t("settings.previewButton")}</span>
-            </div>
+            <figure class="brand-sample">
+              <figcaption class="brand-sample-label">${t("settings.preview")}</figcaption>
+              <div class="brand-preview" aria-hidden="true" inert>
+                ${instanceMark(context)}
+                <span class="brand-preview-name">${brand.name}</span>
+                <span class="btn primary sm brand-preview-button">${t("settings.previewButton")}</span>
+              </div>
+            </figure>
             ${field({
               name: "name",
               label: t("settings.instanceName"),
@@ -279,6 +285,14 @@ function brandingArea(context: Context, state: PageState): Html {
               maxLength: 7,
               isRequired: false,
             })}
+            <input
+              class="accent-swatch"
+              type="color"
+              value="${ACCENT_PATTERN.test(branding.accent) ? branding.accent : "#0f766e"}"
+              aria-label="${t("settings.accentPicker")}"
+              data-accent-swatch="field-accent"
+              hidden
+            />
           </div>
         `,
       })}
@@ -288,70 +302,75 @@ function brandingArea(context: Context, state: PageState): Html {
       id: "settings-logo",
       title: t("settings.logo"),
       icon: "ic-phosphor-image",
+      description: brand.logo === undefined ? t("settings.noLogo") : t("settings.logoSet"),
       body: html`
-        <div class="stack">
-          ${settingsGroup([
-            settingsRow({
-              icon: "ic-phosphor-image",
-              tone: brand.logo === undefined ? "neutral" : "accent",
-              title: brand.logo === undefined ? t("settings.noLogo") : t("settings.logoSet"),
-              description: t("settings.logoHint", { kb: MAX_LOGO_BYTES / 1024 }),
-              end:
-                brand.logo === undefined
-                  ? undefined
-                  : html`
-                      <form method="post" action="/admin/settings/logo/remove">
-                        ${csrfField(context)}
-                        ${button({
-                          label: t("settings.logoRemove"),
-                          icon: "ic-phosphor-trash",
-                          kind: "destructive-quiet",
-                          size: "sm",
-                          type: "submit",
-                        })}
-                      </form>
-                    `,
-            }),
-          ])}
-          <form
-            class="form-panel logo-form"
-            method="post"
-            action="/admin/settings/logo"
-            enctype="multipart/form-data"
-            novalidate
-          >
-            ${csrfField(context)}
-            <div class="field">
-              <label class="label" for="field-logo">${t("settings.logoFile")}</label>
-              <input
-                class="ipt"
-                id="field-logo"
-                name="logo"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                required
-                ${
-                  errors["logo"] !== undefined &&
-                  html`
-                    aria-invalid="true" aria-describedby="field-logo-error"
-                  `
-                }
-              />
+        <form class="logo-form" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
+          ${csrfField(context)}
+          <label class="logo-drop" for="field-logo" data-logo-drop>
+            <input
+              class="visually-hidden"
+              id="field-logo"
+              name="logo"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              required
+              aria-describedby="field-logo-hint${errors["logo"] === undefined ? "" : " field-logo-error"}"
               ${
                 errors["logo"] !== undefined &&
                 html`
-                  <p class="hint field-error" id="field-logo-error">
-                    <i class="ic-phosphor-warning-circle" aria-hidden="true"></i>
-                    ${errors["logo"]}
-                  </p>
+                  aria-invalid="true"
                 `
               }
-            </div>
-            <div class="form-actions">
-              ${button({ label: t("settings.logoUpload"), icon: "ic-phosphor-upload-simple", type: "submit" })}
-            </div>
-          </form>
-        </div>
+            />
+            <span class="logo-drop-icon">
+              ${
+                brand.logo === undefined
+                  ? html`
+                      <i class="ic-phosphor-upload-simple" aria-hidden="true"></i>
+                    `
+                  : instanceMark(context)
+              }
+            </span>
+            <span class="logo-drop-text">
+              <span class="logo-drop-title">${t("settings.logoDrop")}</span>
+              <span class="hint" id="field-logo-hint">${t("settings.logoHint", { kb: MAX_LOGO_BYTES / 1024 })}</span>
+              <span
+                class="logo-drop-file"
+                data-logo-file
+                data-logo-file-text="${t("settings.logoChosen", { name: "{name}" })}"
+              ></span>
+            </span>
+          </label>
+          ${
+            errors["logo"] !== undefined &&
+            html`
+              <p class="hint field-error" id="field-logo-error">
+                <i class="ic-phosphor-warning-circle" aria-hidden="true"></i>
+                ${errors["logo"]}
+              </p>
+            `
+          }
+          <div class="logo-actions">
+            ${button({ label: t("settings.logoUploadAction"), icon: "ic-phosphor-upload-simple", size: "sm", type: "submit" })}
+            ${
+              brand.logo !== undefined &&
+              button({
+                label: t("settings.logoRemoveAction"),
+                icon: "ic-phosphor-trash",
+                kind: "destructive-quiet",
+                size: "sm",
+                type: "submit",
+                form: "logo-remove",
+              })
+            }
+          </div>
+        </form>
+        ${
+          brand.logo !== undefined &&
+          html`
+            <form id="logo-remove" method="post" action="/admin/settings/logo/remove">${csrfField(context)}</form>
+          `
+        }
       `,
     })}
   `;
@@ -604,7 +623,17 @@ async function settingsPage(context: Context, area: Area, state: PageState = {})
         tab("mail", t("settings.mail"), "ic-phosphor-envelope-simple"),
       ],
     }),
-    body,
+    body: html`
+      ${doneToast(context, {
+        signInSaved: t("settings.saved.signIn"),
+        brandingSaved: t("settings.saved.branding"),
+        logoSaved: t("settings.saved.logo"),
+        logoRemoved: t("settings.saved.logoRemoved"),
+        sessionsSaved: t("settings.saved.sessions"),
+        mailSaved: t("settings.saved.mail"),
+      })}
+      ${body}
+    `,
   });
 }
 
@@ -731,7 +760,7 @@ export const settingsRoutes: readonly AppRoute[] = [
           ),
         );
       }
-      return redirect("/admin/settings?done=saved");
+      return redirect("/admin/settings?done=signInSaved#settings-mfa");
     },
   },
   {
@@ -766,7 +795,7 @@ export const settingsRoutes: readonly AppRoute[] = [
         name: form.name === "" ? DEFAULT_NAME : form.name,
         accent: form.accent === "" ? undefined : form.accent,
       });
-      return redirect("/admin/settings/branding?done=saved");
+      return redirect("/admin/settings/branding?done=brandingSaved#settings-identity");
     },
   },
   {
@@ -801,7 +830,7 @@ export const settingsRoutes: readonly AppRoute[] = [
       await store.settings.set(LOGO_SETTING, logo);
       const saved = await readBranding(store);
       await saveBranding(context, saved, { ...saved, logo: logo.version });
-      return redirect("/admin/settings/branding?done=saved");
+      return redirect("/admin/settings/branding?done=logoSaved#settings-logo");
     },
   },
   {
@@ -814,7 +843,7 @@ export const settingsRoutes: readonly AppRoute[] = [
       const saved = await readBranding(store);
       await saveBranding(context, saved, { ...saved, logo: undefined });
       await store.settings.set(LOGO_SETTING, null);
-      return redirect("/admin/settings/branding?done=saved");
+      return redirect("/admin/settings/branding?done=logoRemoved#settings-logo");
     },
   },
   {
@@ -843,7 +872,7 @@ export const settingsRoutes: readonly AppRoute[] = [
           auditBy(context, "settings.updated", { type: "settings", id: SESSION_SETTING }, { ...lifetimes }),
         );
       }
-      return redirect("/admin/settings/sessions?done=saved");
+      return redirect("/admin/settings/sessions?done=sessionsSaved#settings-sessions");
     },
   },
   {
@@ -883,7 +912,7 @@ export const settingsRoutes: readonly AppRoute[] = [
           },
         ),
       );
-      return redirect("/admin/settings/mail?done=saved");
+      return redirect("/admin/settings/mail?done=mailSaved#settings-mail");
     },
   },
   {

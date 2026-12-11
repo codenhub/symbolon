@@ -86,7 +86,7 @@ describe("account page", () => {
 
     expect(response.headers.get("Location")).toBe("/?done=profileSaved");
     expect((await app.store.users.findById(user.id))?.user.name).toBe("Ada");
-    expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Your profile is saved.");
+    expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Name saved.");
   });
 
   it("shouldEditTheNameInADialogOrInItsRowWithoutTheScript", async () => {
@@ -185,7 +185,7 @@ describe("authenticator", () => {
 
     const { secret, codes } = await enroll(app, browser);
     expect(await (await browser.get("/")).text()).toContain("10 recovery codes left.");
-    expect(await (await browser.get("/?done=mfaEnabled")).text()).toContain("Two-step sign-in is on.");
+    expect(await (await browser.get("/?done=mfaEnabled")).text()).toContain("Two-step sign-in turned on.");
     const renewed = await press(browser, "/account/mfa/recovery-codes");
     const newCodes = recoveryCodesOf(await renewed.text());
 
@@ -301,7 +301,21 @@ describe("sessions and apps", () => {
     const removed = await press(browser, "/account/apps/notes/remove");
 
     expect(missing.status).toBe(404);
-    expect(removed.headers.get("Location")).toBe("/?done=appRemoved");
+    expect(removed.headers.get("Location")).toBe("/?done=appRemoved&app=notes");
     expect(await app.store.consents.find(user.id, "notes")).toBeUndefined();
+  });
+
+  it("shouldNameWhatANoticeIsAboutOnlyByNamesItKnows", async () => {
+    const app = await instance();
+    const { browser } = await twoDevices(app);
+    await addApp(app);
+    const noticeOf = async (query: string) => (await (await browser.get(`/?${query}`)).text()).replaceAll("&#39;", "'");
+
+    expect(await noticeOf("done=appRemoved&app=notes")).toContain("Notes no longer has access.");
+    expect(await noticeOf("done=appRemoved&app=elsewhere")).toContain("App access removed.");
+    expect(await noticeOf("done=sessionEnded&browser=Chrome&os=macOS")).toContain("Signed out of Chrome on macOS.");
+    const forged = await noticeOf("done=sessionEnded&browser=Call+us&os=now");
+    expect(forged).toContain("Device signed out.");
+    expect(forged).not.toContain("Call us");
   });
 });

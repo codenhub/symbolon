@@ -17,7 +17,7 @@ import { loginFlow, signedInDuringFlow } from "./authorize";
 import { csrfField, field, formAlert } from "./forms";
 import { page } from "./layout";
 import { MAX_EMAIL_LENGTH } from "./setup";
-import { tile } from "./ui";
+import { tile, toast } from "./ui";
 
 const loginForm = searchParams(
   object({
@@ -97,6 +97,8 @@ async function loginPage(
     flow?: LoginFlow;
     /** Whether the user is signed in and confirms their password for a page that needs a recent sign-in. */
     isReauth?: boolean;
+    /** Whether the browser was just signed out, which the page says before anything else. */
+    isSignedOut?: boolean;
     alert?: string;
     status?: number;
   },
@@ -142,6 +144,7 @@ async function loginPage(
           `
         : undefined,
     body: html`
+      ${state.isSignedOut === true && toast(context, { intent: "success", text: t("login.signedOut") })}
       ${formAlert(state.alert)}
       <form class="stack" method="post" action="/login">
         ${csrfField(context)}
@@ -197,7 +200,7 @@ export const loginRoutes: readonly AppRoute[] = [
       if (flow === undefined) {
         const { signedIn } = context;
         if (signedIn === undefined) {
-          return loginPage(context, { next });
+          return loginPage(context, { next, isSignedOut: context.url.searchParams.get("done") === "signedOut" });
         }
         // A page that needs a recent sign-in sent the user here to confirm their password.
         return context.url.searchParams.get("reauth") === "1"

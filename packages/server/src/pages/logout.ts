@@ -123,7 +123,8 @@ export const logoutRoutes: readonly AppRoute[] = [
       await signOut(context);
       const location = found?.flow.kind === "logout" ? found.flow.location : undefined;
       if (location === undefined) {
-        return redirect("/login");
+        // The sign-in page says the sign-out happened, which is all the flag does.
+        return redirect("/login?done=signedOut");
       }
       // The app's registered `post_logout_redirect_uri`, which the provider checked.
       return new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });

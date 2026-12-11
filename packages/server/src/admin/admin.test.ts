@@ -107,11 +107,11 @@ describe("dashboard access", () => {
     const shown = await (await browser.get(`/admin/users/${verified.id}`)).text();
     const hidden = await (await browser.get(`/admin/users/${unverified.id}`)).text();
 
-    // The page's facts say it either way, beside the label.
-    expect(shown).toMatch(/Email verified[\s\S]{0,300}?>\s*Verified\s*</);
+    // The profile says it either way, beside the address.
+    expect(shown).toMatch(/class="profile-email"[\s\S]{0,400}?>\s*Verified\s*</);
     expect(shown).not.toContain("Not verified");
     expect(hidden).toContain("unverified@example.com");
-    expect(hidden).toMatch(/Email verified[\s\S]{0,300}?>\s*Not verified\s*</);
+    expect(hidden).toMatch(/class="profile-email"[\s\S]{0,400}?>\s*Not verified\s*</);
   });
 
   // Every dashboard route needs a sign-in from the last hour, so a session left open elsewhere cannot use it.
@@ -178,12 +178,10 @@ describe("users", () => {
     expect(set.status).toBe(200);
     expect(await set.text()).toContain("Your password is set.");
     expect((await signIn(person, "ada@example.com")).headers.get("Location")).toBe("/");
-    const reused = await person.submit(
-      path,
-      { token: new URL(link).searchParams.get("token") ?? "", password: PASSWORD, confirm: PASSWORD },
-      "/password",
-    );
+    // A used link says so as soon as it opens, with no form left to send.
+    const reused = await person.get(path);
     expect(reused.status).toBe(400);
+    expect(await reused.text()).not.toContain('name="password"');
     const entries = await app.store.audit.list({ subjectId: ada?.user.id, limit: 10, offset: 0 });
     expect(entries.items.map((entry) => entry.action).toSorted()).toEqual([
       "user.created",
@@ -556,18 +554,65 @@ describe("apps", () => {
     const manager = await addRole(app, "App manager", ["apps:read", "apps:write"]);
     const { browser } = await signedIn(app, "apps@example.com", [manager.id]);
 
-    const page = await (await browser.get(`/admin/apps/${clientId}`)).text();
+    const consents = await (await browser.get(`/admin/apps/${clientId}?tab=consents`)).text();
+    const page = await (await browser.get(`/admin/apps/${clientId}?tab=access`)).text();
     const saved = await browser.submit(`/admin/apps/${clientId}`, {
       ...fields,
       access: "restricted",
       allowedUsers: "nobody@example.com",
     });
 
-    expect(page).not.toContain("member@example.com");
-    expect(page).toContain(member.id);
+    expect(page + consents).not.toContain("member@example.com");
+    expect(consents).toContain(member.id);
     expect(page).toContain("1 user is listed one by one.");
     expect(saved.status).toBe(303);
     expect((await app.store.apps.find(clientId))?.allowedUserIds).toEqual([member.id]);
+  });
+
+  it("shouldSaveOneTabAndKeepTheOthersAsTheyWere", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await browser.submit("/admin/apps/new", { ...fields, authMethod: "none", access: "restricted", allowedUsers: "" });
+    const [registered] = await app.store.apps.list();
+    const clientId = registered?.clientId ?? "";
+    const page = await (await browser.get(`/admin/apps/${clientId}`)).text();
+    // What the Overview tab's form sends besides its name: the rest of the app, as it is.
+    const kept = Object.fromEntries(
+      [...page.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)]
+        .filter(([, name]) => !["csrf", "scope", "requirePkce"].includes(name ?? ""))
+        .map(([, name, value]) => [name ?? "", (value ?? "").replaceAll("&#10;", "\n")]),
+    );
+
+    const saved = await browser.post(`/admin/apps/${clientId}`, {
+      csrf: (/name="csrf" value="([^"]+)"/.exec(page) ?? [])[1] ?? "",
+      ...kept,
+      scope: "email",
+      requirePkce: "1",
+      name: "Renamed",
+    });
+
+    expect(kept["tab"]).toBe("overview");
+    expect(saved.headers.get("Location")).toBe(`/admin/apps/${clientId}?done=appSaved#app-general`);
+    const after = await app.store.apps.find(clientId);
+    expect(after?.name).toBe("Renamed");
+    expect(after?.redirectUris).toEqual(registered?.redirectUris);
+    expect(after?.access).toBe("restricted");
+  });
+
+  it("shouldReturnToTheTabAndSectionThatChanged", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await browser.submit("/admin/apps/new", { ...fields, authMethod: "none" });
+    const [registered] = await app.store.apps.list();
+    const clientId = registered?.clientId ?? "";
+
+    const saved = await browser.submit(`/admin/apps/${clientId}?tab=sign-in`, {
+      ...fields,
+      tab: "sign-in",
+      "ttl.accessToken": "600",
+    });
+
+    expect(saved.headers.get("Location")).toBe(`/admin/apps/${clientId}?tab=sign-in&done=appSaved#app-permissions`);
   });
 });
 
@@ -794,7 +839,7 @@ describe("second factor", () => {
 
     expect(refused.status).toBe(403);
     expect(page).toContain('action="/admin/roles/admin/mfa"');
-    expect(allowed.headers.get("Location")).toBe("/admin/roles/admin?done=saved");
+    expect(allowed.headers.get("Location")).toBe("/admin/roles/admin?done=saved#role-mfa");
     expect((await app.store.roles.find("admin"))?.requiresMfa).toBe(true);
     expect(await (await owner.get("/admin/roles/admin")).text()).toContain("Stop requiring it");
   });
@@ -808,9 +853,9 @@ describe("second factor", () => {
     const isOn = await app.store.settings.get(MFA_REQUIRED_SETTING);
     const off = await owner.submit("/admin/settings", { registration: "closed" });
 
-    expect(on.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(on.headers.get("Location")).toBe("/admin/settings?done=signInSaved#settings-mfa");
     expect(isOn).toBe(true);
-    expect(off.headers.get("Location")).toBe("/admin/settings?done=saved");
+    expect(off.headers.get("Location")).toBe("/admin/settings?done=signInSaved#settings-mfa");
     expect(await app.store.settings.get(MFA_REQUIRED_SETTING)).toBe(false);
     expect((await member.get("/admin/settings")).status).toBe(403);
   });
@@ -883,7 +928,62 @@ describe("dashboard presentation", () => {
 
     expect(shownValue(page, "field-link")).toContain("/password?token=");
     expect(page).toContain("data-select-all");
-    expect(page).toMatch(/href="\/admin\/users"[^>]*>[\s\S]*?Done/);
+    const created = (await app.store.users.findByEmail("new@example.com"))?.user;
+    const done = `/admin/users?highlight=${created?.id}#user-${created?.id}`;
+    expect(page).toContain(`href="${done}"`);
+    expect(page).toMatch(/\?highlight=[^"]*"[^>]*>[\s\S]*?Done/);
     expect(page).toContain('href="/admin/users/new"');
+    // "Done" marks the new user's row on the list and scrolls to it; no other row is marked.
+    const list = await (await browser.get(done)).text();
+    expect(list).toMatch(new RegExp(`id="user-${created?.id}"\\s+class="row-new"`));
+    expect(list.match(/class="row-new"/g)).toHaveLength(1);
+    expect(await (await browser.get("/admin/users")).text()).not.toContain('class="row-new"');
+  });
+
+  it("shouldBadgeOnlyTheUsersWhoAreNotActiveAndConfirmed", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await addUser(app, { email: "unconfirmed@example.com", isEmailVerified: false });
+
+    const list = await (await browser.get("/admin/users")).text();
+
+    expect(list).not.toMatch(/>\s*Active\s*</);
+    expect(list).toMatch(/>\s*Not confirmed\s*</);
+  });
+
+  it("shouldSayWhenAPageIsPastTheEndAndLinkToTheFirst", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+
+    const members = await (await browser.get("/admin/users?page=9")).text();
+
+    // The tab still counts the owner, so the page says it is past the end rather than that nobody is here.
+    expect(members).toContain("Nothing on this page");
+    expect(members).not.toContain("No users yet");
+  });
+
+  it("shouldReturnToTheSectionJustSavedAndEditTheProfileWithoutTheScript", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const user = await addUser(app, { email: "ada@example.com", name: "Ada" });
+    const role = await addRole(app, "Support", []);
+
+    const page = await (await browser.get(`/admin/users/${user.id}`)).text();
+    const editing = await (await browser.get(`/admin/users/${user.id}?edit=profile`)).text();
+    const profile = await browser.submit(`/admin/users/${user.id}`, { name: "Ada L", email: "ada@example.com" });
+    const roles = await browser.submit(`/admin/users/${user.id}`, { role: role.id }, `/admin/users/${user.id}/roles`);
+    const permissions = await browser.submit(`/admin/roles/${role.id}`, { name: "Support", description: "" });
+
+    // The profile reads as rows; "Edit" opens a dialog, or without the script, the same page with the form in place.
+    expect(page).toMatch(
+      new RegExp(`href="/admin/users/${user.id}\\?edit=profile#user-profile"[^>]*data-dialog="user-edit"`),
+    );
+    expect(page).toContain('id="user-edit"');
+    expect(editing).toContain('name="name"');
+    expect(editing).not.toContain('id="user-edit"');
+    expect(profile.headers.get("Location")).toBe(`/admin/users/${user.id}?done=saved#user-profile`);
+    expect(roles.headers.get("Location")).toBe(`/admin/users/${user.id}?done=saved#user-roles`);
+    expect(permissions.headers.get("Location")).toBe(`/admin/roles/${role.id}?done=saved#role-permissions`);
+    expect((await app.store.users.findById(user.id))?.user.name).toBe("Ada L");
   });
 });

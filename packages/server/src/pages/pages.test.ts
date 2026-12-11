@@ -245,7 +245,9 @@ describe("sessions", () => {
 
     const response = await browser.submit("/", {}, "/signout");
 
-    expect(response.headers.get("Location")).toBe("/login");
+    expect(response.headers.get("Location")).toBe("/login?done=signedOut");
+    expect(await (await browser.get("/login?done=signedOut")).text()).toContain("You’re signed out.");
+    expect(await (await browser.get("/login")).text()).not.toContain("You’re signed out.");
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
     const replay = new Browser(app.handler);
     replay.cookies.set("__Host-symbolon", cookie);

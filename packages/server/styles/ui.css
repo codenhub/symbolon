@@ -1,4 +1,4 @@
-/* ---- The interface's building blocks (src/pages/ui.ts, src/pages/illustrations.ts) ---------------------------- */
+/* ---- The interface's building blocks (src/pages/ui.ts) -------------------------------------------------------- */
 
 /* ---- Density ------------------------------------------------------------------------------------------------- */
 
@@ -21,7 +21,7 @@
   --spacing: 0.25rem;
 }
 
-/* Controls a finger can hit, on a narrow screen, in every density. */
+/* Controls a finger can hit, on a narrow screen, in every density: 44 px for anything pressed, 40 px for fields. */
 @media (width < 48rem) {
   .compact,
   .toolbar,
@@ -29,6 +29,55 @@
   .page-actions {
     --control-height: 2.5rem;
   }
+
+  .btn:not(.reveal),
+  .avatar-button,
+  .menu-item,
+  .tab {
+    min-block-size: 2.75rem;
+  }
+
+  .btn.icon:not(.reveal),
+  .avatar-button {
+    min-inline-size: 2.75rem;
+  }
+
+  .copy-input > .ipt {
+    min-block-size: 2.75rem;
+  }
+}
+
+/* ---- Toggles ------------------------------------------------------------------------------------------------- */
+
+/* Checkboxes, radios and switches in the accent, as an intent of the package's (docs/usage/theming.md#your-own-intent):
+   at rest a field's ground inside a 1.5 px control border, so an empty box reads as one to tick rather than as one
+   switched off; checked, the accent's fill with the mark in its contrast color, the selected row's accent. The border
+   takes the accent under the pointer. Disabled, the package dims them; further here, so a locked box reads as one. */
+.checkbox,
+.radio,
+.switch {
+  --intent-color: var(--color-primary);
+  --intent-contrast: var(--color-primary-contrast);
+  --intent-hover: var(--color-primary);
+  --intent-strong: var(--color-primary-strong);
+  --intent-subtle: var(--color-primary-subtle);
+  --intent-border: var(--control-ink);
+  --intent-fill-max: 100%;
+}
+
+/* Only at rest: the package fills a checked toggle itself, and a fill set here would win over its layered rule. */
+.checkbox:not(:checked, :indeterminate),
+.radio:not(:checked),
+.switch:not(:checked) {
+  --ui-fill: 0%;
+  background-color: var(--field);
+  border-width: 1.5px;
+}
+
+.checkbox:disabled,
+.radio:disabled,
+.switch:disabled {
+  opacity: 0.45;
 }
 
 /* ---- Buttons with an icon ------------------------------------------------------------------------------------ */
@@ -57,6 +106,27 @@
   animation: busy-spin 700ms linear infinite;
 }
 
+/* A primary button whose form was just saved shows a check and "Saved" for a moment (browser/enhance.ts), at the
+   same width; the notice above the page says it too, and says it without a script. */
+.btn[data-saved] {
+  pointer-events: none;
+}
+
+.btn[data-saved] > .btn-icon {
+  display: none;
+}
+
+.btn[data-saved]::before {
+  flex: none;
+  width: 0.375rem;
+  height: 0.6875rem;
+  margin: -0.1875rem 0.125rem 0;
+  content: "";
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
 /* ---- Alerts and toasts --------------------------------------------------------------------------------------- */
 
 .alert > .alert-icon {
@@ -68,8 +138,22 @@
   color: var(--intent-strong);
 }
 
+/* Each intent's icon in its own hue, the same as a status badge's dot: green for done, blue for news, amber for a
+   warning, red for a failure. */
+.alert.success > .alert-icon {
+  color: var(--status-green);
+}
+
+.alert.info > .alert-icon {
+  color: var(--status-blue);
+}
+
 .alert.warning > .alert-icon {
   color: light-dark(var(--color-amber-600), var(--color-amber-300));
+}
+
+.alert.destructive > .alert-icon {
+  color: var(--danger-ink);
 }
 
 .alert-body {
@@ -182,6 +266,18 @@
   margin: -0.25rem -0.375rem 0 0;
 }
 
+/* A destructive dialog leads with a red warning tile. */
+.dialog-icon.tile {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: -0.25rem;
+  border-radius: 0.625rem;
+}
+
+.dialog-icon.tile > [class*="ic-"] {
+  --ic-size: 1.25rem;
+}
+
 .dialog-text {
   margin-top: -0.5rem;
   color: var(--muted);
@@ -197,6 +293,44 @@
   background: var(--panel);
   border-top: 1px solid var(--line);
   border-radius: 0 0 0.875rem 0.875rem;
+}
+
+/* A phone: a sheet pinned to the bottom of the window, its top corners rounded, a handle to show it is one, its
+   buttons stacked at full width with the main one on top, clear of the home indicator. */
+@media (width < 40rem) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  .dialog-panel {
+    padding-top: 0.75rem;
+  }
+
+  .dialog-panel::before {
+    align-self: center;
+    width: 2.25rem;
+    height: 0.3125rem;
+    margin-bottom: -0.25rem;
+    content: "";
+    background: var(--line-strong);
+    border-radius: 999px;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+    padding-bottom: calc(0.875rem + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+
+  .dialog-actions > .btn {
+    width: 100%;
+    min-block-size: 2.75rem;
+  }
 }
 
 /* ---- Menus --------------------------------------------------------------------------------------------------- */
@@ -215,8 +349,9 @@
   border: 1px solid var(--line-strong);
   border-radius: 0.625rem;
   box-shadow:
-    0 1px 2px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 40%)),
-    0 12px 32px -8px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 60%));
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 50%)),
+    0 2px 4px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 40%)),
+    0 16px 40px -6px light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 70%));
   position-area: block-end span-inline-start;
   position-try-fallbacks:
     flip-inline,
@@ -348,8 +483,66 @@
   border-radius: 2px 2px 0 0;
 }
 
-/* ---- Choice cards -------------------------------------------------------------------------------------------- */
+/* Tabs wider than the window scroll sideways; the edge with more tabs past it fades out, so a cut label reads as one
+   to scroll to. The fades follow the scroll position, and a row that fits has none. */
+@property --tabs-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
+@property --tabs-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+  .tabs {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--tabs-fade-start),
+      #000 calc(100% - var(--tabs-fade-end)),
+      transparent
+    );
+    animation: tabs-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+
+  [dir="rtl"] .tabs {
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      #000 var(--tabs-fade-start),
+      #000 calc(100% - var(--tabs-fade-end)),
+      transparent
+    );
+  }
+}
+
+@keyframes tabs-fade {
+  0% {
+    --tabs-fade-start: 0px;
+    --tabs-fade-end: 2.5rem;
+  }
+
+  8%,
+  92% {
+    --tabs-fade-start: 2.5rem;
+    --tabs-fade-end: 2.5rem;
+  }
+
+  100% {
+    --tabs-fade-start: 2.5rem;
+    --tabs-fade-end: 0px;
+  }
+}
+
+/* ---- Choice lists ------------------------------------------------------------------------------------------- */
+
+/* One inset panel of rows divided by hairlines, as Apple's grouped lists: the box, then the name over its line. The
+   whole row is the label; a checked row takes a tint of the accent, a locked one is dimmed with its reason. */
 .choice-list {
   display: flex;
   flex-direction: column;
@@ -359,26 +552,28 @@
 .choice-cards {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  overflow: hidden;
 }
 
 .choice-card {
   display: flex;
   gap: 0.75rem;
   align-items: flex-start;
+  min-height: 2.75rem;
   padding: 0.75rem 0.875rem;
-  background: var(--field);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-surface);
   cursor: pointer;
-  transition:
-    border-color var(--motion-duration-fast) var(--motion-ease),
-    background-color var(--motion-duration-fast) var(--motion-ease),
-    box-shadow var(--motion-duration-fast) var(--motion-ease);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.choice-card + .choice-card {
+  border-top: 1px solid var(--line);
 }
 
 .choice-card:hover {
-  border-color: color-mix(in oklab, var(--color-text) 28%, var(--line-strong));
+  background: var(--hover);
 }
 
 /* The box sits on the name's line: a 16 px box on a 20 px line. */
@@ -392,6 +587,7 @@
   --ic-size: 1.125rem;
   margin-top: 0.0625rem;
   color: var(--muted);
+  transition: color var(--motion-duration-fast) var(--motion-ease);
 }
 
 .choice-card-text {
@@ -410,32 +606,37 @@
 
 .choice-card-description {
   font-size: 0.8125rem;
-  line-height: 1.25rem;
+  line-height: 1.125rem;
   color: var(--muted);
 }
 
 .choice-card:has(> :checked) {
-  background: color-mix(in oklab, var(--color-primary) 6%, var(--field));
-  border-color: var(--color-primary);
-  box-shadow: inset 0 0 0 0.5px var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 7%, var(--panel));
+}
+
+.choice-card:has(> :checked):hover {
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--panel));
 }
 
 .choice-card:has(> :checked) > .choice-card-icon {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .choice-card:has(> :focus-visible) {
   outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .choice-card:has(> :disabled) {
   cursor: not-allowed;
-  background: var(--panel);
-  border-color: var(--line);
-  box-shadow: none;
+  background: none;
 }
 
+.choice-card:has(> :disabled:checked) {
+  background: color-mix(in oklab, var(--color-primary) 4%, var(--panel));
+}
+
+.choice-card:has(> :disabled) > .choice-card-icon,
 .choice-card:has(> :disabled) .choice-card-name {
   color: var(--muted);
 }
@@ -444,7 +645,7 @@
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  margin-top: 0.25rem;
+  margin-top: 0.125rem;
   font-size: 0.75rem;
   line-height: 1rem;
   color: var(--faint);
@@ -452,6 +653,25 @@
 
 .choice-card-lock > [class*="ic-"] {
   --ic-size: 0.8125rem;
+}
+
+/* Grouped rows: a panel per group under its heading, the groups further apart than the rows. */
+.choice-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.choice-group + .choice-group {
+  margin-top: 0.625rem;
+}
+
+.choice-group-heading {
+  padding-inline: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: var(--faint);
 }
 
 /* A plain checkbox and its label (forms.ts): the box on the label's first line, the hint under the label. */
@@ -709,10 +929,6 @@
   border-radius: var(--radius-surface);
 }
 
-.empty-state > .ill {
-  margin-bottom: 0.75rem;
-}
-
 .empty-state-icon {
   display: grid;
   place-items: center;
@@ -783,7 +999,7 @@
 }
 
 .status-badge-active {
-  --status-color: light-dark(#059669, #34d399);
+  --status-color: var(--status-green);
 }
 
 .status-badge-pending {
@@ -799,7 +1015,7 @@
 }
 
 .status-badge-info {
-  --status-color: light-dark(#2563eb, #60a5fa);
+  --status-color: var(--status-blue);
 }
 
 /* ---- Copy fields --------------------------------------------------------------------------------------------- */
@@ -824,6 +1040,14 @@
   width: var(--control-height);
   min-height: var(--control-height);
   height: var(--control-height);
+}
+
+@media (width < 48rem) {
+  .copy-input > .btn.copy {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    height: 2.75rem;
+  }
 }
 
 /* ---- Sections, detail pages, breadcrumbs --------------------------------------------------------------------- */
@@ -958,55 +1182,4 @@
   width: 4rem;
   height: 4rem;
   font-size: 1.5rem;
-}
-
-/* ---- Illustrations ------------------------------------------------------------------------------------------- */
-
-.ill {
-  display: block;
-  flex: none;
-  width: 7.5rem;
-  height: 6rem;
-  color: light-dark(#8a8a8a, #6e6e6e);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  overflow: visible;
-}
-
-.ill .ill-soft {
-  fill: color-mix(in oklab, var(--color-primary) 12%, transparent);
-  stroke: none;
-}
-
-.ill .ill-soft-strong {
-  fill: color-mix(in oklab, var(--color-primary) 35%, transparent);
-  stroke: none;
-}
-
-.ill .ill-surface {
-  fill: var(--ill-surface, var(--frame));
-}
-
-.ill .ill-faint {
-  stroke: light-dark(#b3b3b3, #4d4d4d);
-}
-
-.ill .ill-accent {
-  stroke: var(--color-primary);
-}
-
-.ill .ill-accent-fill {
-  fill: var(--color-primary);
-  stroke: none;
-}
-
-.ill .ill-dash {
-  stroke-dasharray: 3 3.5;
-}
-
-.empty-state-compact > .ill {
-  --ill-surface: var(--panel);
 }

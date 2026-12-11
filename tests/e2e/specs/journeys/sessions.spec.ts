@@ -12,7 +12,7 @@ eachRuntime(() => {
     await page.getByRole("button", { name: "Sign out everywhere else" }).click();
     // The page asks first, in a dialog.
     await page.getByRole("dialog").getByRole("button", { name: "Sign out the others" }).click();
-    await expect(page.getByText("Every other device is signed out.")).toBeVisible();
+    await expect(page.getByText("Signed out of every other device.")).toBeVisible();
 
     await laptop.reload();
     await expect(laptop).toHaveURL(/\/login/);

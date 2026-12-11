@@ -78,7 +78,27 @@ describe("dialog", () => {
     );
     expect(markup).toContain('<form class="dialog-panel" method="post" action="/admin/users/u1/delete">');
     expect(markup).toContain('value="token-for-tests"');
-    expect(markup).toContain('<button class="btn secondary" type="button" data-dialog-close>Cancel</button>');
+    expect(markup).toMatch(
+      /<button class="btn secondary" type="button" data-dialog-close data-dialog-cancel\s*>Cancel</,
+    );
+    expect(markup).not.toContain("dialog-icon");
+  });
+
+  it("shouldLeadWithAWarningAndFocusCancelWhenDestructive", async () => {
+    const markup = compact(
+      dialog(await english(), {
+        id: "delete-user",
+        intent: "destructive",
+        title: "Delete this user?",
+        actions: button({ label: "Delete", kind: "destructive", type: "submit" }),
+      }),
+    );
+
+    expect(markup).toContain('<span class="dialog-icon tile tile-red" aria-hidden="true">');
+    expect(markup).toContain("ic-phosphor-warning");
+    expect(markup).toMatch(
+      /<button class="btn secondary" type="button" data-dialog-close data-dialog-cancel\s+autofocus\s*>/,
+    );
   });
 });
 
@@ -140,6 +160,29 @@ describe("choiceList", () => {
     expect(markup).toMatch(/value="settings:write"\s+disabled/);
     expect(markup).toContain("ic-phosphor-lock-simple");
     expect(markup).toContain("Only the owner can grant this.");
+    expect(markup).toMatch(/value="settings:write"\s+disabled\s+aria-describedby="field-permissions-1-lock"/);
+  });
+
+  it("shouldHeadEachGroupAndNumberItsChoicesAcrossGroups", () => {
+    const markup = compact(
+      choiceList({
+        name: "permissions",
+        legend: "Permissions",
+        type: "checkbox",
+        groups: [
+          { heading: "Users", choices: [{ value: "users:read", label: "Read users" }] },
+          { heading: "Roles", choices: [{ value: "roles:read", label: "Read roles" }] },
+        ],
+      }),
+    );
+
+    expect(markup).toContain(
+      '<div class="choice-group" role="group" aria-labelledby="field-permissions-group-0"><p class="choice-group-heading" id="field-permissions-group-0">Users</p>',
+    );
+    expect(markup).toContain('id="field-permissions-group-1">Roles</p>');
+    expect(markup).toContain('id="field-permissions-0"');
+    expect(markup).toContain('id="field-permissions-1"');
+    expect(markup.match(/class="choice-cards"/g)).toHaveLength(2);
   });
 });
 
@@ -168,8 +211,10 @@ describe("illustrations", () => {
     expect(drawings).toHaveLength(17);
     for (const markup of drawings) {
       expect(markup).toContain('aria-hidden="true"');
-      expect(markup).toContain('viewBox="0 0 120 96"');
+      expect(markup).toContain('viewBox="0 0 160 120"');
+      expect(markup).toContain('focusable="false"');
       expect(markup).not.toMatch(/\sstyle=/);
+      expect(markup).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     }
   });
 

@@ -36,7 +36,8 @@
 .dialog::backdrop {
   transition:
     opacity var(--motion-duration-fast) var(--motion-ease),
-    scale var(--motion-duration-fast) var(--motion-ease),
+    scale var(--motion-duration-fast) var(--motion-ease-spring),
+    translate var(--motion-duration-fast) var(--motion-ease-spring),
     display var(--motion-duration-fast) allow-discrete,
     overlay var(--motion-duration-fast) allow-discrete;
 }
@@ -94,21 +95,86 @@
     }
   }
 
-  /* A dialog grows a little as it fades in over its backdrop. */
+  /* A dialog grows a little as it fades in over its backdrop; in a narrow window, where it is a sheet along the
+     bottom, it slides up from the window's edge instead. */
   .dialog {
-    transition-duration: var(--motion-duration-normal);
+    transition-duration: 240ms;
   }
 
   .dialog:not([open]) {
-    scale: 0.97;
+    scale: 0.96;
     transition-duration: var(--motion-duration-fast);
     transition-timing-function: var(--motion-ease-in);
   }
 
   @starting-style {
     .dialog[open] {
-      scale: 0.97;
+      scale: 0.96;
     }
+  }
+
+  @media (width < 40rem) {
+    .dialog {
+      transition-timing-function: var(--motion-ease);
+    }
+
+    .dialog:not([open]) {
+      scale: none;
+      translate: 0 100%;
+    }
+
+    @starting-style {
+      .dialog[open] {
+        scale: none;
+        translate: 0 100%;
+      }
+    }
+  }
+
+  /* The rows of a listing come in one after another, 30 ms apart, the first eight; the rest arrive with the eighth. */
+  .data-table tbody tr,
+  .stagger > * {
+    animation: row-in var(--motion-duration-normal) var(--motion-ease) both;
+  }
+
+  .data-table tbody tr:nth-child(2),
+  .stagger > :nth-child(2) {
+    animation-delay: 30ms;
+  }
+
+  .data-table tbody tr:nth-child(3),
+  .stagger > :nth-child(3) {
+    animation-delay: 60ms;
+  }
+
+  .data-table tbody tr:nth-child(4),
+  .stagger > :nth-child(4) {
+    animation-delay: 90ms;
+  }
+
+  .data-table tbody tr:nth-child(5),
+  .stagger > :nth-child(5) {
+    animation-delay: 120ms;
+  }
+
+  .data-table tbody tr:nth-child(6),
+  .stagger > :nth-child(6) {
+    animation-delay: 150ms;
+  }
+
+  .data-table tbody tr:nth-child(7),
+  .stagger > :nth-child(7) {
+    animation-delay: 180ms;
+  }
+
+  .data-table tbody tr:nth-child(n + 8),
+  .stagger > :nth-child(n + 8) {
+    animation-delay: 210ms;
+  }
+
+  /* The check on a saved button pops in. */
+  .btn[data-saved]::before {
+    animation: saved-pop 260ms var(--motion-ease-spring) both;
   }
 
   /* ---- Micro-interactions ---- */
@@ -130,27 +196,6 @@
   /* A row of a listing lights up under the pointer. */
   .data-table tbody tr {
     transition: background-color var(--motion-duration-fast) var(--motion-ease);
-  }
-
-  /* A drawing appears with its accent strokes drawing in, and a success check draws itself. */
-  .ill {
-    animation: ill-enter 320ms var(--motion-ease) both;
-  }
-
-  .ill .ill-draw {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: ill-draw 450ms var(--motion-ease) 150ms forwards;
-  }
-
-  .ill .ill-draw.ill-draw-late {
-    animation-delay: 380ms;
-  }
-
-  .ill .ill-draw.ill-dash {
-    stroke-dasharray: 3 3.5;
-    stroke-dashoffset: 0;
-    animation: none;
   }
 
   /* ---- Page changes ---- */
@@ -182,19 +227,6 @@
 
   .tab-indicator {
     view-transition-name: tab-indicator;
-  }
-}
-
-@keyframes ill-enter {
-  from {
-    opacity: 0;
-    translate: 0 0.25rem;
-  }
-}
-
-@keyframes ill-draw {
-  to {
-    stroke-dashoffset: 0;
   }
 }
 
@@ -245,13 +277,13 @@
   display: none;
 }
 
-/* The old content fades out quickly, the new one rises 6 px into place. */
+/* The old content fades out quickly, the new one rises 10 px into place. */
 ::view-transition-old(main-content) {
   animation: view-fade-out 100ms var(--motion-ease-in) both;
 }
 
 ::view-transition-new(main-content) {
-  animation: view-rise 200ms var(--motion-ease) 40ms both;
+  animation: view-rise 220ms var(--motion-ease) 40ms both;
 }
 
 @keyframes view-fade-out {
@@ -263,6 +295,20 @@
 @keyframes view-rise {
   from {
     opacity: 0;
-    translate: 0 6px;
+    translate: 0 10px;
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@keyframes saved-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
   }
 }

@@ -36,7 +36,7 @@ function keyCard(context: Context, key: SigningKey): Html {
   const { t } = context;
   const isNext = key.state === "next";
   return html`
-    <article class="key-card ${isNext ? "key-card-next" : ""}" aria-labelledby="key-${key.kid}">
+    <article class="key-card" aria-labelledby="key-${key.kid}">
       <div class="key-card-head">
         ${isNext ? tile("ic-phosphor-hourglass-medium", "amber") : tile("ic-phosphor-key", "accent")}
         <div class="key-card-title">

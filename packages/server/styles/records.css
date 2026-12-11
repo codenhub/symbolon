@@ -18,18 +18,93 @@
   border: 0;
 }
 
-/* The bar stays at the foot of the window while its form scrolls under it, so Save is always in reach. */
+/* The end of a settings form. Without the script, the form's Save in the flow, at its end. */
 .save-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.save-bar-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+.save-bar-text,
+.save-bar-discard {
+  display: none;
+}
+
+/* With the script (browser/enhance.ts, "save bar"), a bar docked at the foot of the window, the width of the column,
+   that shows only while the form differs from what was loaded. Its place at the end of the form stays, so the last
+   field never sits under it. */
+.save-bar.is-live {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  justify-content: space-between;
+  min-height: 3.5rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+  box-shadow: 0 -8px 24px -12px rgb(0 0 0 / 0.22);
+}
+
+/* Hidden, it takes no room: it overlaps the form's gap and last lines, which it never covers while hidden. */
+.save-bar.is-live:not(.is-dirty) {
+  margin-top: -5.5rem;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.save-bar.is-live > .save-bar-text {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.save-bar.is-live > .save-bar-text > [class*="ic-"] {
+  --ic-size: 1rem;
+  color: light-dark(var(--color-amber-600), var(--color-amber-300));
+}
+
+.save-bar.is-live .save-bar-discard {
+  display: inline-flex;
+}
+
+/* Back from saving: the bar shows its Save turned to "Saved" for a moment, then slides away. */
+.save-bar.is-live.is-saved {
   justify-content: flex-end;
-  margin-inline: -0.75rem;
-  padding: 0.75rem;
-  background: var(--frame);
-  border-top: 1px solid var(--line);
+}
+
+.save-bar.is-live.is-saved > .save-bar-text,
+.save-bar.is-live.is-saved .save-bar-discard {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .save-bar.is-live {
+    transition:
+      transform var(--motion-duration-normal) var(--motion-ease),
+      opacity var(--motion-duration-normal) var(--motion-ease),
+      visibility var(--motion-duration-normal);
+  }
+}
+
+@media (width < 30rem) {
+  .save-bar.is-live > .save-bar-text > span,
+  .save-bar.is-live > .save-bar-text {
+    font-size: 0.8125rem;
+  }
 }
 
 /* A page that asks before a change, for a browser without the script. */
@@ -192,14 +267,6 @@
   }
 }
 
-/* Scopes are short, so two to a line where there is room. */
-@media (width >= 40rem) {
-  .app-scopes .choice-cards {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .app-lifetimes {
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
@@ -253,6 +320,144 @@
   text-align: start;
 }
 
+/* Registering an app starts with its kind: three large cards, one way of authenticating each. */
+.app-types {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-types > .hint {
+  margin: 0;
+}
+
+.app-type-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+@media (width < 48rem) {
+  .app-type-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.app-type {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease),
+    background-color var(--motion-duration-fast) var(--motion-ease),
+    box-shadow var(--motion-duration-fast) var(--motion-ease);
+}
+
+.app-type:hover {
+  border-color: var(--line-strong);
+}
+
+.app-type:has(:checked) {
+  background: color-mix(in oklab, var(--color-primary) 6%, var(--panel));
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.app-type:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.app-type-input {
+  position: absolute;
+  top: 1rem;
+  inset-inline-end: 1rem;
+  margin: 0;
+}
+
+.app-type-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 0.25rem;
+  color: var(--color-text-strong);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.app-type-icon > [class*="ic-"] {
+  --ic-size: 1.25rem;
+}
+
+.app-type:has(:checked) .app-type-icon {
+  color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+}
+
+.app-type-name {
+  padding-inline-end: 1.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.app-type-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+
+.app-type-tech {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--faint);
+}
+
+/* A scope's plain title, its name as the app asks for it under. */
+.app-scopes .choice-card-description {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/* How the app authenticates, in words, with the specification's name under them. */
+.app-auth > .label {
+  margin: 0 0 0.25rem;
+}
+
+.app-auth-text {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-auth-tech {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted);
+}
+
+.app-form-actions {
+  justify-content: flex-start;
+}
+
 .secret-panel > .alert {
   margin: 0;
 }
@@ -273,11 +478,6 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
-.key-card.key-card-next {
-  box-shadow: inset 3px 0 0 var(--color-warning);
 }
 
 .key-card-head {
@@ -387,57 +587,126 @@
   max-width: 16rem;
 }
 
-/* Entries by day, each day's heading staying at the top while its entries scroll under it. */
-.timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+/* Room for the whole placeholder, which says what can be searched. */
+@media (width >= 40rem) {
+  .audit-filters > .search-field {
+    flex: 1 1 18rem;
+    max-width: 22rem;
+  }
 }
 
-.timeline-day-title {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin: 0 0 0.5rem;
-  padding: 0.375rem 0;
+/* The subject the log is narrowed to, by name, with the way back to everyone. */
+.audit-subject {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0;
   font-size: 0.8125rem;
   line-height: 1.25rem;
-  font-weight: 600;
   color: var(--muted);
-  background: var(--frame);
 }
 
-/* One sentence per entry, what it acted on named where the reader may see it, and the codes, the IP address and the
-   details on a quieter line under it. */
-.activity {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.audit-subject > [class*="ic-"] {
+  --ic-size: 0.875rem;
+}
+
+.audit-subject-name {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.audit-subject-clear {
+  margin-inline-start: 0.25rem;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.audit-subject-clear:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* One panel for the whole page, the days dividing it, each day's heading staying at the top while its entries scroll
+   under it. */
+.audit-log {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
 }
 
-.activity-item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.125rem 0.75rem;
-  align-items: start;
-  padding: 0.75rem 0.875rem;
-}
-
-.activity-item + .activity-item {
+.audit-day + .audit-day {
   border-top: 1px solid var(--line);
 }
 
-/* Who did it, with the kind of action as a badge on its corner. */
-.activity-actor {
-  position: relative;
+.audit-day-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--panel) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+
+.audit-day:first-child > .audit-day-title {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.audit-log,
+.audit-day {
+  border-radius: var(--radius-surface);
+}
+
+.audit-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-entry + .audit-entry {
+  border-top: 1px solid var(--line);
+}
+
+/* One line per entry: who, the kind of action, the sentence, and the time at the end. The line is the disclosure's
+   summary: opening it shows the event, the address and the details. */
+.audit-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-row::-webkit-details-marker {
+  display: none;
+}
+
+.audit-row:hover {
+  background: var(--hover);
+}
+
+.audit-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.audit-actor {
   display: inline-flex;
   flex: none;
 }
 
-.activity-face {
+.audit-face {
   display: grid;
   place-items: center;
   width: 1.75rem;
@@ -447,71 +716,49 @@
   border-radius: 999px;
 }
 
-.activity-face > [class*="ic-"] {
+.audit-face > [class*="ic-"] {
   --ic-size: 0.9375rem;
 }
 
-.activity-badge {
-  position: absolute;
-  right: -0.3125rem;
-  bottom: -0.3125rem;
-  display: grid;
-  place-items: center;
-  width: 1.0625rem;
-  height: 1.0625rem;
+.audit-icon {
+  --ic-size: 1rem;
+  flex: none;
   color: var(--muted);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 999px;
 }
 
-.activity-badge > [class*="ic-"] {
-  --ic-size: 0.625rem;
+.audit-icon.audit-icon-warning {
+  color: light-dark(var(--color-amber-600), var(--color-amber-300));
 }
 
-.activity-badge.activity-badge-warning {
-  color: var(--color-warning-strong);
-  background: var(--color-warning-subtle);
-  border-color: color-mix(in oklab, var(--color-warning) 45%, var(--panel));
-}
-
-.activity-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
+.audit-text {
   min-width: 0;
-}
-
-.activity-text {
-  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   color: var(--color-text);
+  overflow-wrap: break-word;
 }
 
-.activity-name {
+.audit-name {
   font-weight: 500;
   color: var(--color-text-strong);
 }
 
-a.activity-name {
-  text-decoration: none;
+.audit-by {
+  margin-inline-start: 0.25rem;
+  color: var(--muted);
 }
 
-a.activity-name:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.audit-by .audit-name {
+  font-weight: 400;
+  color: inherit;
 }
 
-/* Codes and ids, which repeat down the list, go quiet; an id shows its start, and its title the rest. */
-.activity .code {
+/* An id nobody could name shows its start; its title has the rest. */
+.audit-text .code {
   font-size: 0.75rem;
 }
 
-.activity-id,
-.activity-action {
-  text-decoration: none;
-}
-
-.activity-id > .code {
+.audit-id {
   display: inline-block;
   max-width: 10ch;
   overflow: hidden;
@@ -520,79 +767,229 @@ a.activity-name:hover {
   vertical-align: bottom;
 }
 
-.activity-id:hover > .code,
-.activity-action:hover > .code {
-  color: var(--color-text);
-}
-
-.activity-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
-  align-items: baseline;
+.audit-time {
   font-size: 0.8125rem;
-  color: var(--muted);
-}
-
-.activity-meta:empty {
-  display: none;
-}
-
-.activity-meta > * + *::before {
-  content: "·";
-  margin-inline-end: 0.5rem;
-  color: var(--faint);
-}
-
-.activity-meta .activity-name {
-  font-weight: 400;
-  color: inherit;
-}
-
-.activity-time {
-  font-size: 0.8125rem;
-  line-height: 1.5rem;
+  line-height: 1.25rem;
   color: var(--muted);
   white-space: nowrap;
 }
 
-/* A narrow window: the time leads the quieter line, under the sentence. */
+.audit-caret {
+  --ic-size: 0.875rem;
+  color: var(--faint);
+  opacity: 0;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease),
+    transform var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-row:hover > .audit-caret,
+.audit-row:focus-visible > .audit-caret,
+.audit-disclosure[open] .audit-caret {
+  opacity: 1;
+}
+
+.audit-disclosure[open] .audit-caret {
+  transform: rotate(180deg);
+}
+
+/* The details, under the sentence, lined up with it. */
+.audit-more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem 0.875rem 0.875rem calc(0.875rem + 1.75rem + 0.75rem + 1rem + 0.75rem);
+}
+
+.audit-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.375rem 1.25rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.audit-fact {
+  display: contents;
+}
+
+.audit-fact > dt {
+  color: var(--muted);
+}
+
+.audit-fact > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+}
+
+/* Ids are the only words that may break anywhere: they have no spaces to break at. */
+.audit-fact > dd .code {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-fact-id {
+  margin-inline-start: 0.25rem;
+}
+
+.audit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.audit-link {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.audit-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.audit-link > [class*="ic-"] {
+  --ic-size: 0.8125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audit-disclosure[open] > .audit-more {
+    animation: audit-more-in var(--motion-duration-fast) var(--motion-ease);
+  }
+}
+
+@keyframes audit-more-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+/* A narrow window: the time goes under the sentence, and the details stay closed until asked for. */
 @media (width < 40rem) {
-  .activity-item {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    column-gap: 0;
+  .audit-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.125rem 0.625rem;
+    align-items: start;
+    padding-block: 0.625rem;
   }
 
-  .activity-actor {
+  .audit-actor {
     grid-row: 1 / 3;
-    margin-inline-end: 0.75rem;
   }
 
-  .activity-main {
-    display: contents;
+  .audit-icon {
+    display: none;
   }
 
-  .activity-text {
-    grid-column: 2 / 4;
+  .audit-text {
+    grid-column: 2;
     grid-row: 1;
   }
 
-  .activity-time {
+  .audit-time {
     grid-column: 2;
     grid-row: 2;
-    line-height: inherit;
+    font-size: 0.75rem;
+    line-height: 1rem;
   }
 
-  .activity-time::after {
-    content: "·";
-    margin-inline: 0.5rem;
-    color: var(--faint);
-  }
-
-  .activity-meta {
+  .audit-caret {
     grid-column: 3;
-    grid-row: 2;
+    grid-row: 1;
+    margin-top: 0.1875rem;
+    opacity: 1;
   }
+
+  .audit-more {
+    padding-inline-start: calc(0.875rem + 1.75rem + 0.625rem);
+  }
+
+  .audit-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .audit-fact > dd + dt {
+    margin-top: 0.5rem;
+  }
+}
+
+/* A search that named several people, apps or roles: pick one. */
+.audit-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.audit-chooser-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.audit-chooser-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.audit-chooser-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.audit-chooser-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.625rem 0.875rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.audit-chooser-item:hover {
+  background: var(--hover);
+}
+
+.audit-chooser-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.audit-chooser-name {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.audit-chooser-detail {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-chooser-chevron {
+  --ic-size: 0.875rem;
+  color: var(--faint);
 }
 
 /* A value shown to be copied, such as a client ID or a secret shown once: set in the code face. */
@@ -629,8 +1026,159 @@ a.activity-name:hover {
   pointer-events: none;
 }
 
-.logo-form > .form-actions {
-  justify-content: flex-start;
+/* Under a section titled the same, a list's legend is left to screen readers. */
+.settings-choice > .choice-list > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* The preview, labeled as one, its button only a sample. */
+.brand-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.brand-sample-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* The accent's swatch, beside its field once the script has put it there. */
+.accent-swatch[hidden] {
+  display: none;
+}
+
+.accent-input {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.accent-input > .ipt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.accent-swatch {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+}
+
+.accent-swatch::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.accent-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+}
+
+.accent-swatch::-moz-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+}
+
+.accent-swatch:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* The logo's file input as a zone to click, or to drop an image on once the script is there. */
+.logo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.logo-drop {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-surface);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease),
+    background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.logo-drop:hover,
+.logo-drop.is-over {
+  background: color-mix(in oklab, var(--color-primary) 5%, var(--panel));
+  border-color: var(--color-primary);
+}
+
+.logo-drop:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.logo-drop-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  color: var(--muted);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.logo-drop-icon > [class*="ic-"] {
+  --ic-size: 1.375rem;
+}
+
+.logo-drop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.logo-drop-title {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.logo-drop-text > .hint {
+  margin: 0;
+}
+
+.logo-drop-file {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
+}
+
+.logo-drop-file:empty {
+  display: none;
+}
+
+.logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .mail-legend {

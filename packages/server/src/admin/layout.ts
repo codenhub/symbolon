@@ -154,18 +154,55 @@ export function formatTime(context: Context, seconds: number): string {
   return `${new Intl.DateTimeFormat(context.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(seconds * 1000)} UTC`;
 }
 
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
 /**
- * A time as {@link formatTime} writes it, which the page's script shows to the reader as how long ago it was, or in
- * the reader's own time zone, keeping the UTC time in its title.
+ * How far a time is from now, in words, such as "4 days ago", "in 7 days" or "last year". browser/enhance.ts keeps
+ * a copy of the same steps, so the text the script writes matches the server's.
  *
- * @param context - The request, for its language.
+ * @param locale - The page's language.
+ * @param seconds - Seconds since the Unix epoch.
+ * @param now - The present, in the same unit.
+ * @returns The text.
+ */
+export function relativeTime(locale: string, seconds: number, now: number): string {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const delta = seconds - now;
+  const distance = Math.abs(delta);
+  if (distance < 45) {
+    return format.format(0, "second");
+  }
+  if (distance < 45 * MINUTE) {
+    return format.format(Math.round(delta / MINUTE), "minute");
+  }
+  if (distance < 22 * HOUR) {
+    return format.format(Math.round(delta / HOUR), "hour");
+  }
+  if (distance < 26 * DAY) {
+    return format.format(Math.round(delta / DAY), "day");
+  }
+  if (distance < 320 * DAY) {
+    return format.format(Math.round(delta / (30.4 * DAY)), "month");
+  }
+  return format.format(Math.round(delta / (365 * DAY)), "year");
+}
+
+/**
+ * A time as how long ago it was, or how long until it, such as "4 days ago" or "in 7 days", with the time
+ * {@link formatTime} writes in its tooltip, so every admin can read the same exact time. The page's script keeps the
+ * words current and adds the reader's own time zone to the tooltip.
+ *
+ * @param context - The request, for its language and the present.
  * @param seconds - Seconds since the Unix epoch.
  * @returns The markup.
  */
 export function time(context: Context, seconds: number): Html {
-  const text = formatTime(context, seconds);
   return html`
-    <time datetime="${new Date(seconds * 1000).toISOString()}" title="${text}" data-local>${text}</time>
+    <time datetime="${new Date(seconds * 1000).toISOString()}" title="${formatTime(context, seconds)}" data-local>
+      ${relativeTime(context.locale, seconds, context.now)}
+    </time>
   `;
 }
 

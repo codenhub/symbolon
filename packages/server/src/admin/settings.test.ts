@@ -31,7 +31,7 @@ describe("mail settings", () => {
 
     const response = await saveMail(browser, { provider: "resend", from: "ID@example.com", api_key: RESEND_KEY });
 
-    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/mail?done=mailSaved#settings-mail");
     const stored = await app.store.settings.get(MAIL_SETTING);
     expect(stored).toMatchObject({ provider: "resend", from: "id@example.com" });
     expect(JSON.stringify(stored)).not.toContain(RESEND_KEY);
@@ -142,7 +142,7 @@ describe("session lifetimes", () => {
 
     const response = await saveLifetimes(browser, "60", "1440");
 
-    expect(response.headers.get("Location")).toBe("/admin/settings/sessions?done=saved");
+    expect(response.headers.get("Location")).toBe("/admin/settings/sessions?done=sessionsSaved#settings-sessions");
     expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 3600, absoluteSeconds: 86_400 });
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
     expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
@@ -236,5 +236,22 @@ describe("session lifetimes", () => {
     expect((await member.get("/")).status).toBe(303);
     const cookie = response.headers.getSetCookie().find((header) => header.startsWith("__Host-symbolon="));
     expect(cookie).toContain(`Max-Age=${90 * 86_400}`);
+  });
+});
+
+describe("settings presentation", () => {
+  it("shouldNameWhatWasSavedAndOfferOneSave", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+
+    const signInPage = await (await browser.get("/admin/settings?done=signInSaved")).text();
+    const branding = await (await browser.get("/admin/settings/branding?done=brandingSaved")).text();
+
+    expect(signInPage).toContain("Sign-in settings saved.");
+    expect(signInPage).not.toContain('<p class="alert-text">Saved.</p>');
+    expect(branding).toContain("Branding saved.");
+    expect(branding.match(/<span>Save<\/span>/g)).toHaveLength(1);
+    expect(branding).toContain("Upload logo");
+    expect(branding).toMatch(/<input\s+class="visually-hidden"\s+id="field-logo"/);
   });
 });

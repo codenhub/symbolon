@@ -19,12 +19,14 @@ import {
   settingsGroup,
   settingsRow,
   statusBadge,
+  tabs,
 } from "../pages/ui";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { adminPage, auditBy, avatar, forbidden, notFound, PAGE_SIZE, pageNumber, pager, table, time } from "./layout";
 import { roleDescription, roleName } from "./roles";
+import { doneToast, saveBar } from "./save-bar";
 import { isAcceptableRedirectUri, isHttpsUrl, MAX_URL_LENGTH } from "./urls";
 
 const MAX_APP_NAME_LENGTH = 100;
@@ -238,7 +240,7 @@ async function checkValues(
   };
 }
 
-/** Each way an app authenticates, as the card that picks it when the app is registered. */
+/** Each kind of app, as the card that picks it when the app is registered, by how it authenticates. */
 const AUTH_ICONS: Readonly<Record<AppAuthMethod, string>> = {
   client_secret_basic: "ic-phosphor-globe-simple",
   client_secret_post: "ic-phosphor-code",
@@ -250,6 +252,104 @@ const KIND_ICONS: Readonly<Record<App["type"], string>> = {
   confidential: "ic-phosphor-globe-simple",
   public: "ic-phosphor-device-mobile",
 };
+
+/** The parts of an app's settings, each a section of the form, with the fields it posts. */
+type Part = "general" | "addresses" | "permissions" | "access";
+
+const PART_IDS: Readonly<Record<Part, string>> = {
+  general: "app-general",
+  addresses: "app-addresses",
+  permissions: "app-permissions",
+  access: "app-access",
+};
+
+/** The tabs of an app's page, in order; the first is the page without `?tab=`. */
+const TABS = ["overview", "sign-in", "access", "credentials", "consents"] as const;
+type TabKey = (typeof TABS)[number];
+const TAB_NAMES = {
+  overview: "overview",
+  "sign-in": "signIn",
+  access: "access",
+  credentials: "credentials",
+  consents: "consents",
+} as const satisfies Record<TabKey, string>;
+const TAB_ICONS: Readonly<Record<TabKey, string>> = {
+  overview: "ic-phosphor-squares-four",
+  "sign-in": "ic-phosphor-sign-in",
+  access: "ic-phosphor-users-three",
+  credentials: "ic-phosphor-key",
+  consents: "ic-phosphor-handshake",
+};
+
+/** The tabs whose form changes the app, and the parts each shows; the others hold its secrets and consents. */
+const FORM_TABS = ["overview", "sign-in", "access"] as const;
+type FormTab = (typeof FORM_TABS)[number];
+const TAB_PARTS: Readonly<Record<FormTab, readonly Part[]>> = {
+  overview: ["general"],
+  "sign-in": ["addresses", "permissions"],
+  access: ["access"],
+};
+
+/** Which part of the form shows a field of {@link AppFields}, or the error of a posted field. */
+function partOf(field: string): Part {
+  if (field === "name") {
+    return "general";
+  }
+  if (field === "access" || field.startsWith("allowed")) {
+    return "access";
+  }
+  if (field === "scopes" || field.startsWith("ttl") || field === "isFirstParty" || field === "requirePkce") {
+    return "permissions";
+  }
+  return "addresses";
+}
+
+function tabOf(part: Part): FormTab {
+  return FORM_TABS.find((tab) => TAB_PARTS[tab].includes(part)) ?? "overview";
+}
+
+function tabHref(app: App, tab: TabKey): string {
+  return tab === "overview" ? `/admin/apps/${app.clientId}` : `/admin/apps/${app.clientId}?tab=${tab}`;
+}
+
+function hidden(name: string, value: string): Html {
+  return html`
+    <input type="hidden" name="${name}" value="${value}" />
+  `;
+}
+
+/**
+ * The fields of the parts a tab does not show, as they are, so saving one tab leaves the others' settings unchanged:
+ * the handler takes the whole app in one post.
+ */
+function keptFields(context: Context, values: AppValues, shown: readonly Part[]): Html {
+  return html`
+    ${!shown.includes("general") && hidden("name", values.name)}
+    ${
+      !shown.includes("addresses") &&
+      html`
+        ${hidden("redirectUris", values.redirectUris)}
+        ${hidden("postLogoutRedirectUris", values.postLogoutRedirectUris)}
+        ${hidden("backchannelLogoutUri", values.backchannelLogoutUri)}
+      `
+    }
+    ${
+      !shown.includes("permissions") &&
+      html`
+        ${values.scopes.map((scope) => hidden("scope", scope))} ${values.isFirstParty && hidden("isFirstParty", "1")}
+        ${values.requirePkce && hidden("requirePkce", "1")}
+        ${TTL_NAMES.map((name) => hidden(`ttl.${name}`, values.ttl[name]))}
+      `
+    }
+    ${
+      !shown.includes("access") &&
+      html`
+        ${hidden("access", values.access)} ${values.allowedRoleIds.map((id) => hidden("allowedRole", id))}
+        ${seesUsers(context) && hidden("allowedUsers", values.allowedUsers)}
+      `
+    }
+  `;
+}
 
 /** A checkbox as a card, posting `1` when checked, for an on-off setting with a line that explains it. */
 function toggleCard(options: {
@@ -285,16 +385,67 @@ function toggleCard(options: {
   `;
 }
 
-function appForm(
+/** The kinds of app, as large cards, each one way of authenticating, picked once when the app is registered. */
+function typeCards(context: Context, chosen: AppAuthMethod): Html {
+  const { t } = context;
+  return html`
+    <fieldset class="app-types" aria-describedby="field-authMethod-hint">
+      <legend class="label">${t("apps.typeLegend")}</legend>
+      <p class="hint" id="field-authMethod-hint">${t("apps.typeHint")}</p>
+      <div class="app-type-cards">
+        ${APP_AUTH_METHODS.map(
+          (method, index) => html`
+            <label class="app-type" for="field-authMethod-${index}">
+              <input
+                class="radio app-type-input"
+                id="field-authMethod-${index}"
+                type="radio"
+                name="authMethod"
+                value="${method}"
+                aria-describedby="field-authMethod-${index}-text"
+                ${
+                  method === chosen &&
+                  html`
+                    checked
+                  `
+                }
+              />
+              <span class="app-type-icon">
+                <i class="${AUTH_ICONS[method]}" aria-hidden="true"></i>
+              </span>
+              <span class="app-type-name">${t(`apps.type.${method}.name`)}</span>
+              <span class="app-type-text" id="field-authMethod-${index}-text">
+                ${t(`apps.type.${method}.text`)}
+                <code class="app-type-tech">${method}</code>
+              </span>
+            </label>
+          `,
+        )}
+      </div>
+    </fieldset>
+  `;
+}
+
+/** How an app authenticates, in words, with the name the specification gives it under them. */
+function authMethodText(context: Context, method: AppAuthMethod): Html {
+  return html`
+    <span class="app-auth-text">
+      <span>${context.t(`apps.authPlain.${method}`)}</span>
+      <code class="app-auth-tech">${method}</code>
+    </span>
+  `;
+}
+
+/** The sections of the app form, each shown on its tab of an existing app's page, or all at once for a new one. */
+function appSections(
   context: Context,
   state: {
     readonly app?: App | undefined;
     readonly values: AppValues;
     readonly roles: readonly Role[];
     readonly errors: FieldErrors;
-    readonly canWrite: boolean;
   },
-): Html {
+): Readonly<Record<Part, Html>> {
   const { t } = context;
   const { app, values, errors } = state;
   const isNew = app === undefined;
@@ -311,11 +462,13 @@ function appForm(
       isRequired: false,
     });
   const general = section({
-    id: "app-general",
+    id: PART_IDS.general,
     title: t("apps.general"),
     icon: "ic-phosphor-app-window",
     body: html`
       <div class="stack">
+        ${isNew && typeCards(context, values.authMethod)}
+        ${!isNew && copyField(context, { id: "app-client-id", label: t("apps.clientId"), value: app.clientId })}
         ${field({
           name: "name",
           label: t("common.name"),
@@ -327,27 +480,11 @@ function appForm(
           maxLength: MAX_APP_NAME_LENGTH,
           hasFocus: isNew,
         })}
-        ${
-          isNew &&
-          choiceList({
-            name: "authMethod",
-            legend: t("apps.authMethod"),
-            hint: t("apps.authMethodHint"),
-            type: "radio",
-            choices: APP_AUTH_METHODS.map((method) => ({
-              value: method,
-              label: t(`apps.authCard.${method}.name`),
-              description: t(`apps.authCard.${method}.text`),
-              icon: AUTH_ICONS[method],
-              isChosen: method === values.authMethod,
-            })),
-          })
-        }
       </div>
     `,
   });
   const addresses = section({
-    id: "app-addresses",
+    id: PART_IDS.addresses,
     title: t("apps.addresses"),
     icon: "ic-phosphor-link-simple",
     description: t("apps.addressesHint"),
@@ -384,11 +521,20 @@ function appForm(
     `,
   });
   const permissions = section({
-    id: "app-permissions",
-    title: t("apps.permissions"),
+    id: PART_IDS.permissions,
+    title: isNew ? t("apps.permissions") : t("apps.signInSection"),
     icon: "ic-phosphor-shield-check",
     body: html`
       <div class="stack">
+        ${
+          !isNew &&
+          html`
+            <div class="app-auth">
+              <p class="label">${t("apps.authMethod")}</p>
+              ${authMethodText(context, app.authMethod)}
+            </div>
+          `
+        }
         <div class="app-scopes">
           ${choiceList({
             name: "scope",
@@ -397,8 +543,8 @@ function appForm(
             type: "checkbox",
             choices: APP_SCOPES.map((scope) => ({
               value: scope,
-              label: scope,
-              description: t(`scope.${scope}`),
+              label: t(`apps.scopeTitle.${scope}`),
+              description: scope,
               isChosen: scope === "openid" || values.scopes.includes(scope),
               isDisabled: scope === "openid",
             })),
@@ -413,21 +559,30 @@ function appForm(
             isChecked: values.isFirstParty,
           })}
           ${
-            values.authMethod !== "none" &&
-            html`
-              <div class="app-pkce">
-                ${toggleCard({
-                  name: "requirePkce",
-                  label: t("apps.requirePkce"),
-                  description: t("apps.requirePkceHint"),
-                  icon: "ic-phosphor-lock-key",
-                  isChecked: values.requirePkce,
-                })}
-              </div>
-            `
+            values.authMethod !== "none" || isNew
+              ? html`
+                  <div class="app-pkce">
+                    ${toggleCard({
+                      name: "requirePkce",
+                      label: t("apps.requirePkce"),
+                      description: t("apps.requirePkceHint"),
+                      icon: "ic-phosphor-lock-key",
+                      isChecked: values.requirePkce,
+                    })}
+                  </div>
+                `
+              : ""
           }
         </div>
-        <details class="app-lifetimes">
+        <details
+          class="app-lifetimes"
+          ${
+            TTL_NAMES.some((name) => errors[`ttl.${name}`] !== undefined) &&
+            html`
+              open
+            `
+          }
+        >
           <summary class="app-lifetimes-summary">
             <i class="ic-phosphor-timer" aria-hidden="true"></i>
             ${t("apps.lifetimes")}
@@ -439,7 +594,7 @@ function appForm(
     `,
   });
   const access = section({
-    id: "app-access",
+    id: PART_IDS.access,
     title: t("apps.accessSection"),
     icon: "ic-phosphor-users-three",
     body: html`
@@ -492,7 +647,7 @@ function appForm(
                 })
               : html`
                   <p class="text-body hint">
-                    ${t("apps.allowedUsersHidden", { count: state.app?.allowedUserIds.length ?? 0 })}
+                    ${t("apps.allowedUsersHidden", { count: app?.allowedUserIds.length ?? 0 })}
                   </p>
                 `
           }
@@ -500,14 +655,49 @@ function appForm(
       </div>
     `,
   });
+  return { general, addresses, permissions, access };
+}
+
+/** The form that registers an app: its kind first, then everything else, sent at once. */
+function newAppForm(
+  context: Context,
+  state: { readonly values: AppValues; readonly roles: readonly Role[]; readonly errors: FieldErrors },
+): Html {
+  const { t } = context;
+  const parts = appSections(context, state);
   return html`
-    <form
-      class="app-form"
-      method="post"
-      action="${isNew ? "/admin/apps/new" : `/admin/apps/${app.clientId}`}"
-      novalidate
-    >
+    <form class="app-form" method="post" action="/admin/apps/new" novalidate>
       ${csrfField(context)}
+      <fieldset class="app-form-sections">
+        <legend class="visually-hidden">${t("apps.settings")}</legend>
+        ${parts.general} ${parts.addresses} ${parts.permissions} ${parts.access}
+      </fieldset>
+      <div class="form-actions app-form-actions">
+        ${button({ label: t("apps.create"), icon: "ic-phosphor-plus", kind: "primary", type: "submit" })}
+        ${button({ label: t("common.cancel"), kind: "ghost", href: "/admin/apps" })}
+      </div>
+    </form>
+  `;
+}
+
+/** One tab's form on an app's page: its sections, the rest of the app as it is, and the one Save. */
+function tabForm(
+  context: Context,
+  tab: FormTab,
+  state: {
+    readonly app: App;
+    readonly values: AppValues;
+    readonly roles: readonly Role[];
+    readonly errors: FieldErrors;
+    readonly canWrite: boolean;
+  },
+): Html {
+  const { t } = context;
+  const shown = TAB_PARTS[tab];
+  const parts = appSections(context, state);
+  return html`
+    <form class="app-form" method="post" action="/admin/apps/${state.app.clientId}" novalidate>
+      ${csrfField(context)} ${hidden("tab", tab)} ${keptFields(context, state.values, shown)}
       <fieldset
         class="app-form-sections"
         ${
@@ -518,22 +708,9 @@ function appForm(
         }
       >
         <legend class="visually-hidden">${t("apps.settings")}</legend>
-        ${general} ${addresses} ${permissions} ${access}
+        ${shown.map((part) => parts[part])}
       </fieldset>
-      ${
-        state.canWrite &&
-        html`
-          <div class="save-bar">
-            ${isNew && button({ label: t("common.cancel"), kind: "ghost", href: "/admin/apps" })}
-            ${button({
-              label: isNew ? t("apps.create") : t("common.save"),
-              icon: isNew ? "ic-phosphor-plus" : "ic-phosphor-check",
-              kind: "primary",
-              type: "submit",
-            })}
-          </div>
-        `
-      }
+      ${state.canWrite && saveBar(context)}
     </form>
   `;
 }
@@ -563,11 +740,12 @@ async function secretPage(
   };
   await save(secret);
   return adminPage(context, {
-    title: isNew ? t("apps.createdTitle") : t("apps.newSecretTitle"),
+    title: app.name,
+    heading: isNew ? t("apps.createdTitle") : t("apps.newSecretTitle"),
     description: t("apps.secretIntro", { name: app.name }),
     illustration: isNew ? success() : keyRotate(),
     section: "apps",
-    back: { href: `/admin/apps/${app.clientId}`, label: app.name },
+    back: { href: "/admin/apps", label: t("apps.title") },
     isWide: false,
     body: html`
       <div class="form-panel secret-panel">
@@ -580,7 +758,7 @@ async function secretPage(
         ${copyField(context, { id: "field-client-id", label: t("apps.clientId"), value: app.clientId })}
         ${copyField(context, { id: "field-secret", label: t("apps.secret"), value: plain, hint: t("apps.secretHint") })}
         <div class="form-actions">
-          ${button({ label: t("apps.done"), kind: "primary", href: `/admin/apps/${app.clientId}` })}
+          ${button({ label: t("apps.done"), kind: "primary", href: tabHref(app, isNew ? "overview" : "credentials") })}
         </div>
       </div>
     `,
@@ -670,21 +848,24 @@ function appRow(context: Context, app: App): Html {
 async function appPage(
   context: Context,
   app: App,
-  state: { values?: AppValues; errors?: FieldErrors; status?: number } = {},
+  state: { values?: AppValues; errors?: FieldErrors; status?: number; tab?: TabKey } = {},
 ): Promise<Response> {
   const { t } = context;
   const { store } = context.services;
   const canWrite = context.permissions.has("apps:write");
   const errors = state.errors ?? {};
+  const requested = context.url.searchParams.get("tab");
+  const tab: TabKey = state.tab ?? TABS.find((key) => key === requested) ?? "overview";
   const pageIndex = pageNumber(context);
   const [roles, consents] = await Promise.all([
     store.roles.list(),
     store.consents.listForApp(app.clientId, { limit: PAGE_SIZE, offset: (pageIndex - 1) * PAGE_SIZE }),
   ]);
   const values = state.values ?? valuesOf(app, await allowedEmails(context, app));
-  const consentUsers = seesUsers(context)
-    ? await Promise.all(consents.items.map((consent) => store.users.findById(consent.userId)))
-    : [];
+  const consentUsers =
+    tab === "consents" && seesUsers(context)
+      ? await Promise.all(consents.items.map((consent) => store.users.findById(consent.userId)))
+      : [];
 
   const secretRows = app.secrets.map((secret) =>
     settingsRow({
@@ -729,23 +910,12 @@ async function appPage(
             </form>
           `
         : undefined,
-    body: html`
-      <div class="stack">
-        ${copyField(context, { id: "app-client-id", label: t("apps.clientId"), value: app.clientId })}
-        ${
-          app.authMethod === "none"
-            ? alert({ intent: "info", text: t("apps.publicNote") })
-            : app.secrets.length === 0
-              ? alert({ intent: "warning", title: t("apps.noSecretTitle"), text: t("apps.noSecret") })
-              : html`
-                  <div>
-                    <p class="label">${t("apps.secrets")}</p>
-                    ${settingsGroup(secretRows)}
-                  </div>
-                `
-        }
-      </div>
-    `,
+    body:
+      app.authMethod === "none"
+        ? alert({ intent: "info", text: t("apps.publicNote") })
+        : app.secrets.length === 0
+          ? alert({ intent: "warning", title: t("apps.noSecretTitle"), text: t("apps.noSecret") })
+          : settingsGroup(secretRows),
   });
 
   const consentRows = consents.items.map(
@@ -773,7 +943,14 @@ async function appPage(
             html`
               <form method="post" action="/admin/apps/${app.clientId}/consents/${consent.userId}/delete">
                 ${csrfField(context)}
-                <button class="btn destructive ghost sm" type="submit">${t("apps.revokeConsent")}</button>
+                <button
+                  class="btn secondary ghost sm"
+                  type="submit"
+                  data-dialog="withdraw-consent-${index}"
+                  aria-haspopup="dialog"
+                >
+                  ${t("apps.revokeConsent")}
+                </button>
               </form>
             `
           }
@@ -807,18 +984,17 @@ async function appPage(
       label: t("apps.status"),
       value: statusBadge({
         tone: app.isEnabled ? "active" : "inactive",
-        label: app.isEnabled ? t("apps.enabled") : t("apps.disabled"),
+        label: app.isEnabled ? t("apps.active") : t("apps.disabled"),
       }),
     },
     { label: t("apps.kindLabel"), value: kindBadge(context, app) },
-    { label: t("apps.authMethod"), value: t(`apps.authShort.${app.authMethod}`), icon: "ic-phosphor-fingerprint" },
+    { label: t("apps.authMethod"), value: authMethodText(context, app.authMethod), icon: "ic-phosphor-fingerprint" },
     {
       label: t("apps.access"),
       value: app.access === "restricted" ? t("apps.restrictedBadge") : t("apps.accessAllShort"),
       icon: app.access === "restricted" ? "ic-phosphor-lock-simple" : "ic-phosphor-users-three",
     },
     { label: t("apps.created"), value: time(context, app.createdAt), icon: "ic-phosphor-calendar-blank" },
-    { label: t("apps.clientId"), value: app.clientId, isMono: true },
   ]);
 
   const dialogs =
@@ -826,6 +1002,7 @@ async function appPage(
     html`
       ${dialog(context, {
         id: "delete-app",
+        intent: "destructive",
         title: t("apps.deleteTitle", { name: app.name }),
         description: t("apps.deleteIntro"),
         action: `/admin/apps/${app.clientId}/delete`,
@@ -844,15 +1021,32 @@ async function appPage(
           actions: button({ label: t("apps.disable"), icon: "ic-phosphor-power", kind: "destructive", type: "submit" }),
         })
       }
-      ${app.secrets.map((secret) =>
-        dialog(context, {
-          id: `revoke-secret-${secret.id}`,
-          title: t("apps.revokeTitle", { hint: secret.hint }),
-          description: t("apps.revokeText"),
-          action: `/admin/apps/${app.clientId}/secrets/${secret.id}/delete`,
-          actions: button({ label: t("apps.revokeSecret"), kind: "destructive", type: "submit" }),
-        }),
-      )}
+      ${
+        tab === "credentials" &&
+        app.secrets.map((secret) =>
+          dialog(context, {
+            id: `revoke-secret-${secret.id}`,
+            intent: "destructive",
+            title: t("apps.revokeTitle", { hint: secret.hint }),
+            description: t("apps.revokeText"),
+            action: `/admin/apps/${app.clientId}/secrets/${secret.id}/delete`,
+            actions: button({ label: t("apps.revokeSecret"), kind: "destructive", type: "submit" }),
+          }),
+        )
+      }
+      ${
+        tab === "consents" &&
+        consents.items.map((consent, index) =>
+          dialog(context, {
+            id: `withdraw-consent-${index}`,
+            intent: "destructive",
+            title: t("apps.withdrawTitle"),
+            description: t("apps.withdrawText"),
+            action: `/admin/apps/${app.clientId}/consents/${consent.userId}/delete`,
+            actions: button({ label: t("apps.revokeConsent"), kind: "destructive", type: "submit" }),
+          }),
+        )
+      }
     `;
 
   const actions = html`
@@ -902,9 +1096,16 @@ async function appPage(
     })}
   `;
 
+  const main =
+    tab === "credentials"
+      ? credentials
+      : tab === "consents"
+        ? consentSection
+        : tabForm(context, tab, { app, values, roles, errors, canWrite });
+
   return adminPage(context, {
     title: app.name,
-    description: `${t(`apps.kind.${app.type}`)} · ${t(`apps.authShort.${app.authMethod}`)}`,
+    description: t(`apps.kind.${app.type}`),
     lead: appTile(app, "md"),
     badge: !app.isEnabled ? statusBadge({ tone: "inactive", label: t("apps.disabled") }) : undefined,
     section: "apps",
@@ -912,14 +1113,18 @@ async function appPage(
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     actions: canWrite || context.permissions.has("audit:read") ? actions : undefined,
+    tabs: tabs({
+      label: t("apps.tabsLabel"),
+      items: TABS.map((key) => ({
+        href: tabHref(app, key),
+        label: t(`apps.tab.${TAB_NAMES[key]}`),
+        icon: TAB_ICONS[key],
+        count: key === "consents" && consents.total > 0 ? consents.total : undefined,
+        isCurrent: key === tab,
+      })),
+    }),
     body: html`
-      ${detailLayout({
-        main: html`
-          ${credentials} ${appForm(context, { app, values, roles, errors, canWrite })} ${consentSection}
-        `,
-        rail,
-      })}
-      ${dialogs}
+      ${doneToast(context, { appSaved: t("apps.saved") })} ${detailLayout({ main, rail })} ${dialogs}
     `,
   });
 }
@@ -1007,7 +1212,7 @@ export const appRoutes: readonly AppRoute[] = [
         section: "apps",
         back: { href: "/admin/apps", label: context.t("apps.title") },
         isWide: false,
-        body: appForm(context, { values: NEW_APP, roles, errors: {}, canWrite: true }),
+        body: newAppForm(context, { values: NEW_APP, roles, errors: {} }),
       });
     },
   },
@@ -1034,7 +1239,7 @@ export const appRoutes: readonly AppRoute[] = [
           isWide: false,
           status: 400,
           alert: t("common.problems"),
-          body: appForm(context, { values, roles, errors: checked.errors, canWrite: true }),
+          body: newAppForm(context, { values, roles, errors: checked.errors }),
         });
       }
       const app: App = {
@@ -1072,8 +1277,12 @@ export const appRoutes: readonly AppRoute[] = [
       const { store } = context.services;
       const values = postedValues(context, app.authMethod);
       const checked = await checkValues(context, values, await store.roles.list(), app.allowedUserIds);
+      const posted = FORM_TABS.find((key) => key === context.form.get("tab")) ?? "overview";
       if (!checked.ok) {
-        return appPage(context, app, { values, errors: checked.errors, status: 400 });
+        // The tab that shows the first wrong field, which is the one sent unless a kept field went stale.
+        const [first] = Object.keys(checked.errors);
+        const tab = first === undefined ? posted : tabOf(partOf(first));
+        return appPage(context, app, { values, errors: checked.errors, status: 400, tab });
       }
       const patch = checked.fields;
       await store.apps.update(
@@ -1092,7 +1301,13 @@ export const appRoutes: readonly AppRoute[] = [
           },
         ),
       );
-      return redirect(`/admin/apps/${app.clientId}?done=saved`);
+      // Back to the section that changed, so the page does not open at its top.
+      const changed = (Object.keys(patch) as (keyof AppFields)[]).find(
+        (key) => JSON.stringify(app[key]) !== JSON.stringify(patch[key]) && TAB_PARTS[posted].includes(partOf(key)),
+      );
+      const anchor = PART_IDS[changed === undefined ? (TAB_PARTS[posted][0] ?? "general") : partOf(changed)];
+      const query = posted === "overview" ? "?" : `?tab=${posted}&`;
+      return redirect(`/admin/apps/${app.clientId}${query}done=appSaved#${anchor}`);
     }),
   },
   {
@@ -1171,7 +1386,7 @@ export const appRoutes: readonly AppRoute[] = [
         secret.id,
         auditBy(context, "app.secret_deleted", { type: "app", id: app.clientId }, { secretId: secret.id }),
       );
-      return redirect(`/admin/apps/${app.clientId}?done=secretRevoked`);
+      return redirect(`/admin/apps/${app.clientId}?tab=credentials&done=secretRevoked#app-credentials`);
     }),
   },
   {
@@ -1191,7 +1406,7 @@ export const appRoutes: readonly AppRoute[] = [
         app.clientId,
         auditBy(context, "consent.revoked", { type: "user", id: userId }, { clientId: app.clientId }),
       );
-      return redirect(`/admin/apps/${app.clientId}?done=consentRevoked`);
+      return redirect(`/admin/apps/${app.clientId}?tab=consents&done=consentRevoked#app-consents`);
     }),
   },
   {

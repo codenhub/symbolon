@@ -810,7 +810,7 @@ describe("logout", () => {
 
     const response = await browser.submit("/", {}, "/signout");
 
-    expect(response.headers.get("Location")).toBe("/login");
+    expect(response.headers.get("Location")).toBe("/login?done=signedOut");
     expect(app.sent).toHaveLength(1);
     expect(await app.store.sessions.listForUser(user.id)).toEqual([]);
   });

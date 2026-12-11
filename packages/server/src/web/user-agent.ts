@@ -54,3 +54,23 @@ export function parseUserAgent(userAgent: string | undefined): Device {
   const kind = os === "Android" && !text.includes("Mobile") ? "tablet" : found;
   return { browser, os, kind };
 }
+
+/**
+ * Whether a name is one {@link parseUserAgent} gives a browser, such as `Chrome`.
+ *
+ * @param name - The name.
+ * @returns Whether it is.
+ */
+export function isBrowserName(name: string): boolean {
+  return BROWSERS.some(([known]) => known === name);
+}
+
+/**
+ * Whether a name is one {@link parseUserAgent} gives an operating system, such as `macOS`.
+ *
+ * @param name - The name.
+ * @returns Whether it is.
+ */
+export function isSystemName(name: string): boolean {
+  return SYSTEMS.some(([known]) => known === name);
+}

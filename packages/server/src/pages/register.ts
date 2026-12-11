@@ -12,7 +12,7 @@ import {
 import { CONFIRM_LINK_SECONDS, INVITATION_LINK_SECONDS } from "../emails";
 import { mayInvite, mayMailAddress } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
-import { mailAccountLink, readInvitation, registrationMode, rolesToGive } from "../registration";
+import { mailAccountLink, readInvitation, registrationMode, rolesToGive, type Invitation } from "../registration";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
@@ -178,6 +178,7 @@ function messagePage(
     lead: state.lead,
     status: state.status,
     isFocused: true,
+    hasSignOut: false,
     body: outcome(
       state.message,
       html`
@@ -199,11 +200,10 @@ function invalidLinkPage(context: Context): Response {
   });
 }
 
-// The address a link was sent to, shown on its page. Looked up without spending the link, which opening the
-// page must not do.
-async function addressOf(context: Context, token: string): Promise<string | undefined> {
+// A read-only lookup so a mail scanner opening the page cannot spend the link.
+async function invitationOf(context: Context, token: string): Promise<Invitation | undefined> {
   const found = await context.services.store.oneTimeTokens.find(await sha256(token), "invitation", context.now);
-  return found === undefined ? undefined : readInvitation(found)?.email;
+  return found === undefined ? undefined : readInvitation(found);
 }
 
 /**
@@ -339,8 +339,11 @@ export const registerRoutes: readonly AppRoute[] = [
       if (token === "" || token.length > MAX_TOKEN_LENGTH) {
         return invalidLinkPage(context);
       }
-      // The form spends the link, not opening it: mail scanners open links.
-      return joinPage(context, { token, email: await addressOf(context, token) });
+      const invitation = await invitationOf(context, token);
+      if (invitation === undefined || (await rolesToGive(context, invitation)) === undefined) {
+        return invalidLinkPage(context);
+      }
+      return joinPage(context, { token, email: invitation.email });
     },
   },
   {
@@ -371,7 +374,7 @@ export const registerRoutes: readonly AppRoute[] = [
         }
         return joinPage(context, {
           token,
-          email: await addressOf(context, token),
+          email: (await invitationOf(context, token))?.email,
           name,
           errors,
           alert: t("common.problems"),

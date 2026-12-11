@@ -267,6 +267,11 @@ export interface DialogOptions {
   readonly actions: Html;
   /** Makes the dialog a form that posts here, with the CSRF field, so its actions submit it. */
   readonly action?: string | undefined;
+  /**
+   * `destructive` for a dialog that confirms something that cannot be undone, such as deleting a user: it leads with
+   * a red warning icon, and opens with focus on Cancel, so a stray Enter does not confirm it.
+   */
+  readonly intent?: "destructive" | undefined;
 }
 
 /**
@@ -281,6 +286,7 @@ export interface DialogOptions {
  * ```ts
  * dialog(context, {
  *   id: "delete-user",
+ *   intent: "destructive",
  *   title: t("users.deleteTitle"),
  *   description: t("users.deleteText"),
  *   action: `/admin/users/${user.id}/delete`,
@@ -291,7 +297,16 @@ export interface DialogOptions {
 export function dialog(context: Context, options: DialogOptions): Html {
   const { t } = context;
   const titleId = `${options.id}-title`;
+  const isDestructive = options.intent === "destructive";
   const content = html`
+    ${
+      isDestructive &&
+      html`
+        <span class="dialog-icon tile tile-red" aria-hidden="true">
+          <i class="ic-phosphor-warning"></i>
+        </span>
+      `
+    }
     <div class="dialog-head">
       <h2 class="dialog-title" id="${titleId}">${options.title}</h2>
       <button
@@ -311,7 +326,20 @@ export function dialog(context: Context, options: DialogOptions): Html {
     }
     ${options.body}
     <div class="dialog-actions">
-      <button class="btn secondary" type="button" data-dialog-close>${t("common.cancel")}</button>
+      <button
+        class="btn secondary"
+        type="button"
+        data-dialog-close
+        data-dialog-cancel
+        ${
+          isDestructive &&
+          html`
+            autofocus
+          `
+        }
+      >
+        ${t("common.cancel")}
+      </button>
       ${options.actions}
     </div>
   `;
@@ -570,7 +598,7 @@ export function tabs(options: { readonly label: string; readonly items: readonly
   `;
 }
 
-/** One card of a {@link choiceList}. */
+/** One row of a {@link choiceList}. */
 export interface ChoiceCard {
   readonly value: string;
   readonly label: string;
@@ -582,19 +610,93 @@ export interface ChoiceCard {
   readonly lockedReason?: string | undefined;
 }
 
+/** Rows of a {@link choiceList} under a heading, such as the permissions on one kind of record. */
+export interface ChoiceGroup {
+  readonly heading: string;
+  readonly choices: readonly ChoiceCard[];
+}
+
+function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, choice: ChoiceCard): Html {
+  const isDisabled = choice.isDisabled === true || choice.lockedReason !== undefined;
+  const described = [
+    choice.description !== undefined && `${inputId}-text`,
+    choice.lockedReason !== undefined && `${inputId}-lock`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return html`
+    <label class="choice-card" for="${inputId}">
+      <input
+        class="${type === "radio" ? "radio" : "checkbox"}"
+        id="${inputId}"
+        type="${type}"
+        name="${name}"
+        value="${choice.value}"
+        ${
+          choice.isChosen === true &&
+          html`
+            checked
+          `
+        }
+        ${
+          isDisabled &&
+          html`
+            disabled
+          `
+        }
+        ${
+          described !== "" &&
+          html`
+            aria-describedby="${described}"
+          `
+        }
+      />
+      ${
+        choice.icon !== undefined &&
+        html`
+          <i class="choice-card-icon ${choice.icon}" aria-hidden="true"></i>
+        `
+      }
+      <span class="choice-card-text">
+        <span class="choice-card-name">${choice.label}</span>
+        ${
+          choice.description !== undefined &&
+          html`
+            <span class="choice-card-description" id="${inputId}-text">${choice.description}</span>
+          `
+        }
+        ${
+          choice.lockedReason !== undefined &&
+          html`
+            <span class="choice-card-lock" id="${inputId}-lock">
+              <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+              ${choice.lockedReason}
+            </span>
+          `
+        }
+      </span>
+    </label>
+  `;
+}
+
 /**
- * Checkboxes or radio buttons as cards, each with its name above a line that describes it. A checked card takes the
- * accent's edge and tint; a disabled one is dimmed, with a lock and the reason when there is one. The box stays at
- * the default size, centered on the name's line.
+ * Checkboxes or radio buttons as the rows of one inset panel, divided by hairlines, each with its name above a line
+ * that describes it. The whole row is the control's label; a checked row takes a tint of the accent, and a locked one
+ * is dimmed, with a lock and the reason. The box stays at the default size, centered on the name's line. With
+ * `groups`, the rows sit in one panel per group, each under its heading.
  *
- * @param options - The group's legend, its name, the kind of input and the cards.
+ * @param options - The group's legend, its name, the kind of input, and the rows, flat or grouped.
  * @returns The markup, a fieldset.
  *
  * @example
  * ```ts
- * choiceList({ name: "permissions", legend: t("roles.permissions"), type: "checkbox", choices: [
- *   { value: "users:read", label: t("permission.usersRead"), description: t("permission.usersReadHint"), isChosen: true },
- *   { value: "settings:write", label: t("permission.settings"), lockedReason: t("roles.ownerOnly") },
+ * choiceList({ name: "permissions", legend: t("roles.permissions"), type: "checkbox", groups: [
+ *   { heading: t("permission.groupUsers"), choices: [
+ *     { value: "users:read", label: t("permission.usersRead"), description: t("permission.usersReadHint"), isChosen: true },
+ *   ] },
+ *   { heading: t("permission.groupSettings"), choices: [
+ *     { value: "settings:write", label: t("permission.settings"), lockedReason: t("roles.ownerOnly") },
+ *   ] },
  * ] });
  * ```
  */
@@ -602,7 +704,10 @@ export function choiceList(options: {
   readonly name: string;
   readonly legend: string;
   readonly type: "checkbox" | "radio";
-  readonly choices: readonly ChoiceCard[];
+  /** The rows, in one panel. */
+  readonly choices?: readonly ChoiceCard[] | undefined;
+  /** The rows in panels under headings, in place of `choices`. */
+  readonly groups?: readonly ChoiceGroup[] | undefined;
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
 }): Html {
@@ -610,6 +715,13 @@ export function choiceList(options: {
   const described = [options.hint !== undefined && `${id}-hint`, options.error !== undefined && `${id}-error`]
     .filter(Boolean)
     .join(" ");
+  // Ids run on across the groups, so each input's stays unique.
+  let index = 0;
+  const rows = (choices: readonly ChoiceCard[]): Html => html`
+    <div class="choice-cards">
+      ${choices.map((choice) => choiceRow(options.type, options.name, `${id}-${index++}`, choice))}
+    </div>
+  `;
   return html`
     <fieldset
       class="choice-list"
@@ -627,65 +739,19 @@ export function choiceList(options: {
           <p class="hint" id="${id}-hint">${options.hint}</p>
         `
       }
-      <div class="choice-cards">
-        ${options.choices.map((choice, index) => {
-          const isDisabled = choice.isDisabled === true || choice.lockedReason !== undefined;
-          const inputId = `${id}-${index}`;
-          return html`
-            <label class="choice-card" for="${inputId}">
-              <input
-                class="${options.type === "radio" ? "radio" : "checkbox"}"
-                id="${inputId}"
-                type="${options.type}"
-                name="${options.name}"
-                value="${choice.value}"
-                ${
-                  choice.isChosen === true &&
-                  html`
-                    checked
-                  `
-                }
-                ${
-                  isDisabled &&
-                  html`
-                    disabled
-                  `
-                }
-                ${
-                  choice.description !== undefined &&
-                  html`
-                    aria-describedby="${inputId}-text"
-                  `
-                }
-              />
-              ${
-                choice.icon !== undefined &&
-                html`
-                  <i class="choice-card-icon ${choice.icon}" aria-hidden="true"></i>
-                `
-              }
-              <span class="choice-card-text">
-                <span class="choice-card-name">${choice.label}</span>
-                ${
-                  choice.description !== undefined &&
-                  html`
-                    <span class="choice-card-description" id="${inputId}-text">${choice.description}</span>
-                  `
-                }
-                ${
-                  choice.lockedReason !== undefined &&
-                  html`
-                    <span class="choice-card-lock">
-                      <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
-                      ${choice.lockedReason}
-                    </span>
-                  `
-                }
-              </span>
-            </label>
-          `;
-        })}
-      </div>
+      ${
+        options.groups === undefined
+          ? rows(options.choices ?? [])
+          : options.groups.map((group, groupIndex) => {
+              const headingId = `${id}-group-${groupIndex}`;
+              return html`
+                <div class="choice-group" role="group" aria-labelledby="${headingId}">
+                  <p class="choice-group-heading" id="${headingId}">${group.heading}</p>
+                  ${rows(group.choices)}
+                </div>
+              `;
+            })
+      }
       ${
         options.error !== undefined &&
         html`

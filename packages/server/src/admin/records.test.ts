@@ -73,7 +73,66 @@ describe("audit log", () => {
 
     expect(page).not.toContain("Ana Souza");
     expect(page).not.toContain("member@example.com");
-    expect(page).toContain(`<code class="code">${member.id}</code>`);
+    expect(page).toMatch(new RegExp(`<code class="code audit-id"[^>]*>${member.id}</code>`));
+  });
+
+  it("shouldFindTheEntriesAboutAPersonSearchedByName", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app, { email: "member@example.com", name: "Ana Souza" });
+    const other = await addUser(app, { email: "other@example.com", name: "Bruno Lima" });
+    await Promise.all(
+      [member, other].map((target) =>
+        app.store.audit.record({
+          id: randomId(),
+          at: START,
+          action: "user.disabled",
+          actor: { type: "system" },
+          targetType: "user",
+          targetId: target.id,
+        }),
+      ),
+    );
+
+    const page = await (await browser.get("/admin/audit?q=ana+souza")).text();
+
+    expect(text(page)).toContain("Entries about Ana Souza");
+    expect(text(page)).toContain("Symbolon disabled Ana Souza");
+    expect(text(page)).not.toContain("disabled Bruno Lima");
+  });
+
+  it("shouldOfferAChoiceWhenASearchNamesSeveralPeople", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const ana = await addUser(app, { email: "ana@example.com", name: "Ana Souza" });
+    const anabel = await addUser(app, { email: "anabel@example.com", name: "Anabel Costa" });
+
+    const page = await (await browser.get("/admin/audit?q=ana")).text();
+
+    expect(page).toContain(`href="/admin/audit?subject=${ana.id}"`);
+    expect(page).toContain(`href="/admin/audit?subject=${anabel.id}"`);
+  });
+
+  it("shouldLabelTheActionFilterAndNameRolesInTheDetails", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    const member = await addUser(app, { email: "member@example.com", name: "Ana Souza" });
+    const auditor = await addRole(app, ["audit:read"]);
+    await app.store.audit.record({
+      id: randomId(),
+      at: START,
+      action: "user.roles_changed",
+      actor: { type: "system" },
+      targetType: "user",
+      targetId: member.id,
+      details: { roles: [auditor.id] },
+    });
+
+    const page = await (await browser.get(`/admin/audit?subject=${member.id}`)).text();
+
+    expect(page).toMatch(/<option\s+value="user\.roles_changed"[^>]*>\s*Roles changed\s*<\/option>/);
+    expect(text(page)).toContain("Auditor");
+    expect(page).not.toContain(`<code class="code">${auditor.id}</code>`);
   });
 
   it("shouldShowTheCodeOfAnActionItCannotDescribe", async () => {

@@ -29,6 +29,7 @@ const STYLES = [
   "base.css",
   "components.css",
   "ui.css",
+  "illustrations.css",
   "enhance.css",
   "app.css",
   "focus.css",

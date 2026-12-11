@@ -8,6 +8,7 @@
 const TEXT = {
   showPassword: document.body.dataset.textShowPassword ?? "",
   capsLock: document.body.dataset.textCapsLock ?? "",
+  saved: document.body.dataset.textSaved ?? "",
 };
 
 /** Says something to screen readers without moving focus. */
@@ -52,6 +53,7 @@ document.addEventListener("submit", (event) => {
   sent.add(form);
   const button = event.submitter ?? form.querySelector("button:not([type]), button[type='submit']");
   button?.setAttribute("aria-busy", "true");
+  rememberSave(form, button);
   // A password shown while typing is hidden again, so the page the browser keeps for Back does not show it.
   for (const reveal of form.querySelectorAll<HTMLButtonElement>("button[data-reveal]")) {
     setRevealed(reveal, false);
@@ -68,6 +70,68 @@ window.addEventListener("pageshow", (event) => {
     button.removeAttribute("aria-busy");
   }
 });
+
+// ---- Saved -------------------------------------------------------------------------------------------------------
+
+// A form's main button that saved something says so for a moment once the page comes back with its success notice:
+// a check and "Saved" in place of its icon and label, at the same width. The page itself does not change, so without
+// the script the notice alone says it.
+const SAVE_KEY = "symbolon:saved";
+
+function rememberSave(form: HTMLFormElement, button: Element | null): void {
+  if (!(button instanceof HTMLButtonElement) || !button.matches(".btn.primary") || button.closest("dialog") !== null) {
+    return;
+  }
+  const index = [...form.querySelectorAll(".btn.primary")].indexOf(button);
+  try {
+    sessionStorage.setItem(
+      SAVE_KEY,
+      JSON.stringify({ action: form.getAttribute("action") ?? "", index, at: Date.now() }),
+    );
+  } catch {
+    // Storage may be off; the notice still says it.
+  }
+}
+
+function showSaved(button: HTMLElement): void {
+  const label = button.querySelector<HTMLElement>(":scope > span:not([class])");
+  const text = label?.textContent ?? "";
+  button.style.setProperty("min-width", `${button.getBoundingClientRect().width}px`);
+  button.dataset.saved = "";
+  if (label !== null && TEXT.saved !== "") {
+    label.textContent = TEXT.saved;
+  }
+  setTimeout(() => {
+    delete button.dataset.saved;
+    if (label !== null) {
+      label.textContent = text;
+    }
+    button.style.removeProperty("min-width");
+  }, 1800);
+}
+
+{
+  let remembered: string | null = null;
+  try {
+    remembered = sessionStorage.getItem(SAVE_KEY);
+    sessionStorage.removeItem(SAVE_KEY);
+  } catch {
+    // Storage may be off.
+  }
+  const hasSucceeded = document.querySelector("[data-toast] .alert.success") !== null;
+  if (remembered !== null && hasSucceeded) {
+    try {
+      const { action, index, at } = JSON.parse(remembered) as { action: string; index: number; at: number };
+      const form = [...document.forms].find((each) => each.getAttribute("action") === action);
+      const button = form?.querySelectorAll<HTMLElement>(".btn.primary")[index];
+      if (Date.now() - at < 15_000 && button !== undefined && button.checkVisibility()) {
+        showSaved(button);
+      }
+    } catch {
+      // Something else wrote the key; nothing to show.
+    }
+  }
+}
 
 // ---- Password fields ---------------------------------------------------------------------------------------------
 
@@ -138,8 +202,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-c
 
 // ---- Times -------------------------------------------------------------------------------------------------------
 
-// A time the server wrote in UTC reads as how long ago it was, or as the reader's own time when that is over a
-// week away; the title keeps the UTC time the server wrote, which every reader sees the same.
+// A time reads as how far it is from now, such as "4 days ago" or "in 7 days", as the server wrote it, and stays
+// current while the page is open. Its tooltip gains the reader's own time above the UTC time the server wrote, which
+// every reader sees the same. The steps are relativeTime's in src/admin/layout.ts.
 const language = document.documentElement.lang || undefined;
 const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
 const absolute = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
@@ -148,46 +213,83 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 function relativeTime(date: Date): string {
-  const seconds = (date.getTime() - Date.now()) / 1000;
-  const distance = Math.abs(seconds);
+  const delta = (date.getTime() - Date.now()) / 1000;
+  const distance = Math.abs(delta);
   if (distance < 45) {
     return relative.format(0, "second");
   }
   if (distance < 45 * MINUTE) {
-    return relative.format(Math.round(seconds / MINUTE), "minute");
+    return relative.format(Math.round(delta / MINUTE), "minute");
   }
   if (distance < 22 * HOUR) {
-    return relative.format(Math.round(seconds / HOUR), "hour");
+    return relative.format(Math.round(delta / HOUR), "hour");
   }
-  if (distance < 6 * DAY) {
-    return relative.format(Math.round(seconds / DAY), "day");
+  if (distance < 26 * DAY) {
+    return relative.format(Math.round(delta / DAY), "day");
   }
-  return absolute.format(date);
+  if (distance < 320 * DAY) {
+    return relative.format(Math.round(delta / (30.4 * DAY)), "month");
+  }
+  return relative.format(Math.round(delta / (365 * DAY)), "year");
 }
 
+const times: [HTMLTimeElement, Date][] = [];
 for (const element of document.querySelectorAll<HTMLTimeElement>("time[data-local]")) {
   const date = new Date(element.dateTime);
   if (Number.isNaN(date.getTime())) {
     continue;
   }
-  element.title = `${absolute.format(date)}\n${(element.textContent ?? "").trim()}`;
-  element.textContent = relativeTime(date);
+  element.title = `${absolute.format(date)}\n${element.title}`;
+  times.push([element, date]);
+}
+
+function updateTimes(): void {
+  for (const [element, date] of times) {
+    const text = relativeTime(date);
+    if (element.textContent !== text) {
+      element.textContent = text;
+    }
+  }
+}
+
+updateTimes();
+if (times.length > 0) {
+  setInterval(updateTimes, 30_000);
 }
 
 // ---- One-time codes ----------------------------------------------------------------------------------------------
 
 // A code pasted or typed with its spaces or dash is sent as soon as it is six digits. A recovery code has letters,
 // so it waits for the button.
+//
+// A code a password manager fills in as the page appears would leave while the page's own transition still runs,
+// which aborts it with an error in the console; the code waits for that transition to finish first.
+let reveal: ViewTransition | undefined;
+window.addEventListener("pagereveal", (event) => {
+  reveal = (event as PageRevealEvent).viewTransition ?? undefined;
+});
+
+async function revealed(): Promise<void> {
+  const active = reveal ?? (document as Document & { activeViewTransition?: ViewTransition }).activeViewTransition;
+  if (active === undefined || active === null) {
+    return;
+  }
+  // `finished` settles once the transition is over, even when it is skipped; it does not reject.
+  await active.finished;
+}
+
 for (const input of document.querySelectorAll<HTMLInputElement>("input[data-one-time-code]")) {
   let submitted = "";
-  input.addEventListener("input", () => {
+  input.addEventListener("input", async () => {
     const code = input.value.replace(/[\s-]/g, "");
     if (!/^\d{6}$/.test(code) || code === submitted || input.form === null) {
       return;
     }
     submitted = code;
     input.value = code;
-    input.form.requestSubmit();
+    const form = input.form;
+    await revealed();
+    form.requestSubmit();
   });
 }
 
@@ -305,6 +407,11 @@ document.addEventListener("click", (event) => {
       // A menu the link sat in closes first, so the dialog is not under it.
       opener.closest<HTMLElement>("[popover]:popover-open")?.hidePopover();
       dialog.showModal();
+      // A dialog that confirms something destructive opens on Cancel, so a stray Enter does not confirm it.
+      const cancel = dialog.querySelector<HTMLElement>("[data-dialog-cancel]");
+      if (cancel !== null && dialog.querySelector(".btn.destructive:not(.ghost)") !== null) {
+        cancel.focus();
+      }
       dialog.addEventListener(
         "close",
         () => {
@@ -333,10 +440,12 @@ document.addEventListener("click", (event) => {
 
 // ---- Menus -------------------------------------------------------------------------------------------------------
 
-// A menu is a popover the browser opens and closes. The script moves through its items with the arrow keys, and
-// where the browser cannot anchor a popover to its trigger, places it under the trigger itself.
+// A menu is a popover the browser opens and closes. The script moves through its items with the arrow keys, puts
+// focus on the first item when Enter or Space opened it, and where the browser cannot anchor a popover to its
+// trigger, places it under the trigger itself.
 const canAnchor = CSS.supports("position-area", "block-end");
 let invoker: HTMLElement | undefined;
+let isKeyboardOpen = false;
 
 document.addEventListener(
   "click",
@@ -344,6 +453,8 @@ document.addEventListener(
     const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("[popovertarget]") : null;
     if (trigger !== null) {
       invoker = trigger;
+      // A click from Enter or Space, or from the script, counts no presses of a pointer.
+      isKeyboardOpen = event.detail === 0;
     }
   },
   { capture: true },
@@ -367,6 +478,11 @@ for (const menu of document.querySelectorAll<HTMLElement>("[data-menu]")) {
     } else {
       menu.style.setProperty("left", `${box.left}px`);
       menu.style.setProperty("right", "auto");
+    }
+  });
+  menu.addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState === "open" && isKeyboardOpen) {
+      menuItems(menu)[0]?.focus();
     }
   });
   menu.addEventListener("keydown", (event) => {
@@ -442,5 +558,118 @@ if (menu !== null) {
     }
   });
 }
+
+// ---- Save bar (src/admin/save-bar.ts) ----------------------------------------------------------------------------
+// Owned with the admin settings forms. Without the script the bar is the form's Save in the flow, at its end.
+
+// The bar docks at the foot of the window and shows only while its form differs from what the page loaded, with a
+// Discard that puts the form back. A page that comes back from saving shows it once more, then lets it slide away.
+function formState(form: HTMLFormElement): string {
+  const entries: string[] = [];
+  for (const [name, value] of new FormData(form)) {
+    if (name !== "csrf" && typeof value === "string") {
+      entries.push(`${name}=${value}`);
+    }
+  }
+  return entries.join("&");
+}
+
+for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
+  const form = bar.closest("form");
+  if (form === null) {
+    continue;
+  }
+  let loaded = formState(form);
+  const update = (): void => {
+    bar.classList.toggle("is-dirty", formState(form) !== loaded || bar.classList.contains("is-saved"));
+  };
+  bar.classList.add("is-live");
+  // A form sent back with errors still needs sending, so its bar starts out shown.
+  if (form.querySelector("[aria-invalid='true']") !== null) {
+    loaded = "";
+  }
+  update();
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  form.addEventListener("reset", () => {
+    // The fields change after the event.
+    setTimeout(() => {
+      form.dispatchEvent(new Event("symbolon:reset"));
+      update();
+    });
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      update();
+    }
+  });
+  const target = location.hash === "" ? null : document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (target !== null && form.contains(target) && document.querySelector(".toast.alert.success") !== null) {
+    bar.classList.add("is-saved", "is-dirty");
+    setTimeout(() => {
+      bar.classList.remove("is-saved");
+      update();
+    }, 1600);
+  }
+}
+
+// The accent's color picker, beside its text field: each sets the other.
+for (const swatch of document.querySelectorAll<HTMLInputElement>("input[data-accent-swatch]")) {
+  const text = document.getElementById(swatch.dataset.accentSwatch ?? "");
+  if (!(text instanceof HTMLInputElement)) {
+    continue;
+  }
+  const row = document.createElement("div");
+  row.className = "accent-input";
+  text.before(row);
+  row.append(swatch, text);
+  swatch.hidden = false;
+  const fromText = (): void => {
+    if (/^#[0-9a-f]{6}$/i.test(text.value.trim())) {
+      swatch.value = text.value.trim().toLowerCase();
+    }
+  };
+  fromText();
+  text.addEventListener("input", fromText);
+  text.form?.addEventListener("symbolon:reset", fromText);
+  swatch.addEventListener("input", () => {
+    text.value = swatch.value;
+    text.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+// The logo's drop zone: an image dropped on it is the one sent, and the chosen file's name shows under it.
+for (const zone of document.querySelectorAll<HTMLElement>("[data-logo-drop]")) {
+  const input = zone.querySelector<HTMLInputElement>("input[type='file']");
+  const name = zone.querySelector<HTMLElement>("[data-logo-file]");
+  if (input === null) {
+    continue;
+  }
+  const showName = (): void => {
+    const file = input.files?.[0];
+    if (name !== null) {
+      name.textContent = file === undefined ? "" : (name.dataset.logoFileText ?? "{name}").replace("{name}", file.name);
+    }
+  };
+  input.addEventListener("change", showName);
+  zone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    zone.classList.add("is-over");
+  });
+  zone.addEventListener("dragleave", () => {
+    zone.classList.remove("is-over");
+  });
+  zone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    zone.classList.remove("is-over");
+    const files = event.dataTransfer?.files;
+    if (files !== undefined && files.length > 0) {
+      input.files = files;
+      showName();
+    }
+  });
+}
+
+// ---- End of the save bar section ---------------------------------------------------------------------------------
 
 export {};

@@ -24,7 +24,6 @@ import {
   button,
   choiceList,
   copyButton,
-  copyField,
   detailLayout,
   dialog,
   dialogTrigger,
@@ -32,6 +31,8 @@ import {
   menu,
   propertyList,
   section,
+  settingsGroup,
+  settingsRow,
   statusBadge,
   tabs,
   tile,
@@ -61,7 +62,7 @@ import {
   time,
 } from "./layout";
 import { phrase } from "./phrase";
-import { confirmPage, roleDescription, roleLook, roleName } from "./roles";
+import { confirmPage, roleDescription, roleLook, roleName, rolesInOrder } from "./roles";
 
 /** How long a password link an admin creates works: long enough to reach someone who is away for a weekend. */
 export const PASSWORD_LINK_SECONDS = 7 * 86_400;
@@ -111,6 +112,15 @@ function statusLabel(context: Context, status: UserStatus): Html {
   return statusBadge({ tone: STATUS_TONES[status], label: context.t(`users.status.${status}`) });
 }
 
+// What sets a user apart in the list, or `undefined` for the usual case, an active user who confirmed their email:
+// a column of "Active" says nothing.
+function listedStatus(context: Context, user: User): { tone: StatusTone; label: string } | undefined {
+  if (user.status !== "active") {
+    return { tone: STATUS_TONES[user.status], label: context.t(`users.status.${user.status}`) };
+  }
+  return user.isEmailVerified ? undefined : { tone: "pending", label: context.t("users.unconfirmed") };
+}
+
 function displayName(user: User): string {
   return user.name === "" ? user.email : user.name;
 }
@@ -121,15 +131,22 @@ function postedRoles(context: Context, roles: readonly Role[]): readonly Role[] 
   return roles.filter((role) => ids.has(role.id));
 }
 
-// Each role as a card, its name above what it is for; one the admin may not give is shown locked, with why.
-function roleChoices(context: Context, roles: readonly Role[], chosen: readonly Role[], mine: readonly Role[]): Html {
+// Each role as a card, its name above what it is for, the owner and the admin first; one the admin may not give is
+// shown locked, with why. A user's page leaves the hint out: each locked row says why already.
+function roleChoices(
+  context: Context,
+  roles: readonly Role[],
+  chosen: readonly Role[],
+  mine: readonly Role[],
+  hasHint = true,
+): Html {
   const { t } = context;
   return choiceList({
     name: "role",
     legend: t("users.roles"),
-    hint: t("users.rolesHint"),
+    hint: hasHint ? t("users.rolesHint") : undefined,
     type: "checkbox",
-    choices: roles.map((role) => ({
+    choices: rolesInOrder(roles).map((role) => ({
       value: role.id,
       label: roleName(context, role),
       description: roleDescription(context, role),
@@ -215,7 +232,31 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
     body: html`
       <div class="result">
         <div class="result-panel">
-          ${copyField(context, { id: "field-link", label: t("users.link"), value: link })}
+          <div class="field">
+            <label class="label" for="field-link">${t("users.link")}</label>
+            <input
+              class="ipt mono"
+              id="field-link"
+              type="text"
+              value="${link}"
+              readonly
+              spellcheck="false"
+              data-select-all
+            />
+          </div>
+          <button
+            class="btn secondary copy result-copy"
+            type="button"
+            data-copy="${link}"
+            data-copied-label="${t("common.copied")}"
+            hidden
+          >
+            <span class="copy-icons" aria-hidden="true">
+              <i class="ic-phosphor-copy"></i>
+              <i class="ic-phosphor-check"></i>
+            </span>
+            <span>${t("users.copyLink")}</span>
+          </button>
           <p class="result-note">
             <i class="ic-phosphor-clock" aria-hidden="true"></i>
             ${t("users.linkExpiry", { days: PASSWORD_LINK_SECONDS / 86_400 })}
@@ -229,8 +270,12 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
           ${
             isNew
               ? html`
-                  ${button({ label: t("users.addAnother"), href: "/admin/users/new" })}
-                  ${button({ label: t("users.done"), kind: "primary", href: "/admin/users" })}
+                  ${button({ label: t("users.addAnother"), icon: "ic-phosphor-user-plus", href: "/admin/users/new" })}
+                  ${button({
+                    label: t("users.done"),
+                    kind: "primary",
+                    href: `/admin/users?highlight=${user.id}#user-${user.id}`,
+                  })}
                 `
               : button({ label: t("users.back"), kind: "primary", href: `/admin/users/${user.id}` })
           }
@@ -399,6 +444,18 @@ async function findInvitation(
   }
 }
 
+// A page number past the last page, as an old link or a list that shrank leaves: it says so rather than claiming the
+// list is empty, which the tab's count would contradict.
+function pastTheEnd(context: Context, first: string): Html {
+  const { t } = context;
+  return emptyState({
+    illustration: emptySearch(),
+    title: t("users.pastEndTitle"),
+    text: t("users.pastEndText"),
+    action: button({ label: t("users.firstPage"), icon: "ic-phosphor-arrow-left", href: first }),
+  });
+}
+
 /** The two views of the users list: who has an account, and who is invited to make one. */
 function userTabs(context: Context, view: "members" | "invitations", members: number, invitations: number): Html {
   const { t } = context;
@@ -462,6 +519,7 @@ async function invitationsView(context: Context, members: number, canInvite: boo
       dialogs.push(
         dialog(context, {
           id: dialogId,
+          intent: "destructive",
           title: t("users.revokeTitle", { email: invitation.email }),
           description: t("users.revokeText"),
           action: `/admin/users/invitations/${invitation.id}/revoke`,
@@ -528,34 +586,36 @@ async function invitationsView(context: Context, members: number, canInvite: boo
     actions: listActions(context, canInvite),
     tabs: userTabs(context, "invitations", members, total),
     body:
-      rows.length === 0
-        ? emptyState({
-            illustration: emptyInvitations(),
-            title: t("users.noInvitations"),
-            text: t("users.noInvitationsText"),
-            action: canInvite
-              ? button({
-                  label: t("users.inviteSomeone"),
-                  icon: "ic-phosphor-envelope-simple",
-                  href: "/admin/users/invite",
-                })
-              : undefined,
-          })
-        : html`
-            ${table(
-              t("users.invitations"),
-              [
-                t("common.email"),
-                { label: t("users.invitedBy"), class: "col-optional" },
-                t("users.roles"),
-                { label: t("users.invitationExpires"), class: "col-optional" },
-                { label: t("users.invitationAction"), class: "cell-actions" },
-              ],
-              rows,
-              "",
-            )}
-            ${pager(context, total)} ${dialogs}
-          `,
+      rows.length === 0 && total > 0
+        ? pastTheEnd(context, "/admin/users?view=invitations")
+        : rows.length === 0
+          ? emptyState({
+              illustration: emptyInvitations(),
+              title: t("users.noInvitations"),
+              text: t("users.noInvitationsText"),
+              action: canInvite
+                ? button({
+                    label: t("users.inviteSomeone"),
+                    icon: "ic-phosphor-envelope-simple",
+                    href: "/admin/users/invite",
+                  })
+                : undefined,
+            })
+          : html`
+              ${table(
+                t("users.invitations"),
+                [
+                  t("common.email"),
+                  { label: t("users.invitedBy"), class: "col-optional" },
+                  t("users.roles"),
+                  { label: t("users.invitationExpires"), class: "col-optional" },
+                  { label: t("users.invitationAction"), class: "cell-actions" },
+                ],
+                rows,
+                "",
+              )}
+              ${pager(context, total)} ${dialogs}
+            `,
   });
 }
 
@@ -763,6 +823,7 @@ async function userPage(
     dialogs.push(
       dialog(context, {
         id: "user-end-sessions",
+        intent: "destructive",
         title: t("users.endSessionsTitle", { name }),
         description: t("users.endSessionsHint"),
         action: `/admin/users/${user.id}/sessions/end`,
@@ -785,6 +846,7 @@ async function userPage(
       dialogs.push(
         dialog(context, {
           id: "user-remove-mfa",
+          intent: "destructive",
           title: t("users.removeMfaTitle", { name }),
           description: t("users.removeMfaHint"),
           action: `/admin/users/${user.id}/mfa/remove`,
@@ -808,6 +870,7 @@ async function userPage(
       dialogs.push(
         dialog(context, {
           id: "user-disable",
+          intent: "destructive",
           title: t("users.disableTitle", { name }),
           description: t("users.disableHint"),
           action: `/admin/users/${user.id}/status`,
@@ -836,7 +899,8 @@ async function userPage(
       dialogs.push(
         dialog(context, {
           id: "user-delete",
-          title: t("users.deleteTitle", { email: user.email }),
+          intent: "destructive",
+          title: t("users.deleteTitle", { name: displayName(user) }),
           description: t("users.deleteIntro"),
           action: `/admin/users/${user.id}/delete`,
           actions: button({ label: t("users.delete"), icon: "ic-phosphor-trash", kind: "destructive", type: "submit" }),
@@ -863,49 +927,105 @@ async function userPage(
           : undefined,
     });
 
-  const profile =
-    canChange &&
-    section({
-      id: "user-profile",
-      title: t("users.profile"),
-      icon: "ic-phosphor-user",
-      body: html`
-        <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
-          ${csrfField(context)}
-          ${field({
-            name: "email",
-            label: t("common.email"),
-            type: "email",
-            autocomplete: "off",
-            value: state.values?.email ?? user.email,
-            error: errors["email"],
-            maxLength: MAX_EMAIL_LENGTH,
-          })}
-          ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
-          ${field({
-            name: "name",
-            label: t("common.name"),
-            type: "text",
-            autocomplete: "off",
-            value: state.values?.name ?? user.name,
-            error: errors["name"],
-            maxLength: MAX_NAME_LENGTH,
-            isRequired: false,
-          })}
-          <div class="form-actions">${button({ label: t("common.save"), kind: "primary", type: "submit" })}</div>
-        </form>
-      `,
-    });
+  // The profile reads as rows; Edit opens a dialog with the script, and without it the same fields in place, at
+  // `?edit=profile`, where a refused change comes back too.
+  const isEditing = canChange && (context.url.searchParams.get("edit") === "profile" || Object.keys(errors).length > 0);
+  const profileFields = (hasFocus: boolean): Html => html`
+    ${field({
+      name: "name",
+      label: t("common.name"),
+      type: "text",
+      autocomplete: "off",
+      value: state.values?.name ?? user.name,
+      error: errors["name"],
+      maxLength: MAX_NAME_LENGTH,
+      isRequired: false,
+      hasFocus,
+    })}
+    ${field({
+      name: "email",
+      label: t("common.email"),
+      type: "email",
+      autocomplete: "off",
+      value: state.values?.email ?? user.email,
+      error: errors["email"],
+      maxLength: MAX_EMAIL_LENGTH,
+    })}
+    ${checkbox({ name: "verified", label: t("users.verified"), isChecked: user.isEmailVerified })}
+  `;
+  if (canChange && !isEditing) {
+    dialogs.push(
+      dialog(context, {
+        id: "user-edit",
+        title: t("users.editTitle"),
+        action: `/admin/users/${user.id}`,
+        body: html`
+          <div class="profile-fields">${profileFields(true)}</div>
+        `,
+        actions: button({ label: t("common.save"), kind: "primary", type: "submit" }),
+      }),
+    );
+  }
+  const profile = section({
+    id: "user-profile",
+    title: t("users.profile"),
+    icon: "ic-phosphor-user",
+    action:
+      canChange && !isEditing
+        ? dialogTrigger({
+            dialog: "user-edit",
+            href: `/admin/users/${user.id}?edit=profile#user-profile`,
+            label: t("users.edit"),
+            icon: "ic-phosphor-pencil-simple",
+            kind: "ghost",
+            size: "sm",
+          })
+        : undefined,
+    body: isEditing
+      ? html`
+          <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
+            ${csrfField(context)} ${profileFields(true)}
+            <div class="form-actions">
+              ${button({ label: t("common.save"), kind: "primary", type: "submit" })}
+              ${button({ label: t("common.cancel"), kind: "ghost", href: `/admin/users/${user.id}#user-profile` })}
+            </div>
+          </form>
+        `
+      : settingsGroup([
+          settingsRow({
+            icon: "ic-phosphor-user",
+            tone: "blue",
+            title: t("common.name"),
+            description: user.name === "" ? t("users.noName") : user.name,
+          }),
+          settingsRow({
+            icon: "ic-phosphor-envelope-simple",
+            tone: "blue",
+            title: t("common.email"),
+            description: html`
+              <span class="profile-email">
+                <span class="profile-email-address">${user.email}</span>
+                ${
+                  user.isEmailVerified
+                    ? statusBadge({ tone: "active", label: t("users.verifiedYes") })
+                    : statusBadge({ tone: "pending", label: t("users.verifiedNo") })
+                }
+              </span>
+            `,
+          }),
+        ]),
+  });
 
+  // One group of roles under the section's title, which names it, so the legend is left to screen readers.
   const roleSection = section({
     id: "user-roles",
     title: t("users.roles"),
     icon: "ic-phosphor-identification-badge",
     body: canChangeRoles
       ? html`
-          <form class="form-panel" method="post" action="/admin/users/${user.id}/roles">
-            ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
-            <div class="form-actions">${button({ label: t("users.saveRoles"), kind: "primary", type: "submit" })}</div>
+          <form class="section-form" method="post" action="/admin/users/${user.id}/roles">
+            ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine, false)}
+            <div class="form-actions">${button({ label: t("common.save"), kind: "primary", type: "submit" })}</div>
           </form>
         `
       : roleList(context, target.roles, canChange && isSelf ? t("users.ownRoles") : undefined),
@@ -953,14 +1073,8 @@ async function userPage(
           `,
   });
 
+  // The header shows the status and the email, and the profile whether it is confirmed, so the rail holds the rest.
   const rail = propertyList([
-    { label: t("users.statusLabel"), icon: "ic-phosphor-circle-half", value: statusLabel(context, user.status) },
-    { label: t("common.email"), icon: "ic-phosphor-envelope-simple", value: user.email },
-    {
-      label: t("users.verified"),
-      icon: "ic-phosphor-seal-check",
-      value: user.isEmailVerified ? t("users.verifiedYes") : t("users.verifiedNo"),
-    },
     {
       label: t("users.mfa"),
       icon: "ic-phosphor-shield-check",
@@ -994,7 +1108,13 @@ async function userPage(
     actions:
       items.length === 0
         ? undefined
-        : menu(context, { id: "user-actions", label: t("common.moreActions"), align: "end", items }),
+        : menu(context, {
+            id: "user-actions",
+            label: t("common.moreActions"),
+            align: "end",
+            triggerClass: "btn secondary ghost icon menu-trigger record-menu-trigger",
+            items,
+          }),
     section: "users",
     status: state.status,
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
@@ -1003,7 +1123,9 @@ async function userPage(
         main: html`
           ${disabledNotice} ${profile} ${roleSection} ${sessionSection} ${await recentActivity(context, user)}
         `,
-        rail,
+        rail: html`
+          <div class="record-rail">${rail}</div>
+        `,
       })}
       ${dialogs}
     `,
@@ -1069,14 +1191,37 @@ export const userRoutes: readonly AppRoute[] = [
         isFiltered ? store.users.list({ search: "", roleId: undefined, limit: 1, offset: 0 }) : undefined,
         pendingInvitations(store, { limit: 1, offset: 0 }, context.now),
       ]);
-      const rows = found.items.map(
-        (user) => html`
-          <tr>
+      // The user just added, from the "Done" of their result page, is marked for a moment and scrolled to.
+      const highlight = context.url.searchParams.get("highlight");
+      const rows = found.items.map((user) => {
+        const status = listedStatus(context, user);
+        return html`
+          <tr
+            ${
+              user.id === highlight &&
+              html`
+                id="user-${user.id}" class="row-new"
+              `
+            }
+          >
             <td class="cell-grow">
               <div class="identity">
                 ${avatar(user.id, displayName(user))}
                 <div class="cell-main cell-inline">
-                  <a class="row-link stretched" href="/admin/users/${user.id}">${user.name || user.email}</a>
+                  <span class="user-name">
+                    <a class="row-link stretched" href="/admin/users/${user.id}">${user.name || user.email}</a>
+                    ${
+                      status !== undefined &&
+                      html`
+                        <span
+                          class="user-dot user-dot-${status.tone}"
+                          role="img"
+                          aria-label="${status.label}"
+                          title="${status.label}"
+                        ></span>
+                      `
+                    }
+                  </span>
                   ${
                     user.name !== "" &&
                     html`
@@ -1086,35 +1231,43 @@ export const userRoutes: readonly AppRoute[] = [
                 </div>
               </div>
             </td>
-            <td class="cell-nowrap">${statusLabel(context, user.status)}</td>
+            <td class="cell-nowrap col-optional">${status !== undefined && statusBadge(status)}</td>
             <td class="cell-nowrap col-optional hint">
               ${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}
             </td>
             <td class="cell-chevron" aria-hidden="true"><i class="ic-phosphor-caret-right"></i></td>
           </tr>
-        `,
-      );
+        `;
+      });
       const clear = button({
         label: t("users.clearFilters"),
         icon: "ic-phosphor-x",
         kind: "ghost",
         href: "/admin/users",
       });
-      const empty = isFiltered
-        ? emptyState({
-            illustration: emptySearch(),
-            title: t("users.noMatchTitle"),
-            text: t("users.noMatchText"),
-            action: clear,
-          })
-        : emptyState({
-            illustration: emptyUsers(),
-            title: t("users.noneTitle"),
-            text: t("users.noneText"),
-            action: context.permissions.has("users:write")
-              ? button({ label: t("users.new"), icon: "ic-phosphor-plus", kind: "primary", href: "/admin/users/new" })
-              : undefined,
-          });
+      const empty =
+        found.total > 0
+          ? pastTheEnd(context, "/admin/users")
+          : isFiltered
+            ? emptyState({
+                illustration: emptySearch(),
+                title: t("users.noMatchTitle"),
+                text: t("users.noMatchText"),
+                action: clear,
+              })
+            : emptyState({
+                illustration: emptyUsers(),
+                title: t("users.noneTitle"),
+                text: t("users.noneText"),
+                action: context.permissions.has("users:write")
+                  ? button({
+                      label: t("users.new"),
+                      icon: "ic-phosphor-plus",
+                      kind: "primary",
+                      href: "/admin/users/new",
+                    })
+                  : undefined,
+              });
       return adminPage(context, {
         title: t("users.title"),
         section: "users",
@@ -1122,9 +1275,10 @@ export const userRoutes: readonly AppRoute[] = [
         actions: listActions(context, canInvite),
         tabs: userTabs(context, "members", (everyone ?? found).total, invitations.total),
         body: html`
-          <form class="toolbar" method="get" action="/admin/users" role="search">
+          <form class="toolbar users-toolbar" method="get" action="/admin/users" role="search">
             <label class="visually-hidden" for="field-q">${t("users.search")}</label>
             ${searchField(html`
+              <i class="search-field-icon ic-phosphor-magnifying-glass" aria-hidden="true"></i>
               <input
                 class="ipt"
                 id="field-q"
@@ -1139,7 +1293,7 @@ export const userRoutes: readonly AppRoute[] = [
             <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
             <select class="select" id="field-role" name="role" data-autosubmit>
               <option value="">${t("users.anyRole")}</option>
-              ${roles.map(
+              ${rolesInOrder(roles).map(
                 (role) => html`
                   <option
                     value="${role.id}"
@@ -1166,7 +1320,7 @@ export const userRoutes: readonly AppRoute[] = [
                     t("users.title"),
                     [
                       t("common.name"),
-                      t("users.statusLabel"),
+                      { label: t("users.statusLabel"), class: "col-optional" },
                       { label: t("users.lastSignIn"), class: "col-optional" },
                       { label: "", class: "cell-chevron" },
                     ],
@@ -1404,7 +1558,7 @@ export const userRoutes: readonly AppRoute[] = [
         }
         return userPage(context, target, { values, errors: { email: context.t("users.emailTaken") }, status: 409 });
       }
-      return redirect(`/admin/users/${user.id}?done=saved`);
+      return redirect(`/admin/users/${user.id}?done=saved#user-profile`);
     }),
   },
   {
@@ -1442,7 +1596,7 @@ export const userRoutes: readonly AppRoute[] = [
         }
         return userPage(context, target, { alert: context.t("users.lastOwner"), status: 409 });
       }
-      return redirect(`/admin/users/${target.user.id}?done=saved`);
+      return redirect(`/admin/users/${target.user.id}?done=saved#user-roles`);
     }),
   },
   {
@@ -1597,7 +1751,7 @@ export const userRoutes: readonly AppRoute[] = [
         return forbidden(context);
       }
       return userConfirm(context, user, {
-        title: t("users.deleteTitle", { email: user.email }),
+        title: t("users.deleteTitle", { name: displayName(user) }),
         text: t("users.deleteIntro"),
         path: "delete",
         submit: { label: t("users.delete"), icon: "ic-phosphor-trash", isDestructive: true },

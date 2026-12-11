@@ -77,11 +77,21 @@ describe("searchField", () => {
 });
 
 describe("time", () => {
-  it("shouldWriteTheUtcTimeWithAMachineReadableDate", async () => {
-    const markup = compact(time(await english(), 1_700_000_000));
+  it("shouldSayHowLongAgoWithTheUtcTimeInItsTooltip", async () => {
+    const context = { ...(await english()), now: 1_700_000_000 + 4 * 86_400 };
+    const markup = compact(time(context, 1_700_000_000));
 
     expect(markup).toBe(
-      '<time datetime="2023-11-14T22:13:20.000Z" title="Nov 14, 2023, 10:13 PM UTC" data-local>Nov 14, 2023, 10:13 PM UTC</time>',
+      '<time datetime="2023-11-14T22:13:20.000Z" title="Nov 14, 2023, 10:13 PM UTC" data-local>4 days ago</time>',
     );
+  });
+
+  it("shouldSayHowLongUntilAFutureTimeAndHowLongAgoAFarOne", async () => {
+    const now = 1_700_000_000;
+    const context = await english();
+
+    expect(compact(time({ ...context, now }, now + 7 * 86_400))).toContain(">in 7 days</time>");
+    expect(compact(time({ ...context, now }, now - 400 * 86_400))).toContain(">last year</time>");
+    expect(compact(time({ ...context, now }, now - 90 * 86_400))).toContain(">3 months ago</time>");
   });
 });

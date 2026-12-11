@@ -67,9 +67,17 @@
   --topbar-height: 3.5rem;
   /* Red text and outlines that read on the frame in both themes; the package's strong shade is near black in light. */
   --danger-ink: light-dark(var(--color-rose-700), var(--color-rose-300));
+  /* The line around a checkbox, radio or switch at rest: 3:1 or more against the field it sits on, in both themes,
+     once the package draws it at its resting strength. */
+  --control-ink: light-dark(#3d3d3d, #a8a8a8);
+  /* What "done" and "news" are drawn in: status dots and alert icons. */
+  --status-green: light-dark(#059669, #34d399);
+  --status-blue: light-dark(#2563eb, #60a5fa);
 
   /* Motion: the package's --motion-duration-fast (120 ms, hover and color) and --motion-duration-normal (200 ms,
      state changes and entrances) with its --motion-ease, which decelerates; exits accelerate. Nothing runs longer
      than 300 ms; a page change takes 250 ms at most. */
   --motion-ease-in: cubic-bezier(0.3, 0, 1, 1);
+  /* What opens, a dialog, a sheet or a menu, settles with a hint of a spring: a slight overshoot, no bounce. */
+  --motion-ease-spring: cubic-bezier(0.32, 1.25, 0.6, 1);
 }

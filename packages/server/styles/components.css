@@ -349,6 +349,7 @@ a.row-link:hover {
    still meet one ordinary link. */
 .data-table tbody tr:has(.stretched) {
   position: relative;
+  cursor: pointer;
 }
 
 .data-table a.stretched::after {

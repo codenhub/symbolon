@@ -136,6 +136,7 @@ function invalidLinkPage(context: Context): Response {
     illustration: expired(),
     status: 400,
     isFocused: true,
+    hasSignOut: false,
     // A link from "Forgot your password?" can be asked for again; one from an administrator cannot, and the page
     // says to ask them.
     body: outcome(
@@ -151,8 +152,21 @@ function invalidLinkPage(context: Context): Response {
 }
 
 /**
- * `/password`: sets a password from a one-time link an admin created. The link's token is checked when the form
- * is sent, and spent only then, so opening the link does not use it up.
+ * Whether a link's token could set a password now, looked up without spending it: opening the link shows the form
+ * only when sending it could work, and sending it checks again, since the token may be spent or revoked in between.
+ * The token is too long to guess, so the answer tells nothing to someone who does not already hold a link.
+ */
+async function isLiveLink(context: Context, token: string): Promise<boolean> {
+  const { store } = context.services;
+  const found = await store.oneTimeTokens.find(await sha256(token), "password_reset", context.now);
+  const owner = found?.userId === undefined ? undefined : await store.users.findById(found.userId);
+  return owner?.user.status === "active";
+}
+
+/**
+ * `/password`: sets a password from a one-time link an admin created, or one "Forgot your password?" emailed.
+ * Opening the link checks its token without spending it, so a link that cannot work says so at once; the form
+ * spends it, so opening the link, as mail scanners do, does not use it up.
  */
 export const passwordRoutes: readonly AppRoute[] = [
   {
@@ -251,7 +265,7 @@ export const passwordRoutes: readonly AppRoute[] = [
     access: "public",
     async handle(context) {
       const token = context.url.searchParams.get("token") ?? "";
-      return token === "" || token.length > MAX_TOKEN_LENGTH
+      return token === "" || token.length > MAX_TOKEN_LENGTH || !(await isLiveLink(context, token))
         ? invalidLinkPage(context)
         : passwordPage(context, { token });
     },

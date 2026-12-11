@@ -105,18 +105,30 @@ export function roleLook(role: Role): { readonly icon: string; readonly tone: To
   return { icon: "ic-phosphor-identification-badge", tone: "blue" };
 }
 
-// A permission's icon: what it is about, the same for reading and changing it.
-const PERMISSION_ICONS: Readonly<Record<Permission, string>> = {
-  "users:read": "ic-phosphor-users",
-  "users:write": "ic-phosphor-users",
-  "roles:read": "ic-phosphor-identification-badge",
-  "roles:write": "ic-phosphor-identification-badge",
-  "apps:read": "ic-phosphor-squares-four",
-  "apps:write": "ic-phosphor-squares-four",
-  "audit:read": "ic-phosphor-scroll",
-  "settings:write": "ic-phosphor-gear-six",
-  "keys:write": "ic-phosphor-key",
-};
+/**
+ * Roles in the order the dashboard lists them: the owner, then the admin, then the custom ones in the store's order.
+ *
+ * @param roles - The roles.
+ * @returns A sorted copy.
+ */
+export function rolesInOrder(roles: readonly Role[]): readonly Role[] {
+  const rank = (role: Role): number =>
+    role.isBuiltin && role.id === "owner" ? 0 : role.isBuiltin && role.id === "admin" ? 1 : 2;
+  return roles.toSorted((one, other) => rank(one) - rank(other));
+}
+
+/** What each permission is about, in the order the dashboard groups them. */
+const PERMISSION_GROUPS = ["users", "roles", "apps", "audit", "settings", "keys"] as const;
+
+// The permissions on each kind of record, in their groups' order, leaving out groups with none.
+function groupedPermissions(
+  permissions: readonly Permission[],
+): readonly { readonly group: (typeof PERMISSION_GROUPS)[number]; readonly permissions: readonly Permission[] }[] {
+  return PERMISSION_GROUPS.map((group) => ({
+    group,
+    permissions: permissions.filter((permission) => permission.split(":")[0] === group),
+  })).filter((entry) => entry.permissions.length > 0);
+}
 
 // What a permission allows, unless it only repeats the permission's name, as "Read the audit log" does.
 function permissionDescription(context: Context, permission: Permission): string | undefined {
@@ -305,27 +317,23 @@ function roleRail(context: Context, role: Role, members: number): Html {
   ]);
 }
 
-function permissionChoices(
-  context: Context,
-  chosen: ReadonlySet<string>,
-  held: ReadonlySet<Permission>,
-  error?: string,
-): Html {
+function permissionChoices(context: Context, chosen: ReadonlySet<string>, held: ReadonlySet<Permission>): Html {
   const { t } = context;
   return choiceList({
     name: "permission",
     legend: t("roles.permissions"),
     hint: t("roles.permissionsHint"),
     type: "checkbox",
-    error,
-    choices: PERMISSIONS.map((permission) => ({
-      value: permission,
-      label: t(`roles.permissionNames.${permission}`),
-      description: permissionDescription(context, permission),
-      icon: PERMISSION_ICONS[permission],
-      isChosen: chosen.has(permission),
-      // No one grants a permission they do not hold.
-      lockedReason: held.has(permission) ? undefined : t("roles.lockedPermission"),
+    groups: groupedPermissions(PERMISSIONS).map(({ group, permissions }) => ({
+      heading: t(`roles.permissionGroups.${group}`),
+      choices: permissions.map((permission) => ({
+        value: permission,
+        label: t(`roles.permissionNames.${permission}`),
+        description: permissionDescription(context, permission),
+        isChosen: chosen.has(permission),
+        // No one grants a permission they do not hold.
+        lockedReason: held.has(permission) ? undefined : t("roles.lockedPermission"),
+      })),
     })),
   });
 }
@@ -376,7 +384,14 @@ async function roleFormPage(
           </div>
         `,
       })}
-      ${permissionChoices(context, chosen, state.held)}
+      ${section({
+        id: "role-permissions",
+        title: t("roles.permissions"),
+        icon: "ic-phosphor-check-circle",
+        body: html`
+          <div class="section-form">${permissionChoices(context, chosen, state.held)}</div>
+        `,
+      })}
       <div class="form-actions">
         ${button({
           label: role === undefined ? t("roles.create") : t("common.save"),
@@ -415,6 +430,8 @@ async function roleFormPage(
     actions: menu(context, {
       id: "role-actions",
       label: t("common.moreActions"),
+      align: "end",
+      triggerClass: "btn secondary ghost icon menu-trigger record-menu-trigger",
       items: [
         {
           kind: "dialog",
@@ -433,10 +450,13 @@ async function roleFormPage(
         main: html`
           ${form} ${mfaSection(context, role, true)} ${await membersSection(context, role, members)}
         `,
-        rail: roleRail(context, role, members),
+        rail: html`
+          <div class="record-rail">${roleRail(context, role, members)}</div>
+        `,
       })}
       ${dialog(context, {
         id: "role-delete",
+        intent: "destructive",
         title: t("roles.deleteTitle", { name: role.name }),
         description: t("roles.deleteIntro", { count: members }),
         action: `/admin/roles/${role.id}/delete`,
@@ -471,32 +491,42 @@ async function roleView(context: Context, role: Role, members: number, canChange
             granted.length === 0
               ? emptyState({ icon: "ic-phosphor-prohibit", title: t("roles.noPermissions"), isCompact: true })
               : html`
-                  <ul class="permission-list">
-                    ${granted.map(
-                      (permission) => html`
-                        <li class="permission-item">
-                          <i class="permission-icon ${PERMISSION_ICONS[permission]}" aria-hidden="true"></i>
-                          <span class="permission-text">
-                            <span class="permission-name">${t(`roles.permissionNames.${permission}`)}</span>
-                            ${
-                              permissionDescription(context, permission) !== undefined &&
-                              html`
-                                <span class="permission-description">
-                                  ${permissionDescription(context, permission)}
-                                </span>
-                              `
-                            }
-                          </span>
-                          <code class="code permission-code">${permission}</code>
-                        </li>
+                  <div class="permission-groups">
+                    ${groupedPermissions(granted).map(
+                      ({ group, permissions }) => html`
+                        <div class="choice-group">
+                          <p class="choice-group-heading">${t(`roles.permissionGroups.${group}`)}</p>
+                          <ul class="permission-list">
+                            ${permissions.map(
+                              (permission) => html`
+                                <li class="permission-item">
+                                  <span class="permission-text">
+                                    <span class="permission-name">${t(`roles.permissionNames.${permission}`)}</span>
+                                    ${
+                                      permissionDescription(context, permission) !== undefined &&
+                                      html`
+                                        <span class="permission-description">
+                                          ${permissionDescription(context, permission)}
+                                        </span>
+                                      `
+                                    }
+                                  </span>
+                                  <code class="code permission-code">${permission}</code>
+                                </li>
+                              `,
+                            )}
+                          </ul>
+                        </div>
                       `,
                     )}
-                  </ul>
+                  </div>
                 `,
         })}
         ${mfaSection(context, role, canChangeMfa)} ${await membersSection(context, role, members)}
       `,
-      rail: roleRail(context, role, members),
+      rail: html`
+        <div class="record-rail">${roleRail(context, role, members)}</div>
+      `,
     }),
   });
 }
@@ -531,7 +561,7 @@ export const roleRoutes: readonly AppRoute[] = [
       const { store } = context.services;
       const [roles, counts] = await Promise.all([store.roles.list(), store.roles.memberCounts()]);
       const canWrite = context.permissions.has("roles:write");
-      const rows = roles.map((role) => {
+      const rows = rolesInOrder(roles).map((role) => {
         const look = roleLook(role);
         const description = roleDescription(context, role);
         return html`
@@ -554,12 +584,7 @@ export const roleRoutes: readonly AppRoute[] = [
               </div>
             </td>
             <td class="col-optional cell-nowrap hint">${permissionSummary(context, role)}</td>
-            <td class="cell-count">
-              <span class="member-count">
-                <i class="ic-phosphor-users" aria-hidden="true"></i>
-                ${counts.get(role.id) ?? 0}
-              </span>
-            </td>
+            <td class="cell-count member-count">${counts.get(role.id) ?? 0}</td>
             <td class="cell-chevron" aria-hidden="true"><i class="ic-phosphor-caret-right"></i></td>
           </tr>
         `;
@@ -685,7 +710,7 @@ export const roleRoutes: readonly AppRoute[] = [
           auditBy(context, requiresMfa ? "role.mfa_required" : "role.mfa_not_required", { type: "role", id: role.id }),
         );
       }
-      return redirect(`/admin/roles/${role.id}?done=saved`);
+      return redirect(`/admin/roles/${role.id}?done=saved#role-mfa`);
     },
   },
   {
@@ -733,7 +758,7 @@ export const roleRoutes: readonly AppRoute[] = [
           status: 409,
         });
       }
-      return redirect(`/admin/roles/${role.id}?done=saved`);
+      return redirect(`/admin/roles/${role.id}?done=saved#role-permissions`);
     }),
   },
   {

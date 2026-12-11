@@ -22,10 +22,6 @@
   border-radius: var(--radius-surface);
 }
 
-.account-hero + .alert {
-  margin-top: -1.25rem;
-}
-
 .account-hero-text {
   display: flex;
   flex-direction: column;
@@ -174,17 +170,32 @@
     justify-content: center;
   }
 
-  /* The alert's button goes under its text, which would otherwise be squeezed into a narrow column. */
-  .account > .alert {
-    flex-wrap: wrap;
+  /* A row's one action, such as "Sign out", stays on the row's line, as a phone's own settings keep it, rather
+     than wrapping under the text. */
+  .account .settings-row:not(.account-edit) {
+    flex-wrap: nowrap;
   }
 
-  .account > .alert > .alert-body {
-    flex: 1 1 calc(100% - 2rem);
+  .account .settings-row:not(.account-edit) > .settings-row-text {
+    flex-basis: auto;
   }
 
-  .account > .alert > .alert-action {
-    margin-inline-start: 1.875rem;
+  .account .settings-row:not(.account-edit) > .settings-row-end {
+    margin-inline-start: 0;
+  }
+
+  .account-facts {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .account-facts > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .account-facts > span + span::before {
+    content: none;
   }
 
   .account-edit {

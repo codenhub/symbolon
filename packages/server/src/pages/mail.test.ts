@@ -24,9 +24,34 @@ async function askForReset(browser: Browser, email: string): Promise<Response> {
   return browser.submit("/password/forgot", { email });
 }
 
+/**
+ * Opens an emailed link and posts its form, as {@link Browser.submit} does. A link no longer valid shows no form, so
+ * the CSRF token comes from another page, to check that posting it anyway is still refused.
+ */
+async function submitLink(
+  browser: Browser,
+  link: string,
+  fields: Record<string, string>,
+  action: string,
+): Promise<Response> {
+  const page = await (await browser.get(link)).text();
+  const csrf = page.includes('name="csrf"') ? csrfOf(page) : csrfOf(await (await browser.get("/login")).text());
+  return browser.post(action, { csrf, ...fields });
+}
+
+/** Opens a link and expects the page saying it is not valid, with no form to fill in. */
+async function expectInvalidLink(browser: Browser, link: string, action: string): Promise<void> {
+  const response = await browser.get(link);
+  const page = await response.text();
+  expect(response.status).toBe(400);
+  expect(page).toContain("Link not valid");
+  expect(page).toContain(action);
+  expect(page).not.toContain("<form");
+}
+
 async function chooseFromLink(browser: Browser, link: string, password = NEW_PASSWORD): Promise<Response> {
   const token = new URL(link, ISSUER).searchParams.get("token") ?? "";
-  return browser.submit(link, { token, password, confirm: password }, "/password");
+  return submitLink(browser, link, { token, password, confirm: password }, "/password");
 }
 
 async function signedInUser(app: Instance, overrides = {}) {
@@ -75,7 +100,7 @@ describe("password reset", () => {
     expect(await (await browser.get("/login")).text()).toContain('href="/password/forgot"');
   });
 
-  it("shouldMailALinkThatSetsThePasswordAndConfirmsTheAddress", async () => {
+  it("shouldMailALinkThatSetsThePasswordAndConfirmsTheAddressOnlyOnSubmit_I5", async () => {
     const app = await instance();
     await setUpMail(app);
     const user = await addUser(app, { isEmailVerified: false });
@@ -90,7 +115,10 @@ describe("password reset", () => {
     const link = linkIn(app.mail[0]);
     expect(link.startsWith("/password?token=")).toBe(true);
     expect(app.mail[0]?.html).toContain(`href="${ISSUER}${link.replaceAll("&", "&amp;")}"`);
+    expect((await new Browser(app.handler).get(link)).status).toBe(200);
+    expect((await app.store.users.findById(user.id))?.user.isEmailVerified).toBe(false);
     expect((await chooseFromLink(browser, link)).status).toBe(200);
+    await expectInvalidLink(browser, link, "Send a new link");
     expect((await signIn(new Browser(app.handler), user.email, NEW_PASSWORD)).headers.get("Location")).toBe("/");
     expect((await app.store.users.findById(user.id))?.user.isEmailVerified).toBe(true);
     const actions = (await app.store.audit.list({ subjectId: user.id, limit: 10, offset: 0 })).items.map(
@@ -157,6 +185,7 @@ describe("password reset", () => {
 
     app.clock.now += RESET_LINK_SECONDS + 1;
 
+    await expectInvalidLink(browser, linkIn(app.mail[0]), "Send a new link");
     expect((await chooseFromLink(browser, linkIn(app.mail[0]))).status).toBe(400);
   });
 
@@ -215,7 +244,7 @@ describe("password reset", () => {
 });
 
 describe("email address", () => {
-  it("shouldChangeTheAddressOnlyOnceTheNewOneIsConfirmed", async () => {
+  it("shouldChangeTheAddressOnlyOnceTheFormIsSubmitted_I5", async () => {
     const app = await instance();
     await setUpMail(app);
     const { user, browser } = await signedInUser(app);
@@ -232,9 +261,10 @@ describe("email address", () => {
     expect((await app.store.users.findById(user.id))?.user.email).toBe("member@example.com");
     const token = new URL(link, ISSUER).searchParams.get("token") ?? "";
     const reader = new Browser(app.handler);
-    const done = await reader.submit(link, { token }, "/email/confirm");
+    const done = await submitLink(reader, link, { token }, "/email/confirm");
     expect(confirm.status).toBe(200);
     expect(done.status).toBe(200);
+    await expectInvalidLink(reader, link, "Go to your account");
     expect((await app.store.users.findById(user.id))?.user).toMatchObject({
       email: "new@example.com",
       isEmailVerified: true,
@@ -260,7 +290,7 @@ describe("email address", () => {
     await app.store.users.setPassword(user.id, await app.hasher.hash(NEW_PASSWORD), undefined, audit("user.updated"));
 
     const token = new URL(link, ISSUER).searchParams.get("token") ?? "";
-    const done = await new Browser(app.handler).submit(link, { token }, "/email/confirm");
+    const done = await submitLink(new Browser(app.handler), link, { token }, "/email/confirm");
 
     expect(done.status).toBe(400);
     expect((await app.store.users.findById(user.id))?.user.email).toBe("member@example.com");
@@ -288,8 +318,9 @@ describe("email address", () => {
     const first = linkIn(app.mail[0]);
     await app.store.users.update(user.id, { email: "other@example.com" }, START, audit("user.updated"));
 
+    await expectInvalidLink(new Browser(app.handler), first, "Go to your account");
     const token = new URL(first, ISSUER).searchParams.get("token") ?? "";
-    const response = await new Browser(app.handler).submit(first, { token }, "/email/confirm");
+    const response = await submitLink(new Browser(app.handler), first, { token }, "/email/confirm");
 
     expect(response.status).toBe(400);
     expect((await app.store.users.findById(user.id))?.user.email).toBe("other@example.com");
@@ -315,7 +346,7 @@ describe("email address", () => {
     const response = await browser.submit("/", {}, "/account/email/confirm");
     const link = linkIn(app.mail[0]);
     const token = new URL(link, ISSUER).searchParams.get("token") ?? "";
-    await browser.submit(link, { token }, "/email/confirm");
+    await submitLink(browser, link, { token }, "/email/confirm");
 
     expect(response.headers.get("Location")).toBe("/?done=confirmationSent");
     expect(app.mail[0]?.to).toBe(user.email);

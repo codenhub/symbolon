@@ -48,9 +48,11 @@ describe("lockup", () => {
 
     // Read from the source: the scripts project cannot import the server's modules, which resolve differently.
     const layout = readFileSync(join(import.meta.dirname, "../packages/server/src/pages/layout.ts"), "utf8");
-    const drawn = /LOGO = \{\s*viewBox: "([^"]+)",\s*mark:\s*"([^"]+)",\s*letters:\s*"([^"]+)",?\s*\}/.exec(layout);
+    const drawn = /LOGO = \{\s*viewBox: "([^"]+)",\s*mark:\s*"([^"]+)",\s*letters:\s*"([^"]+)"/.exec(layout);
 
     expect(drawn?.slice(1)).toEqual([`0 0 ${logo.width} ${logo.height}`, mark, letters]);
+    // The small mark the account button draws at 20 px.
+    expect(/smallMark:\s*"([^"]+)"/.exec(layout)?.[1]).toBe(markPath(MARKS.small, { x: 0, y: 0, size: 44 }));
   });
 
   it("sets the disc from the ascender to the baseline, each passed by the overshoot", () => {

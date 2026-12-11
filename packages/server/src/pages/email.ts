@@ -49,6 +49,7 @@ function changePage(
   return page(context, {
     title: t("emailChange.title"),
     description: t("emailChange.intro"),
+    lead: tile("ic-phosphor-envelope-simple", "blue", "lg"),
     place: "account",
     back: { href: "/", label: t("account.title") },
     status: state.status,
@@ -82,6 +83,7 @@ function invalidLinkPage(context: Context): Response {
     illustration: expired(),
     status: 400,
     isFocused: true,
+    hasSignOut: false,
     // The account page sends a new link.
     body: outcome(
       t("confirmEmail.invalid"),
@@ -93,6 +95,20 @@ function invalidLinkPage(context: Context): Response {
       `,
     ),
   });
+}
+
+// Whether a link could confirm or change an address now, by the checks its button makes, without spending it:
+// opening a link that cannot work says so at once. The token is too long to guess, so the answer tells nothing to
+// someone who does not already hold a link.
+async function isLiveLink(context: Context, token: string): Promise<boolean> {
+  const { store } = context.services;
+  const found = await store.oneTimeTokens.find(await sha256(token), "email_verification", context.now);
+  const sentTo = emailedTo(found?.data);
+  const owner = found?.userId === undefined ? undefined : await store.users.findById(found.userId);
+  if (owner === undefined || sentTo === undefined || owner.user.status === "disabled") {
+    return false;
+  }
+  return sentTo.from === undefined ? sentTo.email === owner.user.email : sentTo.from === owner.user.email;
 }
 
 // The end of a confirmation link, opened from an email by someone who may not be signed in.
@@ -244,7 +260,7 @@ export const emailRoutes: readonly AppRoute[] = [
     async handle(context) {
       const { t } = context;
       const token = context.url.searchParams.get("token") ?? "";
-      if (token === "" || token.length > MAX_TOKEN_LENGTH) {
+      if (token === "" || token.length > MAX_TOKEN_LENGTH || !(await isLiveLink(context, token))) {
         return invalidLinkPage(context);
       }
       // Confirmed by a button, not by opening the link: mail scanners open links.

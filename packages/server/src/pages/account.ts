@@ -18,13 +18,13 @@ import { isSessionLive, sessionLifetimes, type SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
-import { parseUserAgent } from "../web/user-agent";
+import { isBrowserName, isSystemName, parseUserAgent } from "../web/user-agent";
 import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { emptyConnectedApps, shieldCheck } from "./illustrations";
 import { avatar, errorPage, page } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
-import { alert, button, dialog, emptyState, section, settingsGroup, settingsRow, statusBadge, tile, toast } from "./ui";
+import { button, dialog, emptyState, section, settingsGroup, settingsRow, statusBadge, tile, toast } from "./ui";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
@@ -44,6 +44,8 @@ const NOTICES = [
   "invitationSent",
   "mfaEnabled",
 ] as const;
+
+type Notice = (typeof NOTICES)[number];
 
 const profileForm = searchParams(object({ name: string({ trim: true, max: MAX_NAME_LENGTH }) }));
 const passwordForm = searchParams(
@@ -75,12 +77,25 @@ function confirmButton(
     readonly icon?: string | undefined;
     /** The button's whole class list, written out so the stylesheet keeps it. */
     readonly classes: string;
+    /** A longer accessible name, which starts with the label, for a button repeated on every row. */
+    readonly name?: string | undefined;
   },
 ): Html {
   return html`
     <form method="post" action="${options.action}">
       ${csrfField(context)}
-      <button class="${options.classes}" type="submit" data-dialog="${options.dialog}" aria-haspopup="dialog">
+      <button
+        class="${options.classes}"
+        type="submit"
+        data-dialog="${options.dialog}"
+        aria-haspopup="dialog"
+        ${
+          options.name !== undefined &&
+          html`
+            aria-label="${options.name}"
+          `
+        }
+      >
         ${
           options.icon !== undefined &&
           html`
@@ -110,14 +125,22 @@ function deviceOf(context: Context, session: Session): { readonly name: string; 
   return { name, icon };
 }
 
-/** A signed-in browser: what it is, where it signed in from and when it was last used, and a way to sign it out. */
-function deviceRow(context: Context, session: Session, index: number, isCurrent: boolean): Html {
+/**
+ * A signed-in browser: what it is, where it signed in from and when it was last used, and a way to sign it out. The
+ * row and its dialog come apart, so the group holds only rows and draws a line between each.
+ */
+function deviceRow(
+  context: Context,
+  session: Session,
+  index: number,
+  isCurrent: boolean,
+): { readonly row: Html; readonly dialog: Html | false } {
   const { t } = context;
   const { name, icon } = deviceOf(context, session);
   const dialogId = `end-session-${index}`;
   const action = `/account/sessions/${session.id}/end`;
-  return html`
-    ${settingsRow({
+  return {
+    row: settingsRow({
       icon,
       tone: isCurrent ? "blue" : "neutral",
       title: html`
@@ -141,20 +164,64 @@ function deviceRow(context: Context, session: Session, index: number, isCurrent:
             action,
             dialog: dialogId,
             label: t("account.endSession"),
-            classes: "btn secondary sm",
+            name: t("account.endSessionOf", { device: name }),
+            icon: "ic-phosphor-sign-out",
+            classes: "btn secondary ghost sm",
           }),
-    })}
-    ${
+    }),
+    dialog:
       !isCurrent &&
       dialog(context, {
+        intent: "destructive",
         id: dialogId,
         title: t("account.endSessionTitle", { device: name }),
         description: t("account.endSessionText"),
         action,
         actions: button({ label: t("account.endSession"), kind: "destructive", type: "submit" }),
-      })
+      }),
+  };
+}
+
+/**
+ * A browser's name from the query a sign-out redirects with, such as "Chrome on macOS". Only names the user-agent
+ * parser gives are taken, so a link cannot make the notice say something of its own.
+ */
+function namedDevice(context: Context): string | undefined {
+  const { searchParams } = context.url;
+  const browser = searchParams.get("browser") ?? undefined;
+  const os = searchParams.get("os") ?? undefined;
+  const knownBrowser = browser !== undefined && isBrowserName(browser) ? browser : undefined;
+  const knownOs = os !== undefined && isSystemName(os) ? os : undefined;
+  return knownBrowser !== undefined && knownOs !== undefined
+    ? context.t("account.deviceOn", { browser: knownBrowser, os: knownOs })
+    : (knownBrowser ?? knownOs);
+}
+
+/**
+ * What a notice says, naming what changed when the page can tell: the device signed out, the app that lost access,
+ * or the address a link went to. An app is named only when it is registered, for the same reason as a device.
+ */
+function noticeText(
+  context: Context,
+  notice: Notice,
+  apps: readonly { readonly clientId: string; readonly name: string }[],
+): string {
+  const { t } = context;
+  switch (notice) {
+    case "sessionEnded": {
+      const device = namedDevice(context);
+      return device === undefined ? t("account.notice.sessionEnded") : t("account.notice.sessionEndedOn", { device });
     }
-  `;
+    case "appRemoved": {
+      const clientId = context.url.searchParams.get("app");
+      const app = apps.find((one) => one.clientId === clientId);
+      return app === undefined ? t("account.notice.appRemoved") : t("account.notice.appRemovedFrom", { app: app.name });
+    }
+    case "confirmationSent":
+      return t("account.notice.confirmationSent", { email: me(context).user.email });
+    default:
+      return t(`account.notice.${notice}`);
+  }
 }
 
 const SHORT_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
@@ -172,32 +239,42 @@ function accessSummary(context: Context, scopes: readonly string[]): string {
   return words.map((word, index) => (index === 0 ? word : word.toLocaleLowerCase(context.locale))).join(", ");
 }
 
-/** An app the user let in: what it may see, since when, and a way to take that back. */
-function appRow(context: Context, consent: Consent, name: string, index: number): Html {
+/** An app the user let in: what it may see, since when, and a way to take that back; the row and its dialog apart. */
+function appRow(
+  context: Context,
+  consent: Consent,
+  name: string,
+  index: number,
+): { readonly row: Html; readonly dialog: Html } {
   const { t } = context;
   const dialogId = `remove-app-${index}`;
   const action = `/account/apps/${consent.clientId}/remove`;
   const scopes = consent.scopes.map((scope) => describeScope(context, scope));
-  return html`
-    <div class="settings-row">
-      <span class="account-app-tile">${avatar(consent.clientId, name)}</span>
-      <span class="settings-row-text">
-        <span class="settings-row-title">${name}</span>
-        <span class="settings-row-description account-facts">
-          <span>${accessSummary(context, consent.scopes)}</span>
-          <span>${t("account.connectedAt")} ${time(context, consent.createdAt)}</span>
+  return {
+    row: html`
+      <div class="settings-row">
+        <span class="account-app-tile">${avatar(consent.clientId, name)}</span>
+        <span class="settings-row-text">
+          <span class="settings-row-title">${name}</span>
+          <span class="settings-row-description account-facts">
+            <span>${accessSummary(context, consent.scopes)}</span>
+            <span>${t("account.connectedAt")} ${time(context, consent.createdAt)}</span>
+          </span>
         </span>
-      </span>
-      <span class="settings-row-end">
-        ${confirmButton(context, {
-          action,
-          dialog: dialogId,
-          label: t("account.removeApp"),
-          classes: "btn destructive ghost edged sm",
-        })}
-      </span>
-    </div>
-    ${dialog(context, {
+        <span class="settings-row-end">
+          ${confirmButton(context, {
+            action,
+            dialog: dialogId,
+            label: t("account.removeAppShort"),
+            name: t("account.removeAppOf", { app: name }),
+            icon: "ic-phosphor-link-break",
+            classes: "btn secondary ghost sm",
+          })}
+        </span>
+      </div>
+    `,
+    dialog: dialog(context, {
+      intent: "destructive",
       id: dialogId,
       title: t("account.removeAppTitle", { app: name }),
       description: t("account.removeAppText", { app: name }),
@@ -218,8 +295,8 @@ function appRow(context: Context, consent: Consent, name: string, index: number)
         </div>
       `,
       actions: button({ label: t("account.removeApp"), kind: "destructive", type: "submit" }),
-    })}
-  `;
+    }),
+  };
 }
 
 async function accountPage(context: Context, state: { errors?: FieldErrors; status?: number } = {}): Promise<Response> {
@@ -260,21 +337,6 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         </p>
       </div>
     </div>
-    ${
-      !user.isEmailVerified &&
-      settings !== undefined &&
-      alert({
-        intent: "warning",
-        title: t("account.confirmTitle"),
-        text: t("account.confirmText"),
-        action: html`
-          <form method="post" action="/account/email/confirm">
-            ${csrfField(context)}
-            <button class="btn secondary sm" type="submit">${t("account.sendConfirmation")}</button>
-          </form>
-        `,
-      })
-    }
   `;
 
   const nameValue = context.form.get("name") ?? user.name;
@@ -337,11 +399,34 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     href: settings === undefined ? undefined : "/account/email",
   });
 
+  // An address not confirmed yet gets a quiet row under it with the way to confirm it; the badge says the rest.
+  const confirmRow =
+    !user.isEmailVerified &&
+    settings !== undefined &&
+    settingsRow({
+      icon: "ic-phosphor-envelope-simple-open",
+      tone: "amber",
+      title: t("account.confirmTitle"),
+      description: t("account.confirmText"),
+      end: html`
+        <form method="post" action="/account/email/confirm">
+          ${csrfField(context)}
+          ${button({
+            label: t("account.sendConfirmation"),
+            icon: "ic-phosphor-paper-plane-tilt",
+            kind: "ghost",
+            size: "sm",
+            type: "submit",
+          })}
+        </form>
+      `,
+    });
+
   const personal = section({
     id: "account-personal",
     title: t("account.personal"),
     body: html`
-      ${settingsGroup([nameRow, emailRow])} ${nameDialog}
+      ${settingsGroup([nameRow, emailRow, ...(confirmRow === false ? [] : [confirmRow])])} ${nameDialog}
     `,
   });
 
@@ -411,6 +496,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         hasMfa &&
         !isRequired &&
         dialog(context, {
+          intent: "destructive",
           id: "turn-off-mfa",
           title: t("account.turnOffTitle"),
           description: t("account.turnOffText"),
@@ -421,11 +507,12 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
       ${
         hasMfa &&
         dialog(context, {
+          intent: "destructive",
           id: "new-codes",
           title: t("account.newCodesTitle"),
           description: t("account.newCodesText"),
           action: "/account/mfa/recovery-codes",
-          actions: button({ label: t("account.newCodesShort"), kind: "primary", type: "submit" }),
+          actions: button({ label: t("account.newCodesShort"), kind: "destructive", type: "submit" }),
         })
       }
     `,
@@ -454,6 +541,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     // This device first, then the most recently used.
     .toSorted((a, b) => Number(b.id === current.id) - Number(a.id === current.id) || b.lastSeenAt - a.lastSeenAt);
   const others = live.filter((session) => session.id !== current.id);
+  const deviceRows = live.map((session, index) => deviceRow(context, session, index, session.id === current.id));
   const devices = section({
     id: "account-sessions",
     title: t("account.sessions"),
@@ -468,9 +556,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
             classes: "btn secondary sm",
           }),
     body: html`
-      <div class="settings-group">
-        ${live.map((session, index) => deviceRow(context, session, index, session.id === current.id))}
-      </div>
+      ${settingsGroup(deviceRows.map((device) => device.row))} ${deviceRows.map((device) => device.dialog)}
       ${
         others.length === 0 &&
         html`
@@ -483,6 +569,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
       ${
         others.length > 0 &&
         dialog(context, {
+          intent: "destructive",
           id: "end-others",
           title: t("account.endOthersTitle"),
           description: t("account.endOthersText", { count: others.length }),
@@ -494,6 +581,9 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   });
 
   const names = new Map(apps.map((app) => [app.clientId, app.name]));
+  const appRows = consents.map((consent, index) =>
+    appRow(context, consent, names.get(consent.clientId) ?? consent.clientId, index),
+  );
   const connected = section({
     id: "account-apps",
     title: t("account.apps"),
@@ -506,11 +596,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
             isCompact: true,
           })
         : html`
-            <div class="settings-group">
-              ${consents.map((consent, index) =>
-                appRow(context, consent, names.get(consent.clientId) ?? consent.clientId, index),
-              )}
-            </div>
+            ${settingsGroup(appRows.map((app) => app.row))} ${appRows.map((app) => app.dialog)}
           `,
   });
 
@@ -542,6 +628,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         }),
       ])}
       ${dialog(context, {
+        intent: "destructive",
         id: "delete-account",
         title: t("account.deleteDialogTitle"),
         description: t("deleteAccount.intro"),
@@ -576,7 +663,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     place: "account",
     status: state.status,
     body: html`
-      ${notice !== undefined && toast(context, { intent: "success", text: t(`account.notice.${notice}`) })}
+      ${notice !== undefined && toast(context, { intent: "success", text: noticeText(context, notice, apps) })}
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
       <div class="account">${hero} ${personal} ${security} ${invite} ${devices} ${connected} ${privacy} ${danger}</div>
     `,
@@ -662,11 +749,10 @@ function codesPage(context: Context, codes: readonly string[], back = "/"): Resp
     illustration: shieldCheck(),
     place: "account",
     back: { href: "/", label: t("account.title") },
+    // The codes stand in their own panel, with the way back under them, not in a second panel around it.
     body: html`
-      <div class="form-panel">
-        ${recoveryCodeList(context, codes)}
-        <div class="form-actions"><a class="btn primary" href="${back}">${t("account.back")}</a></div>
-      </div>
+      ${recoveryCodeList(context, codes)}
+      <div class="form-actions"><a class="btn primary" href="${back}">${t("account.back")}</a></div>
     `,
   });
   // Shown once: neither the browser nor anything between may keep them.
@@ -861,7 +947,16 @@ export const accountRoutes: readonly AppRoute[] = [
       await endingSessions(context, user.id, [session.id], () =>
         store.sessions.delete(session.id, auditBy(context, "session.ended", { type: "session", id: session.id })),
       );
-      return redirect("/?done=sessionEnded");
+      // The notice names the browser, by the names the parser gives, which the page checks again.
+      const { browser, os } = parseUserAgent(session.userAgent);
+      const query = new URLSearchParams({ done: "sessionEnded" });
+      if (browser !== undefined) {
+        query.set("browser", browser);
+      }
+      if (os !== undefined) {
+        query.set("os", os);
+      }
+      return redirect(`/?${query.toString()}`);
     },
   },
   {
@@ -902,7 +997,7 @@ export const accountRoutes: readonly AppRoute[] = [
         clientId,
         auditBy(context, "consent.revoked", { type: "user", id: user.id }, { clientId }),
       );
-      return redirect("/?done=appRemoved");
+      return redirect(`/?${new URLSearchParams({ done: "appRemoved", app: clientId }).toString()}`);
     },
   },
 ];
