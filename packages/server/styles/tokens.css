@@ -67,7 +67,8 @@
   --sidebar-width: 15rem;
   /* The bar a narrow window shows in place of the sidebar. */
   --topbar-height: 3.5rem;
-  /* Red text and outlines that read on the frame in both themes; the package's strong shade is near black in light. */
+  /* Workaround for codenhub/codenhub#959: the package's strong destructive shade is near black in light, so red text
+     and outlines that must read as red in both themes use this. */
   --danger-ink: light-dark(var(--color-rose-700), var(--color-rose-300));
   /* The line around a checkbox, radio or switch at rest: 3:1 or more against the field it sits on, in both themes,
      once the package draws it at its resting strength. */
