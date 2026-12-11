@@ -690,22 +690,30 @@ export function errorPage(
   const illustration =
     options?.illustration ??
     (isExpired ? expired() : status === 404 ? notFound() : status === 403 ? forbidden() : errorIllustration());
-  // "/" is the account for someone signed in, and sends anyone else to sign in.
+  // "/" is the account for someone signed in, and sends anyone else to sign in. A path no route matches is answered
+  // before the session is read, so its page cannot tell, and offers the start page to both.
   const actions =
     options?.actions ??
-    (context.signedIn === undefined
+    (status === 404 && context.signedIn === undefined
       ? html`
-          <a class="btn primary" href="/login">
-            <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
-            <span>${t("error.signIn")}</span>
+          <a class="btn primary" href="/">
+            <i class="btn-icon ic-phosphor-house" aria-hidden="true"></i>
+            <span>${t("error.home")}</span>
           </a>
         `
-      : html`
-          <a class="btn secondary" href="/">
-            <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
-            <span>${t("error.account")}</span>
-          </a>
-        `);
+      : context.signedIn === undefined
+        ? html`
+            <a class="btn primary" href="/login">
+              <i class="btn-icon ic-phosphor-sign-in" aria-hidden="true"></i>
+              <span>${t("error.signIn")}</span>
+            </a>
+          `
+        : html`
+            <a class="btn secondary" href="/">
+              <i class="btn-icon ic-phosphor-user-circle" aria-hidden="true"></i>
+              <span>${t("error.account")}</span>
+            </a>
+          `);
   return page(context, {
     title: heading,
     illustration,

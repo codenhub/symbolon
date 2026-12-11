@@ -1037,10 +1037,13 @@ export function copyButton(context: Context, text: string, options?: { readonly 
         <i class="ic-phosphor-check"></i>
       </span>
       ${
-        !isIconOnly &&
-        html`
-          <span>${context.t("common.copy")}</span>
-        `
+        isIconOnly
+          ? html`
+              <span class="copy-label" aria-hidden="true">${context.t("common.copy")}</span>
+            `
+          : html`
+              <span>${context.t("common.copy")}</span>
+            `
       }
     </button>
   `;

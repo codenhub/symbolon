@@ -65,6 +65,9 @@ const heading = document.getElementById(fragment);
 if (heading?.matches("h2.section-title") === true) {
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
+} else {
+  // A form sent back with mistakes starts at the first field to fix, so keyboard and screen reader users hear it.
+  document.querySelector<HTMLElement>("main [aria-invalid='true']")?.focus();
 }
 
 // A result of a POST can name the page to GET on reload while keeping this response on screen.

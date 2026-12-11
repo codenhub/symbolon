@@ -230,15 +230,7 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
     back: isNew ? { href: "/admin/users", label: t("users.title") } : { href: `/admin/users/${user.id}`, label: name },
     isWide: false,
     body: html`
-      <div
-        class="result"
-        ${
-          isNew &&
-          html`
-            data-replace-url="/admin/users/${user.id}"
-          `
-        }
-      >
+      <div class="result" data-replace-url="/admin/users/${user.id}">
         <div class="result-panel">
           <div class="field">
             <label class="label" for="field-link">${t("users.link")}</label>

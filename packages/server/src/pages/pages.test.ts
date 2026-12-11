@@ -388,7 +388,10 @@ describe("pages", () => {
     const signedIn = await forbidden.text();
 
     expect(signedOut).toContain('class="ill');
-    expect(signedOut).toMatch(/<a class="btn primary" href="\/login">[\s\S]*?Sign in/);
+    // Read before the session, an unknown address offers the start page, which signs in whoever is signed out.
+    expect(signedOut).toMatch(/<a class="btn primary" href="\/">[\s\S]*?Go to the start page/);
+    expect(await (await member.get("/no-such-page")).text()).not.toContain('href="/login"');
+    expect(await (await anonymous.get("/logout")).text()).toMatch(/<a class="btn primary" href="\/login">/);
     expect(forbidden.status).toBe(403);
     expect(signedIn).toMatch(/<a class="btn secondary" href="\/">[\s\S]*?Go to your account/);
   });

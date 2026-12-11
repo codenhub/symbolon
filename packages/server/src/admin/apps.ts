@@ -754,15 +754,7 @@ async function secretPage(
     back: { href: "/admin/apps", label: t("apps.title") },
     isWide: false,
     body: html`
-      <div
-        class="form-panel secret-panel"
-        ${
-          isNew &&
-          html`
-            data-replace-url="${detail}"
-          `
-        }
-      >
+      <div class="form-panel secret-panel" data-replace-url="${detail}">
         ${alert({
           intent: "warning",
           id: "field-secret-once",

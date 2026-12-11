@@ -267,13 +267,10 @@
   }
 }
 
-/* Keep the current tab and the panel visible together on a phone, including without the script. */
+/* Without the script, the tabs wrap so the current one stays in view; with it, they scroll like every other tab bar,
+   centered on the current tab. */
 @media (width < 48rem) {
-  .app-detail-tabs .tabs {
-    flex-wrap: wrap;
-  }
-
-  .app-detail-tabs .tab-indicator {
+  .app-detail-tabs .tabs:not([data-scroll-tabs]) .tab-indicator {
     bottom: 0;
   }
 }
@@ -526,17 +523,6 @@
 
 .app-form-actions {
   justify-content: flex-start;
-}
-
-@media (width < 48rem) {
-  .secret-panel .copy-input > .btn.copy {
-    width: auto;
-    padding-inline: 0.625rem;
-  }
-
-  .secret-panel .copy-input > .btn.copy::after {
-    content: attr(aria-label) / "";
-  }
 }
 
 .secret-panel > .alert {

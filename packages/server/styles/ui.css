@@ -1052,11 +1052,28 @@
   height: var(--control-height);
 }
 
+.copy-label {
+  display: none;
+}
+
+/* On a phone the field takes the whole row and the button, named, goes under it: a square icon beside a secret
+   leaves too little of the value showing. */
 @media (width < 48rem) {
+  .copy-input {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
   .copy-input > .btn.copy {
-    width: 2.75rem;
+    width: 100%;
     min-height: 2.75rem;
     height: 2.75rem;
+    aspect-ratio: auto;
+    padding-inline: 0.75rem;
+  }
+
+  .copy-input > .btn.copy > .copy-label {
+    display: inline;
   }
 }
 
@@ -1071,6 +1088,11 @@
   font-weight: 600;
   letter-spacing: -0.009em;
   color: var(--color-text-strong);
+}
+
+/* The heading a save returns to takes focus for screen readers; it is not a control, so it shows no ring. */
+.section-title[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .section-title > [class*="ic-"] {
