@@ -49,8 +49,13 @@
 
 /* The heading names the task, centered over the form like the brand above it. */
 .sheet .page-header {
-  justify-content: center;
+  align-items: center;
   text-align: center;
+}
+
+.sheet .page-header-main,
+.sheet .page-title-line {
+  justify-content: center;
 }
 
 .sheet .page-header-text {
@@ -72,6 +77,12 @@
 
 .sheet .page-body {
   gap: 1.25rem;
+}
+
+/* A page led by an illustration, such as an error, reads as one centered message. */
+.sheet:has(.page-illustration) .page-body > .text-body {
+  text-align: center;
+  text-wrap: pretty;
 }
 
 /* In the sheet a form's main action spans its width, and so does every action of `.form-actions.fill`. */

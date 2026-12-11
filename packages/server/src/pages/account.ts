@@ -23,6 +23,7 @@ import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { errorPage, firstCharacter, group, page, row } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
+import { toast } from "./ui";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
@@ -324,17 +325,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     place: "account",
     status: state.status,
     body: html`
-      ${
-        notice !== undefined &&
-        html`
-          <div role="status">
-            <p class="alert success">
-              <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
-              ${t(`account.notice.${notice}`)}
-            </p>
-          </div>
-        `
-      }
+      ${notice !== undefined && toast(context, { intent: "success", text: t(`account.notice.${notice}`) })}
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)} ${profile} ${security}
       ${sessionList} ${appList} ${data} ${danger}
     `,

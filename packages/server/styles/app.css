@@ -54,49 +54,87 @@
 
 /* ---- The app layout ------------------------------------------------------------------------------------------ */
 
+/* The dashboard: the sidebar on the window's ground, the frame beside it. A narrow window trades the sidebar for a
+   bar along the top whose menu button opens the navigation as a sheet. An account with no dashboard section has no
+   sidebar: the bar along the top at every width, over the frame. */
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-areas: "sidebar frame";
   min-height: 100dvh;
+}
+
+.shell.shell-solo {
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "topbar" "frame";
+}
+
+.topbar {
+  display: none;
+  grid-area: topbar;
+  gap: 0.25rem;
+  align-items: center;
+  height: var(--topbar-height);
+  padding: 0 0.75rem;
+}
+
+.shell-solo > .topbar {
+  display: flex;
+  padding-inline: 1.25rem 0.875rem;
+}
+
+.topbar > .brand {
+  padding: 0.25rem 0.25rem 0;
+}
+
+/* The avatar that opens the account menu, at the bar's end. */
+.avatar-button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-inline-start: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.avatar-button:hover,
+.avatar-button:has(+ :popover-open),
+.avatar-button[aria-expanded="true"] {
+  background: var(--selected);
 }
 
 .sidebar {
   position: sticky;
   top: 0;
   display: flex;
+  grid-area: sidebar;
   flex-direction: column;
-  gap: 1.25rem;
   height: 100dvh;
-  padding: 0.875rem 0.625rem 0.75rem;
+  padding: 0.5rem 0.5rem 0.75rem;
   overflow-y: auto;
-}
-
-.sidebar-top {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-}
-
-.sidebar-top > .brand {
-  padding: 0.25rem 0.5rem;
 }
 
 /* The button that opens the navigation in a narrow window. */
 .menu-button {
-  display: none;
+  --ic-size: 1.25rem;
+  color: var(--color-text);
 }
 
-/* The navigation and who is signed in. A popover, so a narrow window opens it from the menu button without a
-   script; a wide one shows it in place, in the flow, whatever the browser's popover style. */
+/* The navigation. A popover, so a narrow window opens it from the menu button without a script; a wide one shows it
+   in place, in the flow, whatever the browser's popover style. */
 .sidebar-menu {
   position: static;
   inset: auto;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.125rem;
   width: auto;
   height: auto;
   margin: 0;
@@ -107,10 +145,104 @@
   border: 0;
 }
 
+/* The instance and who is signed in, at the top of the sidebar: it opens the account menu. */
+.account-button {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-strong);
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.account-button:hover,
+.account-button[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.account-button > .brand-logotype {
+  height: 2rem;
+  margin-inline-end: auto;
+}
+
+.account-button-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-button-caret {
+  --ic-size: 0.875rem;
+  color: var(--faint);
+}
+
+.account-button > .avatar {
+  margin-inline-start: 0.125rem;
+}
+
+.brand-logo.brand-logo-sm {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+}
+
+/* The account menu: who is signed in, their account, signing out. */
+.account-menu {
+  width: 15rem;
+}
+
+.account-menu-header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.account-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25rem;
+}
+
+.account-menu-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-name {
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.account-menu-email {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
 .nav {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .nav-group {
@@ -123,7 +255,7 @@
 }
 
 .nav-heading {
-  padding: 0 0.625rem 0.25rem;
+  padding: 0 0.5rem 0.125rem;
   font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -131,12 +263,13 @@
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   gap: 0.625rem;
   align-items: center;
   width: 100%;
   min-height: 2rem;
-  padding: 0.3125rem 0.625rem;
+  padding: 0.3125rem 0.5rem;
   font: inherit;
   font-weight: 500;
   color: var(--muted);
@@ -151,8 +284,8 @@
     color var(--motion-duration-fast) var(--motion-ease);
 }
 
-.nav-item > [class^="ic-"] {
-  --ic-size: 1.0625rem;
+.nav-item > [class*="ic-"] {
+  --ic-size: 1rem;
 }
 
 .nav-item:hover {
@@ -162,46 +295,26 @@
 
 .nav-item[aria-current] {
   color: var(--color-text-strong);
-  background: var(--selected);
 }
 
-.sidebar-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-top: auto;
+.nav-item[aria-current] > [class*="ic-"] {
+  color: var(--color-primary-strong);
 }
 
-.me {
-  display: flex;
-  gap: 0.625rem;
-  align-items: center;
-  padding: 0.375rem 0.625rem;
-  min-width: 0;
+/* The current section's pill, behind its label; it slides to the next section when the page changes. */
+.nav-pill {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--frame);
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 30%));
 }
 
-.me-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25rem;
-}
-
-.me-text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.me-text > :first-child {
-  font-weight: 500;
-  color: var(--color-text-strong);
-}
-
-.me-text > :last-child:not(:first-child) {
-  font-size: 0.75rem;
-  letter-spacing: 0;
-  color: var(--faint);
+.nav-item:has(> .nav-pill) {
+  isolation: isolate;
 }
 
 .avatar {
@@ -219,11 +332,16 @@
 }
 
 .frame {
+  grid-area: frame;
   min-width: 0;
   margin: 0.5rem 0.5rem 0.5rem 0;
   background: var(--frame);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
+}
+
+.shell-solo > .frame {
+  margin: 0 0.5rem 0.5rem;
 }
 
 .frame-content {
@@ -233,7 +351,7 @@
   width: 100%;
   max-width: 68rem;
   margin-inline: auto;
-  padding: 2.75rem clamp(1rem, 4vw, 3rem) 4rem;
+  padding: 2.5rem clamp(1rem, 4vw, 3rem) 4rem;
 }
 
 /* A reading column, for every page but listings. */
@@ -241,12 +359,36 @@
   max-width: 46rem;
 }
 
+/* ---- The page's heading -------------------------------------------------------------------------------------- */
+
+/* The way back, then the heading line: a lead such as an avatar, the title with its count or badge and the line
+   under it, the actions at the end. Then the page's tabs and its toolbar. */
 .page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.page-header-main {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem 1.5rem;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
+}
+
+.page-header-lead {
+  display: flex;
+  flex: none;
+}
+
+.page-header-main:has(> .page-header-lead) {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+.page-header-main:has(> .page-header-lead) > .page-header-text {
+  flex: 1;
 }
 
 .page-header-text {
@@ -256,17 +398,48 @@
   min-width: 0;
 }
 
+.page-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  align-items: center;
+  min-width: 0;
+}
+
 .page-header-text > .hint {
   font-size: 0.875rem;
+  line-height: 1.375rem;
   letter-spacing: -0.006em;
   max-width: 42rem;
 }
 
+.title-count {
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--selected);
+  border-radius: 999px;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.page-header-main:has(> .page-header-lead) > .page-actions {
+  align-self: flex-start;
+}
+
+/* On a focused page, a link back above the heading. */
 .crumb {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  margin-bottom: 0.375rem;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted);
@@ -278,13 +451,21 @@
   color: var(--color-text);
 }
 
+.page-header > .tabs {
+  margin-top: 0.5rem;
+}
+
+.page-header > .toolbar {
+  margin-top: 0.25rem;
+}
+
 .page-body {
   display: flex;
   flex-direction: column;
   gap: 2rem;
 }
 
-/* A toolbar above a listing: filters at the start, the count at the end. */
+/* A toolbar above a listing: search and filters at the start, the count at the end. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -302,78 +483,71 @@
   width: auto;
 }
 
-/* A narrow window: the sidebar becomes a bar above the frame, with the brand and a menu button that opens the
-   navigation as a sheet from the top. */
+/* A narrow window: a bar along the top with the menu button, the brand and the avatar; the navigation opens from
+   the start as a sheet. */
 @media (width < 48rem) {
-  /* Controls a finger can hit, tall enough for the 16 px text that keeps iOS from zooming. */
-  .compact {
-    --control-height: 2.5rem;
-  }
-
-  /* The bar keeps its height on a short page; the frame takes the rest of the window. */
   .shell {
     grid-template-rows: auto 1fr;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "topbar" "frame";
+  }
+
+  .topbar,
+  .shell-solo > .topbar {
+    display: flex;
+    padding: 0 0.5rem;
+  }
+
+  .shell-solo > .topbar {
+    padding-inline-start: 0.875rem;
   }
 
   .sidebar {
-    z-index: 1;
-    justify-content: center;
-    height: var(--topbar-height);
-    padding: 0 0.5rem 0 0.75rem;
-    overflow: visible;
-    background: var(--chrome);
+    position: static;
+    display: contents;
   }
 
-  /* The logotype's descender hangs below its letters, so it sits a little low to look centered. */
-  .sidebar-top > .brand {
-    padding: 0.25rem 0 0;
-  }
-
-  .menu-button {
-    --ic-size: 1.25rem;
-    display: inline-flex;
-    color: var(--color-text);
+  /* The account button repeats the bar's brand and avatar. */
+  .account-button {
+    display: none;
   }
 
   .sidebar-menu {
     position: fixed;
-    inset: var(--topbar-height) 0 auto;
-    max-height: calc(100dvh - var(--topbar-height));
-    padding: 0.5rem 0.625rem 0.75rem;
+    inset: 0 auto 0 0;
+    width: min(18rem, calc(100vw - 3rem));
+    height: 100dvh;
+    max-height: none;
+    padding: 1rem 0.75rem;
     overflow-y: auto;
     background: var(--chrome);
-    border-bottom: 1px solid var(--line);
-    box-shadow: 0 12px 24px -12px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 60%));
+    border-inline-end: 1px solid var(--line);
+    box-shadow: 0 0 48px -8px light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 70%));
     transition:
-      opacity var(--motion-duration-normal) var(--motion-ease),
-      translate var(--motion-duration-normal) var(--motion-ease),
-      display var(--motion-duration-normal) allow-discrete,
-      overlay var(--motion-duration-normal) allow-discrete;
+      translate 260ms var(--motion-ease),
+      display 260ms allow-discrete,
+      overlay 260ms allow-discrete;
   }
 
   .sidebar-menu:not(:popover-open) {
     display: none;
-    opacity: 0;
-    translate: 0 -0.5rem;
+    translate: -100% 0;
     transition-timing-function: var(--motion-ease-in);
-    transition-duration: var(--motion-duration-fast);
+    transition-duration: 180ms;
   }
 
   @starting-style {
     .sidebar-menu:popover-open {
-      opacity: 0;
-      translate: 0 -0.5rem;
+      translate: -100% 0;
     }
   }
 
   .sidebar-menu::backdrop {
-    inset-block-start: var(--topbar-height);
-    background: light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 50%));
+    background: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 55%));
     transition:
-      opacity var(--motion-duration-normal) var(--motion-ease),
-      display var(--motion-duration-normal) allow-discrete,
-      overlay var(--motion-duration-normal) allow-discrete;
+      opacity 260ms var(--motion-ease),
+      display 260ms allow-discrete,
+      overlay 260ms allow-discrete;
   }
 
   .sidebar-menu:not(:popover-open)::backdrop {
@@ -386,7 +560,13 @@
     }
   }
 
-  .frame {
+  .nav-item {
+    min-height: 2.5rem;
+    font-size: 0.9375rem;
+  }
+
+  .frame,
+  .shell-solo > .frame {
     margin: 0;
     border-width: 1px 0 0;
     border-radius: 0.75rem 0.75rem 0 0;
@@ -394,7 +574,7 @@
 
   .frame-content {
     gap: 1.5rem;
-    padding-top: 1.75rem;
+    padding-top: 1.5rem;
   }
 
   .text-title {

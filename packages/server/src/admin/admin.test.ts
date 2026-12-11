@@ -92,7 +92,9 @@ describe("dashboard access", () => {
     expect(list).toMatch(/href="\/admin\/users"\s+aria-current="page"/);
     // The form belongs to the section, but the link opens the list, so it is not the current page.
     expect(form).toMatch(/href="\/admin\/users"\s+aria-current="true"/);
-    expect(form).not.toContain('aria-current="page"');
+    // No link is the current page; only the breadcrumb's last step, which is not a link, says so.
+    expect(form).not.toMatch(/href="[^"]*"\s+aria-current="page"/);
+    expect(form).toContain('<span aria-current="page">');
   });
 
   it("shouldShowWhetherTheEmailIsVerifiedToSomeoneWhoMayOnlyReadTheUser", async () => {

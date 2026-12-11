@@ -11,7 +11,7 @@ eachRuntime(() => {
 
     await signIn(page, owner);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
-    await expect(page.getByText(owner.email).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText(owner.email).first()).toBeVisible();
   });
 });

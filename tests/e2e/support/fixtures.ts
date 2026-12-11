@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { test as base, expect, type Browser, type Page } from "@playwright/test";
+import { test as base, expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 import { RUNTIMES, startInstance, type Instance, type Runtime } from "./instance";
 import { Mailbox } from "./mailbox";
@@ -68,7 +68,7 @@ export async function setUpOwner(page: Page, instance: Instance): Promise<Accoun
   await page.getByLabel("Password", { exact: true }).fill(owner.password);
   await page.getByLabel("Repeat the password").fill(owner.password);
   await page.getByRole("button", { name: "Create the owner account" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(accountMenuButton(page)).toBeVisible();
   return owner;
 }
 
@@ -93,12 +93,21 @@ export async function submit(page: Page, button: string): Promise<void> {
 export async function signIn(page: Page, account: Account): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await submit(page, "Sign in");
 }
 
-/** Signs out with the button every signed-in page shows. */
+/**
+ * The button that opens the account menu. The sidebar and the narrow-screen top bar each have one, and only one
+ * shows at a time.
+ */
+function accountMenuButton(page: Page): Locator {
+  return page.getByRole("button", { name: "Account menu" }).filter({ visible: true }).first();
+}
+
+/** Signs out from the account menu every signed-in page shows. */
 export async function signOut(page: Page): Promise<void> {
+  await accountMenuButton(page).click();
   await submit(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 }

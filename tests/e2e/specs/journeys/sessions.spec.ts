@@ -6,7 +6,7 @@ eachRuntime(() => {
     const owner = await setUpOwner(page, instance);
     const laptop = await newDevice(browser, instance);
     await signIn(laptop, owner);
-    await expect(laptop.getByRole("heading", { name: "Your account" })).toBeVisible();
+    await expect(laptop.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
 
     await page.goto("/");
     await page.getByRole("button", { name: "Sign out everywhere else" }).click();
@@ -16,7 +16,7 @@ eachRuntime(() => {
     await expect(laptop).toHaveURL(/\/login/);
     // The device that asked stays signed in.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
   });
 
   test("an admin ending a user's sessions signs the user out", async ({ page, browser, instance }) => {

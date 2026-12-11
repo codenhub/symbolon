@@ -3,6 +3,7 @@ import type { ValidationFailure } from "@codenhub/validation";
 import type { Context } from "../web/context";
 import { CSRF_FIELD } from "../web/csrf";
 import { html, type Html } from "../web/html";
+import { alert } from "./ui";
 
 /** The message each field shows, by field name. */
 export type FieldErrors = Readonly<Record<string, string>>;
@@ -147,29 +148,7 @@ export function field(options: FieldOptions): Html {
   `;
 }
 
-/**
- * A button that copies a text the page already shows, such as a key to type into an authenticator, exactly as given:
- * the page may show it grouped for reading. It shows only where the browser lets pages write to the clipboard.
- *
- * @param context - The request, for its language.
- * @param text - What it copies.
- * @returns The markup.
- */
-export function copyButton(context: Context, text: string): Html {
-  return html`
-    <button
-      class="btn secondary sm copy"
-      type="button"
-      data-copy="${text}"
-      data-copied-label="${context.t("common.copied")}"
-      hidden
-    >
-      <i class="ic-phosphor-copy" aria-hidden="true"></i>
-      <i class="ic-phosphor-check" aria-hidden="true"></i>
-      <span>${context.t("common.copy")}</span>
-    </button>
-  `;
-}
+export { copyButton } from "./ui";
 
 /**
  * A listing's search input, which `/` focuses from anywhere on the page, with the key shown at its end.
@@ -208,7 +187,7 @@ export function formAlert(message: string | undefined): Html {
   return message === undefined
     ? html``
     : html`
-        <div class="flash" role="alert"><p class="alert destructive">${message}</p></div>
+        <div class="flash" role="alert">${alert({ intent: "destructive", text: message })}</div>
       `;
 }
 
@@ -453,8 +432,8 @@ export function checkboxes(options: {
                 `
               }
             />
-            <span>
-              ${choice.label}
+            <span class="choice-text">
+              <span>${choice.label}</span>
               ${
                 choice.hint !== undefined &&
                 html`

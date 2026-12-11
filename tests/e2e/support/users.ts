@@ -28,6 +28,6 @@ export async function addUser(
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page.getByRole("heading", { name: "Password set" })).toBeVisible();
   await signIn(page, user);
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
   return { user, page };
 }

@@ -16,6 +16,11 @@ export const en = {
     capsLock: "Caps Lock is on",
     copy: "Copy",
     copied: "Copied",
+    accountMenu: "Account menu",
+    dismiss: "Dismiss",
+    close: "Close",
+    breadcrumb: "Breadcrumb",
+    moreActions: "More actions",
   },
   password: {
     tooShort: "Use at least {min, plural, one {# character} other {# characters}}.",

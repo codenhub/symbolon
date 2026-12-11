@@ -18,6 +18,11 @@ export const ptBR = {
     capsLock: "Caps Lock está ativado",
     copy: "Copiar",
     copied: "Copiado",
+    accountMenu: "Menu da conta",
+    dismiss: "Dispensar",
+    close: "Fechar",
+    breadcrumb: "Trilha de navegação",
+    moreActions: "Mais ações",
   },
   password: {
     tooShort: "Use pelo menos {min, plural, one {# caractere} other {# caracteres}}.",

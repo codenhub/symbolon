@@ -2,6 +2,7 @@ import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core
 
 import { formAlert } from "../pages/forms";
 import { errorPage, page, type PageOptions } from "../pages/layout";
+import { emptyState, toast } from "../pages/ui";
 
 export { avatar } from "../pages/layout";
 import type { SignedIn } from "../sessions";
@@ -54,6 +55,14 @@ export interface AdminPageOptions {
   readonly status?: number | undefined;
   /** An error about the whole form, above it. */
   readonly alert?: string | undefined;
+  /** How many records a listing holds, after the heading. */
+  readonly count?: PageOptions["count"];
+  /** What follows the heading on its line, such as a status badge. */
+  readonly badge?: PageOptions["badge"];
+  /** Views of the page under the heading. */
+  readonly tabs?: PageOptions["tabs"];
+  /** A listing's search and filters, under the heading. */
+  readonly toolbar?: PageOptions["toolbar"];
 }
 
 /**
@@ -115,20 +124,14 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
     actions: options.actions,
     back: options.back,
     status: options.status,
+    count: options.count,
+    badge: options.badge,
+    tabs: options.tabs,
+    toolbar: options.toolbar,
     place: options.section,
     isWide: options.isWide ?? true,
     body: html`
-      ${
-        notice !== undefined &&
-        html`
-          <div class="flash" role="status">
-            <p class="alert success">
-              <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
-              ${t(`notice.${notice}`)}
-            </p>
-          </div>
-        `
-      }
+      ${notice !== undefined && toast(context, { intent: "success", text: t(`notice.${notice}`) })}
       ${formAlert(options.alert)} ${options.body}
     `,
   });
@@ -242,10 +245,7 @@ export function table(
 ): Html {
   if (rows.length === 0) {
     return html`
-      <div class="empty">
-        <i class="ic-phosphor-tray" aria-hidden="true"></i>
-        <p class="text-body">${empty}</p>
-      </div>
+      ${emptyState({ icon: "ic-phosphor-tray", title: empty, isCompact: true })}
     `;
   }
   return html`

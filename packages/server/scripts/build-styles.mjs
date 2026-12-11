@@ -28,6 +28,7 @@ const STYLES = [
   "tokens.css",
   "base.css",
   "components.css",
+  "ui.css",
   "enhance.css",
   "app.css",
   "focus.css",

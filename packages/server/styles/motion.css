@@ -1,28 +1,160 @@
 /* ---- Motion -------------------------------------------------------------------------------------------------- */
 
-/* Short and only where it says something: a page change keeps what stays the same in place, and a message that
-   appears eases in. Hover and color changes take --motion-duration-fast where each component is styled. Under
-   reduced motion the package keeps opacity and color transitions only and cuts animations short, and there are no
-   page transitions. */
+/* Short and only where it says something. A page change keeps what stays the same in place and moves what changed:
+   the content rises into place, the current section's pill and the current tab's line slide to their new place, a
+   focused page's sheet changes shape. What appears, a message, a menu, a dialog, the narrow window's navigation,
+   eases in from where it comes from; what leaves goes faster. Hover and color changes take --motion-duration-fast
+   where each component is styled.
 
-/* A message that appears with the page, such as "Saved" or a form's error, rises 4 px into place. */
-.flash {
+   Under reduced motion nothing moves: what appears fades, and pages change without a transition. */
+
+/* ---- Entrances, under any preference: opacity always, movement only when motion is welcome ---------------------- */
+
+.flash,
+.toaster > .toast {
   transition:
     opacity var(--motion-duration-normal) var(--motion-ease),
     translate var(--motion-duration-normal) var(--motion-ease);
 }
 
 @starting-style {
-  .flash {
+  .flash,
+  .toaster > .toast {
     opacity: 0;
-    translate: 0 0.25rem;
   }
 }
 
-/* Moving between two pages of the instance cross-fades them. The focused layout's sheet morphs into the next one,
-   so signing in, entering a code and agreeing to an app read as one sheet changing; the brand stays put. In the
-   app the sidebar stays put and the page's content fades out, then rises 4 px into place. */
+/* A toast the script is closing. */
+.toaster > .toast[data-leaving] {
+  opacity: 0;
+  transition-duration: var(--motion-duration-fast);
+  transition-timing-function: var(--motion-ease-in);
+}
+
+.menu,
+.dialog,
+.dialog::backdrop {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease),
+    scale var(--motion-duration-fast) var(--motion-ease),
+    display var(--motion-duration-fast) allow-discrete,
+    overlay var(--motion-duration-fast) allow-discrete;
+}
+
+.menu:not(:popover-open),
+.dialog:not([open]),
+.dialog:not([open])::backdrop {
+  opacity: 0;
+}
+
+@starting-style {
+  .menu:popover-open,
+  .dialog[open],
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  /* A message rises 4 px into place; a toast slides up from the window's edge. */
+  @starting-style {
+    .flash {
+      translate: 0 0.25rem;
+    }
+
+    .toaster > .toast {
+      translate: 0 0.75rem;
+    }
+  }
+
+  .toaster > .toast[data-leaving] {
+    translate: 0.5rem 0;
+  }
+
+  /* A menu grows from the edge of its trigger. */
+  .menu {
+    transform-origin: top right;
+    transition-duration: 150ms;
+  }
+
+  .menu.menu-start,
+  .account-menu {
+    transform-origin: top left;
+  }
+
+  .menu:not(:popover-open) {
+    scale: 0.96;
+    transition-duration: 100ms;
+    transition-timing-function: var(--motion-ease-in);
+  }
+
+  @starting-style {
+    .menu:popover-open {
+      scale: 0.96;
+    }
+  }
+
+  /* A dialog grows a little as it fades in over its backdrop. */
+  .dialog {
+    transition-duration: var(--motion-duration-normal);
+  }
+
+  .dialog:not([open]) {
+    scale: 0.97;
+    transition-duration: var(--motion-duration-fast);
+    transition-timing-function: var(--motion-ease-in);
+  }
+
+  @starting-style {
+    .dialog[open] {
+      scale: 0.97;
+    }
+  }
+
+  /* ---- Micro-interactions ---- */
+
+  /* A button gives under the finger. */
+  .btn:active:not(:disabled, [aria-busy="true"]),
+  .account-button:active,
+  .avatar-button:active {
+    scale: 0.98;
+  }
+
+  .btn,
+  .account-button,
+  .avatar-button {
+    transition-property: background-color, border-color, color, box-shadow, opacity, scale;
+    transition-duration: var(--motion-duration-fast);
+  }
+
+  /* A row of a listing lights up under the pointer. */
+  .data-table tbody tr {
+    transition: background-color var(--motion-duration-fast) var(--motion-ease);
+  }
+
+  /* A drawing appears with its accent strokes drawing in, and a success check draws itself. */
+  .ill {
+    animation: ill-enter 320ms var(--motion-ease) both;
+  }
+
+  .ill .ill-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: ill-draw 450ms var(--motion-ease) 150ms forwards;
+  }
+
+  .ill .ill-draw.ill-draw-late {
+    animation-delay: 380ms;
+  }
+
+  .ill .ill-draw.ill-dash {
+    stroke-dasharray: 3 3.5;
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  /* ---- Page changes ---- */
+
   @view-transition {
     navigation: auto;
   }
@@ -35,12 +167,34 @@
     view-transition-name: brand;
   }
 
-  .sidebar {
+  .sidebar,
+  .topbar {
     view-transition-name: sidebar;
   }
 
+  .nav-pill {
+    view-transition-name: nav-pill;
+  }
+
   .frame-content {
-    view-transition-name: content;
+    view-transition-name: main-content;
+  }
+
+  .tab-indicator {
+    view-transition-name: tab-indicator;
+  }
+}
+
+@keyframes ill-enter {
+  from {
+    opacity: 0;
+    translate: 0 0.25rem;
+  }
+}
+
+@keyframes ill-draw {
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -61,9 +215,26 @@
   animation-timing-function: var(--motion-ease);
 }
 
+/* The pill and the tab's line morph from their old place to the new one. */
+::view-transition-group(nav-pill),
+::view-transition-group(tab-indicator) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--motion-ease);
+}
+
+::view-transition-old(nav-pill),
+::view-transition-old(tab-indicator) {
+  display: none;
+}
+
+::view-transition-new(nav-pill),
+::view-transition-new(tab-indicator) {
+  animation: none;
+}
+
 ::view-transition-group(brand),
 ::view-transition-group(sidebar),
-::view-transition-group(content),
+::view-transition-group(main-content),
 ::view-transition-new(brand),
 ::view-transition-new(sidebar) {
   animation: none;
@@ -74,12 +245,13 @@
   display: none;
 }
 
-::view-transition-old(content) {
+/* The old content fades out quickly, the new one rises 6 px into place. */
+::view-transition-old(main-content) {
   animation: view-fade-out 100ms var(--motion-ease-in) both;
 }
 
-::view-transition-new(content) {
-  animation: view-rise 200ms var(--motion-ease) 50ms both;
+::view-transition-new(main-content) {
+  animation: view-rise 200ms var(--motion-ease) 40ms both;
 }
 
 @keyframes view-fade-out {
@@ -91,6 +263,6 @@
 @keyframes view-rise {
   from {
     opacity: 0;
-    translate: 0 0.25rem;
+    translate: 0 6px;
   }
 }

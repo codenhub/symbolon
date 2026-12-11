@@ -34,7 +34,7 @@ eachRuntime(() => {
     await signIn(page, owner);
     await expect(page.getByText("The email or the password is wrong.")).toBeVisible();
     await signIn(page, { email: owner.email, password });
-    await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
 
     // The link works once.
     await page.goto(link);

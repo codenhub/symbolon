@@ -212,6 +212,224 @@ if (search !== null) {
   });
 }
 
+// ---- Toasts ------------------------------------------------------------------------------------------------------
+
+// News such as "Saved" is a banner at the top of the page without the script. With it, the message floats at the
+// corner of the window, says itself to screen readers, and closes after five seconds, or when the reader closes it;
+// the pointer or focus on it holds it open. The `done` parameter that asked for it leaves the address, so reloading
+// the page does not show it again.
+const toaster = document.querySelector<HTMLElement>("[data-toaster]");
+const TOAST_SECONDS = 5;
+
+function dismiss(toast: HTMLElement): void {
+  if (toast.dataset.leaving !== undefined) {
+    return;
+  }
+  toast.dataset.leaving = "";
+  const remove = (): void => {
+    toast.remove();
+  };
+  toast.addEventListener("transitionend", remove, { once: true });
+  // A transition that never runs, as with reduced motion and no change, still removes it.
+  setTimeout(remove, 400);
+}
+
+if (toaster !== null) {
+  for (const slot of document.querySelectorAll<HTMLElement>("[data-toast]")) {
+    const toast = slot.querySelector<HTMLElement>(".toast");
+    if (toast === null) {
+      continue;
+    }
+    slot.remove();
+    // The toaster is a live region from the start, so a toast added to it says itself once.
+    toaster.append(toast);
+    const close = toast.querySelector<HTMLButtonElement>("[data-toast-close]");
+    if (close !== null) {
+      close.hidden = false;
+      close.addEventListener("click", () => {
+        dismiss(toast);
+      });
+    }
+    let left = TOAST_SECONDS * 1000;
+    let started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      dismiss(toast);
+    }, left);
+    const hold = (): void => {
+      if (timer === undefined) {
+        return;
+      }
+      clearTimeout(timer);
+      timer = undefined;
+      left -= Date.now() - started;
+    };
+    const resume = (): void => {
+      if (timer !== undefined || toast.matches(":hover, :focus-within")) {
+        return;
+      }
+      started = Date.now();
+      timer = setTimeout(
+        () => {
+          dismiss(toast);
+        },
+        Math.max(left, 1500),
+      );
+    };
+    toast.addEventListener("pointerenter", hold);
+    toast.addEventListener("focusin", hold);
+    toast.addEventListener("pointerleave", resume);
+    toast.addEventListener("focusout", () => {
+      requestAnimationFrame(resume);
+    });
+  }
+  const address = new URL(location.href);
+  if (address.searchParams.has("done")) {
+    address.searchParams.delete("done");
+    history.replaceState(history.state, "", address);
+  }
+}
+
+// ---- Dialogs -----------------------------------------------------------------------------------------------------
+
+// A link with `data-dialog` leads to a page that does what the dialog does; with the script it opens the dialog in
+// place instead. Closing it, with its buttons, Escape or a click on the backdrop, returns focus to the link.
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const opener = event.target.closest<HTMLElement>("[data-dialog]");
+  if (opener !== null && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+    const dialog = document.getElementById(opener.dataset.dialog ?? "");
+    if (dialog instanceof HTMLDialogElement) {
+      event.preventDefault();
+      // A menu the link sat in closes first, so the dialog is not under it.
+      opener.closest<HTMLElement>("[popover]:popover-open")?.hidePopover();
+      dialog.showModal();
+      dialog.addEventListener(
+        "close",
+        () => {
+          opener.focus();
+        },
+        { once: true },
+      );
+      return;
+    }
+  }
+  const closer = event.target.closest("[data-dialog-close]");
+  if (closer !== null) {
+    closer.closest("dialog")?.close();
+    return;
+  }
+  // A click on the backdrop lands on the dialog itself, outside its panel.
+  if (event.target instanceof HTMLDialogElement && event.target.open) {
+    const box = event.target.getBoundingClientRect();
+    const isOutside =
+      event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    if (isOutside) {
+      event.target.close();
+    }
+  }
+});
+
+// ---- Menus -------------------------------------------------------------------------------------------------------
+
+// A menu is a popover the browser opens and closes. The script moves through its items with the arrow keys, and
+// where the browser cannot anchor a popover to its trigger, places it under the trigger itself.
+const canAnchor = CSS.supports("position-area", "block-end");
+let invoker: HTMLElement | undefined;
+
+document.addEventListener(
+  "click",
+  (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("[popovertarget]") : null;
+    if (trigger !== null) {
+      invoker = trigger;
+    }
+  },
+  { capture: true },
+);
+
+function menuItems(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>(".menu-item")].filter((item) => !item.hasAttribute("disabled"));
+}
+
+for (const menu of document.querySelectorAll<HTMLElement>("[data-menu]")) {
+  menu.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState !== "open" || canAnchor || invoker === undefined) {
+      return;
+    }
+    const box = invoker.getBoundingClientRect();
+    const isEnd = !menu.classList.contains("menu-start") && box.left > window.innerWidth / 2;
+    menu.style.setProperty("top", `${box.bottom}px`);
+    if (isEnd) {
+      menu.style.setProperty("right", `${window.innerWidth - box.right}px`);
+      menu.style.setProperty("left", "auto");
+    } else {
+      menu.style.setProperty("left", `${box.left}px`);
+      menu.style.setProperty("right", "auto");
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    const items = menuItems(menu);
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "ArrowDown"
+        ? items[(index + 1) % items.length]
+        : event.key === "ArrowUp"
+          ? items[(index - 1 + items.length) % items.length]
+          : event.key === "Home"
+            ? items[0]
+            : event.key === "End"
+              ? items.at(-1)
+              : undefined;
+    if (next !== undefined) {
+      event.preventDefault();
+      next.focus();
+    }
+  });
+}
+
+// Down from a menu's trigger goes into the menu, opening it.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowDown" || !(event.target instanceof HTMLElement)) {
+    return;
+  }
+  const menu = document.getElementById(event.target.getAttribute("popovertarget") ?? "");
+  if (menu === null || !menu.hasAttribute("data-menu")) {
+    return;
+  }
+  event.preventDefault();
+  // A click opens it as the trigger's own popover, so the browser anchors it there and returns focus on close.
+  if (!menu.matches(":popover-open")) {
+    event.target.click();
+  }
+  menuItems(menu)[0]?.focus();
+});
+
+// ---- Copy fields and filters -------------------------------------------------------------------------------------
+
+// A value to copy selects itself whole when clicked, so it can be copied by hand too.
+for (const input of document.querySelectorAll<HTMLInputElement>("input[data-select-all]")) {
+  input.addEventListener("focus", () => {
+    input.select();
+  });
+  input.addEventListener("pointerup", (event) => {
+    event.preventDefault();
+    input.select();
+  });
+}
+
+// A filter applies as soon as it changes, so its form's button is not needed.
+for (const control of document.querySelectorAll<HTMLSelectElement | HTMLInputElement>("[data-autosubmit]")) {
+  control.addEventListener("change", () => {
+    control.form?.requestSubmit();
+  });
+}
+
+for (const element of document.querySelectorAll<HTMLElement>("[data-hide-with-script]")) {
+  element.hidden = true;
+}
+
 // ---- The menu on narrow screens ----------------------------------------------------------------------------------
 
 // On a wide screen the menu is the sidebar, so one left open on a narrow screen closes as the window widens.

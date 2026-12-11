@@ -70,14 +70,32 @@
   margin-top: calc(-1 * var(--field-gap));
 }
 
-/* A button that copies a secret or an identifier; for two seconds after, a check in place of its icon. */
-.copy[data-copied] > .ic-phosphor-copy,
-.copy:not([data-copied]) > .ic-phosphor-check {
-  display: none;
+/* A button that copies a secret or an identifier; for two seconds after, its icon turns into a check. */
+.copy-icons {
+  display: grid;
+  flex: none;
 }
 
-.copy > .ic-phosphor-check {
-  --ic-color: var(--color-success);
+.copy-icons > * {
+  --ic-size: 1rem;
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease),
+    scale var(--motion-duration-normal) var(--motion-ease);
+}
+
+.btn.sm .copy-icons > * {
+  --ic-size: 0.875rem;
+}
+
+.copy[data-copied] .ic-phosphor-copy,
+.copy:not([data-copied]) .ic-phosphor-check {
+  opacity: 0;
+  scale: 0.5;
+}
+
+.copy .ic-phosphor-check {
+  color: var(--color-success);
 }
 
 /* A listing's search field, which `/` focuses; the key shows at its end until the field is in use. */
