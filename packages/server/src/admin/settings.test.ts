@@ -24,6 +24,56 @@ async function saveMail(browser: Browser, fields: Record<string, string>): Promi
   return browser.submit("/admin/settings", fields, "/admin/settings/mail");
 }
 
+describe("appearance settings", () => {
+  const path = "/admin/settings/appearance";
+  const defaults = { theme: "dark", contrast: "more", motion: "reduce" };
+
+  it("shouldSaveAndApplyInstanceAppearanceAndAuditTheWrite_I7", async () => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    const signedOut = new Browser(app.handler);
+    const before = await (await browser.get(path)).text();
+
+    expect(before).toMatch(/<input[^>]*name="theme"[^>]*value="system"[^>]*\schecked/);
+    for (const field of ["contrast", "motion"]) {
+      const select = before.match(new RegExp(`<select[^>]*name="${field}"[^>]*>[\\s\\S]*?</select>`))?.[0];
+      expect(select).toMatch(/<option[^>]*value="system"[^>]*\sselected/);
+    }
+    expect((await (await signedOut.get("/login")).text()).match(/<html[^>]*>/)?.[0]).not.toMatch(
+      /data-(theme|contrast|motion)/,
+    );
+
+    const response = await browser.submit(path, defaults);
+    expect(response.status).toBe(303);
+    expect(await app.store.settings.get("appearance")).toEqual(defaults);
+    const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
+    expect(entries.items).toMatchObject([{ targetId: "appearance", details: defaults }]);
+
+    const after = await (await browser.get(path)).text();
+    const signedOutRoot = (await (await signedOut.get("/login")).text()).match(/<html[^>]*>/)?.[0];
+    expect(after).toMatch(/<input[^>]*name="theme"[^>]*value="dark"[^>]*\schecked/);
+    expect(after.match(/<select[^>]*name="contrast"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="more"[^>]*\sselected/,
+    );
+    expect(after.match(/<select[^>]*name="motion"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="reduce"[^>]*\sselected/,
+    );
+    for (const [field, value] of Object.entries(defaults)) {
+      expect(signedOutRoot).toContain(`data-${field}="${value}"`);
+    }
+  });
+
+  it.each(Object.keys(defaults))("shouldRefuseAnUnknownInstanceAppearanceValueFor %s_I4", async (field) => {
+    const app = await instance();
+    const { browser } = await owner(app);
+    const response = await browser.submit(path, { ...defaults, [field]: "unknown" });
+
+    expect(response.status).toBe(400);
+    expect((await response.text()).includes(`id="field-${field}-error"`)).toBe(true);
+    expect(await app.store.settings.get("appearance")).toBeUndefined();
+  });
+});
+
 describe("mail settings", () => {
   it("shouldSealTheApiKeyAndAuditOnlyTheProvider_I2", async () => {
     const app = await instance();

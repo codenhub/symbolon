@@ -157,6 +157,9 @@ describe("choiceList", () => {
     );
 
     expect(markup).toMatch(/value="users:read"\s+checked\s+aria-describedby="field-permissions-0-text"/);
+    expect(markup).toMatch(
+      /<label class="choice-card" for="field-permissions-0"><span class="choice-card-text"><span class="choice-card-name" id="field-permissions-0-label">Read users<\/span>.*?<\/span><input\s+class="checkbox"[^>]+aria-labelledby="field-permissions-0-label"/,
+    );
     expect(markup).toMatch(/value="settings:write"\s+disabled/);
     expect(markup).toContain("ic-phosphor-lock-simple");
     expect(markup).toContain("Only the owner can grant this.");

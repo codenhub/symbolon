@@ -1,6 +1,7 @@
 import { email, pipe, string } from "@codenhub/validation";
 import { sha256, toBase64Url, type SmtpSecurity } from "@symbolon/core";
 
+import { APPEARANCE_FIELDS, APPEARANCE_SETTING, instanceAppearanceForm } from "../appearance";
 import {
   BRANDING_SETTING,
   DEFAULT_NAME,
@@ -28,7 +29,8 @@ import {
   type StoredMail,
 } from "../mail";
 import { MFA_REQUIRED_SETTING } from "../mfa";
-import { csrfField, field, select, type FieldErrors } from "../pages/forms";
+import { appearanceChoices } from "../pages/appearance";
+import { csrfField, field, fieldErrors, select, type FieldErrors } from "../pages/forms";
 import { instanceMark } from "../pages/layout";
 import { MAX_EMAIL_LENGTH } from "../pages/setup";
 import { button, choiceList, section, settingsGroup, settingsRow, tabs } from "../pages/ui";
@@ -133,11 +135,12 @@ function savedForm(stored: StoredMail | undefined): MailForm {
 }
 
 /** The settings, one area to a page, each with its own address and form. */
-type Area = "sign-in" | "branding" | "sessions" | "mail";
+type Area = "sign-in" | "branding" | "appearance" | "sessions" | "mail";
 
 const AREA_PATHS: Readonly<Record<Area, string>> = {
   "sign-in": "/admin/settings",
   branding: "/admin/settings/branding",
+  appearance: "/admin/settings/appearance",
   sessions: "/admin/settings/sessions",
   mail: "/admin/settings/mail",
 };
@@ -387,6 +390,27 @@ function brandingArea(context: Context, state: PageState): Html {
   `;
 }
 
+function appearanceArea(context: Context, state: PageState): Html {
+  const { t } = context;
+  return html`
+    <form class="settings-form" method="post" action="/admin/settings/appearance" novalidate>
+      ${csrfField(context)}
+      ${section({
+        id: "settings-appearance",
+        title: t("appearance.title"),
+        icon: "ic-phosphor-sun",
+        description: t("appearance.instanceIntro"),
+        body: appearanceChoices(context, {
+          saved: context.instanceAppearance,
+          fallback: "system",
+          errors: state.errors ?? {},
+        }),
+      })}
+      ${saveBar(context)}
+    </form>
+  `;
+}
+
 async function sessionsArea(context: Context, state: PageState): Promise<Html> {
   const { t } = context;
   const errors = state.errors ?? {};
@@ -609,9 +633,11 @@ async function settingsPage(context: Context, area: Area, state: PageState = {})
       ? await signInArea(context, state)
       : area === "branding"
         ? brandingArea(context, state)
-        : area === "sessions"
-          ? await sessionsArea(context, state)
-          : await mailArea(context, state);
+        : area === "appearance"
+          ? appearanceArea(context, state)
+          : area === "sessions"
+            ? await sessionsArea(context, state)
+            : await mailArea(context, state);
   const tab = (key: Area, label: string, icon: string) => ({
     href: AREA_PATHS[key],
     label,
@@ -630,6 +656,7 @@ async function settingsPage(context: Context, area: Area, state: PageState = {})
       items: [
         tab("sign-in", t("settings.signIn"), "ic-phosphor-sign-in"),
         tab("branding", t("settings.branding"), "ic-phosphor-paint-brush"),
+        tab("appearance", t("appearance.title"), "ic-phosphor-sun"),
         tab("sessions", t("settings.sessions"), "ic-phosphor-timer"),
         tab("mail", t("settings.mail"), "ic-phosphor-envelope-simple"),
       ],
@@ -638,6 +665,7 @@ async function settingsPage(context: Context, area: Area, state: PageState = {})
       ${doneToast(context, {
         signInSaved: t("settings.saved.signIn"),
         brandingSaved: t("settings.saved.branding"),
+        appearanceSaved: t("appearance.saved"),
         logoSaved: t("settings.saved.logo"),
         logoRemoved: t("settings.saved.logoRemoved"),
         sessionsSaved: t("settings.saved.sessions"),
@@ -726,7 +754,7 @@ export const settingsRoutes: readonly AppRoute[] = [
       return settingsPage(context, "sign-in");
     },
   },
-  ...(["branding", "sessions", "mail"] as const).map((area): AppRoute => ({
+  ...(["branding", "appearance", "sessions", "mail"] as const).map((area): AppRoute => ({
     method: "GET",
     path: AREA_PATHS[area],
     access: { permission: "settings:write" },
@@ -855,6 +883,31 @@ export const settingsRoutes: readonly AppRoute[] = [
       await saveBranding(context, saved, { ...saved, logo: undefined });
       await store.settings.set(LOGO_SETTING, null);
       return redirect("/admin/settings/branding?done=logoRemoved#settings-logo");
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/settings/appearance",
+    access: { permission: "settings:write" },
+    recent: true,
+    async handle(context) {
+      const parsed = instanceAppearanceForm(context.form);
+      if (!parsed.ok) {
+        return settingsPage(context, "appearance", {
+          errors: fieldErrors(context, parsed.error),
+          alert: context.t("common.problems"),
+          status: 400,
+        });
+      }
+      const appearance = parsed.value;
+      if (APPEARANCE_FIELDS.some((field) => appearance[field] !== (context.instanceAppearance[field] ?? "system"))) {
+        await context.services.store.settings.set(
+          APPEARANCE_SETTING,
+          appearance,
+          auditBy(context, "settings.updated", { type: "settings", id: APPEARANCE_SETTING }, appearance),
+        );
+      }
+      return redirect("/admin/settings/appearance?done=appearanceSaved#settings-appearance");
     },
   },
   {

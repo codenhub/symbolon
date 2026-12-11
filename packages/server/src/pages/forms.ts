@@ -325,6 +325,12 @@ export function select(options: {
         id="${id}"
         name="${options.name}"
         ${
+          options.error !== undefined &&
+          html`
+            aria-invalid="true"
+          `
+        }
+        ${
           described !== "" &&
           html`
             aria-describedby="${described}"

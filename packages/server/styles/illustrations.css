@@ -143,46 +143,44 @@
 
 /* The plate settles in, the main outlines draw themselves as their fill fades in, and the accents pop in after,
    a beat apart; a success check draws last. Nothing loops. */
-@media (prefers-reduced-motion: no-preference) {
-  .ill {
-    animation: ill-enter 240ms var(--motion-ease) both;
-  }
+.ill {
+  animation: var(--full-motion, ill-enter 240ms var(--motion-ease) both);
+}
 
-  .ill .ill-plate {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: ill-plate 480ms var(--motion-ease) both;
-  }
+.ill .ill-plate {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--full-motion, ill-plate 480ms var(--motion-ease) both);
+}
 
-  .ill .ill-draw {
-    animation: ill-draw 520ms var(--motion-ease) 60ms both;
-  }
+.ill .ill-draw {
+  animation: var(--full-motion, ill-draw 520ms var(--motion-ease) 60ms both);
+}
 
-  .ill .ill-rise {
-    animation: ill-rise 480ms var(--motion-ease) 120ms both;
-  }
+.ill .ill-rise {
+  animation: var(--full-motion, ill-rise 480ms var(--motion-ease) 120ms both);
+}
 
-  .ill .ill-pop {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: ill-pop 300ms cubic-bezier(0.34, 1.4, 0.64, 1) 260ms both;
-  }
+.ill .ill-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--full-motion, ill-pop 300ms cubic-bezier(0.34, 1.4, 0.64, 1) 260ms both);
+}
 
-  .ill .ill-pop.ill-2 {
-    animation-delay: 320ms;
-  }
+.ill .ill-pop.ill-2 {
+  animation-delay: 320ms;
+}
 
-  .ill .ill-pop.ill-3 {
-    animation-delay: 380ms;
-  }
+.ill .ill-pop.ill-3 {
+  animation-delay: 380ms;
+}
 
-  .ill .ill-pop.ill-4 {
-    animation-delay: 440ms;
-  }
+.ill .ill-pop.ill-4 {
+  animation-delay: 440ms;
+}
 
-  .ill .ill-check {
-    animation: ill-draw 300ms var(--motion-ease) 340ms both;
-  }
+.ill .ill-check {
+  animation: var(--full-motion, ill-draw 300ms var(--motion-ease) 340ms both);
 }
 
 @keyframes ill-enter {

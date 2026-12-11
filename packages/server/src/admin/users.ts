@@ -1302,7 +1302,7 @@ export const userRoutes: readonly AppRoute[] = [
                 `,
               )}
             </select>
-            <button class="btn secondary" type="submit" data-hide-with-script>${t("users.searchSubmit")}</button>
+            <button class="btn secondary" type="submit">${t("users.searchSubmit")}</button>
             ${isFiltered && found.items.length > 0 && clear}
           </form>
           ${

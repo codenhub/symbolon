@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-11
 scope: How Symbolon is positioned, sounds and looks, the files that carry it, and why each choice was made.
 ---
 
@@ -281,4 +281,4 @@ Every file below except the fonts is written by `pnpm assets` from `scripts/logo
 | `assets/motion/mark-loop-{dark,light}.svg` | The loop animation                                  |
 | `assets/fonts/newsreader/`                 | Newsreader, the variable font, and its license      |
 
-PNG and ICO exports, and serving the favicon from an instance, are added when something uses them: the interface pass for the favicon, the website for social images.
+Every page links to the uploaded logo as its favicon when the operator has supplied one. Otherwise it links to the brand favicon at `/assets/favicon.svg`, which browsers can cache for 30 days. PNG and ICO exports are added when something uses them.

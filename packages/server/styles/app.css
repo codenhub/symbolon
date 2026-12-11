@@ -88,25 +88,16 @@
   padding: 0.25rem 0.25rem 0;
 }
 
-/* The avatar that opens the account menu, at the bar's end. */
+/* The shortcut to the account in the mobile dashboard's top bar. */
 .avatar-button {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
   margin-inline-start: auto;
-  padding: 0;
-  background: none;
-  border: 0;
   border-radius: 999px;
-  cursor: pointer;
-  transition: background-color var(--motion-duration-fast) var(--motion-ease);
 }
 
-.avatar-button:hover,
-.avatar-button:has(+ :popover-open),
-.avatar-button[aria-expanded="true"] {
-  background: var(--selected);
+.avatar-button:hover {
+  background: var(--hover);
 }
 
 .sidebar {
@@ -116,7 +107,7 @@
   grid-area: sidebar;
   flex-direction: column;
   height: 100dvh;
-  padding: 0.5rem 0.5rem 0.75rem;
+  padding: 0.875rem 0.625rem 0.75rem;
   overflow-y: auto;
 }
 
@@ -134,7 +125,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1.125rem;
+  gap: 1.25rem;
   width: auto;
   height: auto;
   margin: 0;
@@ -145,127 +136,72 @@
   border: 0;
 }
 
-/* The instance at the top of the sidebar, as a workspace button in Linear: its 20 px mark, its name and a chevron.
-   It opens the account menu, and on the account's own page it holds the navigation's pill, as the place the page is. */
-.account-button {
-  position: relative;
+/* The brand heads the sidebar and the mobile sheet. */
+.sheet-head {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.5rem;
-  font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 500;
-  color: var(--color-text-strong);
-  text-align: start;
-  background: none;
-  border: 0;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem;
 }
 
-.account-button:hover {
+.sheet-close {
+  display: none;
+}
+
+.account-controls {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.sidebar-menu > .account-controls {
+  margin-top: auto;
+}
+
+.topbar > .account-controls {
+  margin-inline-start: auto;
+}
+
+.account-link {
+  position: relative;
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-width: 0;
+  min-block-size: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  color: var(--color-text-strong);
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+
+.account-link:hover {
   background: var(--hover);
 }
 
-.account-button:active,
-.shell:has(#account-menu:popover-open) .account-button {
-  background: var(--selected);
-}
-
-.account-button-current {
-  isolation: isolate;
-}
-
-.account-button-current:hover,
-.account-button-current:active {
-  background: none;
-}
-
-.account-button-mark {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 0.3125rem;
-}
-
-.account-button-mark.brand-initial {
-  font-size: 0.6875rem;
-}
-
-.account-button-logo {
-  object-fit: contain;
-}
-
-/* Symbolon's app icon: the light mark on its ink plate, in both themes (docs/guidelines/brand.md#app-icon-and-favicon).
-   A dark ground gets a hairline so the plate keeps its edge. */
-.account-button-icon {
+.account-identity {
   display: grid;
-  place-items: center;
-  background: #0a0a0a;
-  box-shadow: inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 12%));
-}
-
-.account-button-icon > svg {
-  width: 72%;
-  height: 72%;
-  fill: #51cec7;
-}
-
-.account-button-name {
-  flex: 1;
+  gap: 0.125rem;
   min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1rem;
+}
+
+.account-identity > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.account-button-caret {
-  --ic-size: 0.875rem;
-  flex: none;
-  color: var(--faint);
+.account-name {
+  font-weight: 500;
 }
 
-/* The account menu: who is signed in, their account, signing out. The email wraps rather than being cut. */
-.account-menu {
-  width: 16.25rem;
-  max-width: calc(100vw - 1rem);
-}
-
-.account-menu-header {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  min-width: 0;
-}
-
-.account-menu-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25rem;
-  overflow-wrap: anywhere;
-}
-
-.account-menu-name {
-  font-weight: 600;
-  color: var(--color-text-strong);
-}
-
-.account-menu-email {
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+.account-email,
+.account-signout {
   color: var(--muted);
-}
-
-/* The sheet's own head and foot, shown only when the navigation is a sheet in a narrow window. */
-.sheet-head,
-.sheet-account {
-  display: none;
 }
 
 .nav {
@@ -332,24 +268,18 @@
   color: var(--color-text-strong);
 }
 
-.nav-item[aria-current] > [class*="ic-"] {
-  color: var(--color-primary-strong);
-}
-
-/* The current section's pill, behind its label; it slides to the next section when the page changes. */
+/* The current place's background, kept in its own snapshot as it moves between links. */
 .nav-pill {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: var(--frame);
+  background: var(--selected);
   border-radius: inherit;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 30%));
+  pointer-events: none;
 }
 
 .nav-item:has(> .nav-pill),
-.account-button:has(> .nav-pill) {
+.account-link:has(> .nav-pill) {
   isolation: isolate;
 }
 
@@ -372,7 +302,6 @@
   min-width: 0;
   margin: 0.5rem 0.5rem 0.5rem 0;
   background: var(--frame);
-  border: 1px solid var(--line);
   border-radius: 0.75rem;
 }
 
@@ -493,7 +422,7 @@
   margin-top: 0.5rem;
 }
 
-.page-header > .toolbar {
+.toolbar-slot {
   margin-top: 0.25rem;
 }
 
@@ -503,22 +432,38 @@
   gap: 2rem;
 }
 
-/* A toolbar above a listing: search and filters at the start, the count at the end. */
-.toolbar {
+/* Search fills the room left by the filters and actions. */
+form.toolbar {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  min-width: 0;
 }
 
-.toolbar > .ipt,
-.toolbar > .search-field {
-  flex: 1 1 14rem;
-  max-width: 20rem;
+form.toolbar > .search-field {
+  flex: 1;
+  min-width: 0;
 }
 
-.toolbar > .select {
-  width: auto;
+form.toolbar > .select {
+  inline-size: auto;
+  max-inline-size: min(16rem, 34%);
+}
+
+form.toolbar > .btn {
+  flex: none;
+}
+
+@media (width < 40rem) {
+  form.toolbar {
+    flex-wrap: wrap;
+  }
+
+  form.toolbar > :is(.search-field, .select) {
+    flex: 0 0 100%;
+    min-width: 0;
+    max-inline-size: none;
+  }
 }
 
 /* A narrow window: a bar along the top with the menu button, the brand and the avatar; the navigation opens from
@@ -545,70 +490,17 @@
     display: contents;
   }
 
-  /* The sheet has its own head, the brand and a close button, and the account at its foot: the account button would
-     repeat both. */
-  .account-button {
-    display: none;
-  }
-
   .sheet-head {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    justify-content: space-between;
     min-height: 2.75rem;
-    padding-inline-start: 0.5rem;
+    padding: 0 0 0 0.5rem;
   }
 
-  .sheet-account {
-    display: flex;
-    gap: 0.625rem;
-    align-items: center;
-    width: 100%;
-    min-height: 3.25rem;
-    margin-top: auto;
-    padding: 0.5rem;
-    font: inherit;
-    color: var(--color-text);
-    text-align: start;
-    background: none;
-    border: 0;
-    border-radius: 0.5rem;
-    cursor: pointer;
-    transition: background-color var(--motion-duration-fast) var(--motion-ease);
+  .btn.sheet-close {
+    display: inline-flex;
   }
 
-  .sheet-account:hover,
-  .sheet-account-current {
-    background: var(--hover);
-  }
-
-  .sheet-account:active {
-    background: var(--selected);
-  }
-
-  .sheet-account-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-    line-height: 1.25rem;
-  }
-
-  .sheet-account-text > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sheet-account-name {
-    font-weight: 500;
-    color: var(--color-text-strong);
-  }
-
-  .sheet-account-email {
-    font-size: 0.8125rem;
-    color: var(--muted);
+  .topbar .account-identity {
+    display: none;
   }
 
   .sidebar-menu {
@@ -621,7 +513,6 @@
     overflow-y: auto;
     background: var(--chrome);
     border-inline-end: 1px solid var(--line);
-    box-shadow: 0 0 48px -8px light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 70%));
     transition:
       translate 260ms var(--motion-ease),
       display 260ms allow-discrete,
@@ -667,7 +558,6 @@
   .frame,
   .shell-solo > .frame {
     margin: 0;
-    border-width: 1px 0 0;
     border-radius: 0.75rem 0.75rem 0 0;
   }
 

@@ -89,6 +89,72 @@ describe("account page", () => {
     expect(await (await browser.get("/?done=profileSaved")).text()).toContain("Name saved.");
   });
 
+  it("shouldSaveAndAuditAppearanceOnTheAccountAndResolveEachPreferenceIndependently_I7", async () => {
+    const app = await instance();
+    const { user, browser, other } = await twoDevices(app);
+    await app.store.settings.set("appearance", { theme: "dark", contrast: "more", motion: "reduce" });
+    const before = await (await browser.get("/")).text();
+    const inheritedTheme = before.match(
+      /<label class="theme-choice">\s*<input[^>]*value="inherit"[\s\S]*?<\/label>/,
+    )?.[0];
+    expect(inheritedTheme).toMatch(/<input[^>]*name="theme"[^>]*value="inherit"[^>]*\schecked/);
+    expect(inheritedTheme).toContain('data-preview-theme="dark"');
+    for (const field of ["contrast", "motion"]) {
+      const select = before.match(new RegExp(`<select[^>]*name="${field}"[^>]*>[\\s\\S]*?</select>`))?.[0];
+      expect(select).toMatch(/<option[^>]*value="inherit"[^>]*\sselected/);
+    }
+
+    const response = await press(browser, "/account/appearance", {
+      theme: "light",
+      contrast: "inherit",
+      motion: "system",
+    });
+
+    expect(response.status).toBe(303);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toEqual({ theme: "light", motion: "system" });
+    const auditEntries = await app.store.audit.list({
+      action: "user.updated",
+      subjectId: user.id,
+      limit: 10,
+      offset: 0,
+    });
+    expect(auditEntries.items.map((entry) => entry.details)).toEqual([{ fields: ["appearance"] }]);
+    const after = await (await other.get("/")).text();
+    expect(/<input[^>]*name="theme"[^>]*value="light"[^>]*\schecked/.test(after)).toBe(true);
+    expect(after.match(/<select[^>]*name="motion"[^>]*>[\s\S]*?<\/select>/)?.[0]).toMatch(
+      /<option[^>]*value="system"[^>]*\sselected/,
+    );
+    const root = after.match(/<html[^>]*>/)?.[0];
+    expect(root).toContain('data-theme="light"');
+    expect(root).toContain('data-contrast="more"');
+    expect(root).not.toContain("data-motion");
+    expect((await (await other.get("/does-not-exist")).text()).match(/<html[^>]*>/)?.[0]).toBe(root);
+
+    const reset = await press(browser, "/account/appearance", {
+      theme: "inherit",
+      contrast: "inherit",
+      motion: "inherit",
+    });
+    expect(reset.status).toBe(303);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toBeUndefined();
+    expect((await (await other.get("/")).text()).match(/<html[^>]*>/)?.[0]).toContain('data-motion="reduce"');
+  });
+
+  it.each(["theme", "contrast", "motion"])("shouldRefuseAnUnknownPersonalAppearanceValueFor %s_I4", async (field) => {
+    const app = await instance();
+    const { user, browser } = await twoDevices(app);
+    const response = await press(browser, "/account/appearance", {
+      theme: "light",
+      contrast: "standard",
+      motion: "none",
+      [field]: "unknown",
+    });
+
+    expect(response.status).toBe(400);
+    expect((await response.text()).includes(`id="field-${field}-error"`)).toBe(true);
+    expect((await app.store.users.findById(user.id))?.user.appearance).toBeUndefined();
+  });
+
   it("shouldEditTheNameInADialogOrInItsRowWithoutTheScript", async () => {
     const app = await instance();
     const { browser } = await twoDevices(app);

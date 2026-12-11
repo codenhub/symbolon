@@ -626,11 +626,38 @@ function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, ch
     .join(" ");
   return html`
     <label class="choice-card" for="${inputId}">
+      ${
+        choice.icon !== undefined &&
+        html`
+          <span class="choice-card-icon" aria-hidden="true">
+            <i class="${choice.icon}"></i>
+          </span>
+        `
+      }
+      <span class="choice-card-text">
+        <span class="choice-card-name" id="${inputId}-label">${choice.label}</span>
+        ${
+          choice.description !== undefined &&
+          html`
+            <span class="choice-card-description" id="${inputId}-text">${choice.description}</span>
+          `
+        }
+        ${
+          choice.lockedReason !== undefined &&
+          html`
+            <span class="choice-card-lock" id="${inputId}-lock">
+              <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+              ${choice.lockedReason}
+            </span>
+          `
+        }
+      </span>
       <input
         class="${type === "radio" ? "radio" : "checkbox"}"
         id="${inputId}"
         type="${type}"
         name="${name}"
+        aria-labelledby="${inputId}-label"
         value="${choice.value}"
         ${
           choice.isChosen === true &&
@@ -651,30 +678,6 @@ function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, ch
           `
         }
       />
-      ${
-        choice.icon !== undefined &&
-        html`
-          <i class="choice-card-icon ${choice.icon}" aria-hidden="true"></i>
-        `
-      }
-      <span class="choice-card-text">
-        <span class="choice-card-name">${choice.label}</span>
-        ${
-          choice.description !== undefined &&
-          html`
-            <span class="choice-card-description" id="${inputId}-text">${choice.description}</span>
-          `
-        }
-        ${
-          choice.lockedReason !== undefined &&
-          html`
-            <span class="choice-card-lock" id="${inputId}-lock">
-              <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
-              ${choice.lockedReason}
-            </span>
-          `
-        }
-      </span>
     </label>
   `;
 }
@@ -682,7 +685,7 @@ function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, ch
 /**
  * Checkboxes or radio buttons as the rows of one inset panel, divided by hairlines, each with its name above a line
  * that describes it. The whole row is the control's label; a checked row takes a tint of the accent, and a locked one
- * is dimmed, with a lock and the reason. The box stays at the default size, centered on the name's line. With
+ * is dimmed, with a lock and the reason. The control stays at the default size at the end of the row. With
  * `groups`, the rows sit in one panel per group, each under its heading.
  *
  * @param options - The group's legend, its name, the kind of input, and the rows, flat or grouped.

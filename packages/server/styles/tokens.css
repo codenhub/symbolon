@@ -1,7 +1,7 @@
 /* Symbolon's own rules, appended after the @codenhub/styles rules its pages use, in the order
    scripts/build-styles.mjs lists these files. They are unlayered, so they win over the package's layered rules;
-   colors and radii are the package's tokens, set here, so the light and dark themes follow the browser's
-   preference.
+   colors and radii are the package's tokens, set here. The root color scheme also controls the accent stylesheet
+   and illustrations through light-dark().
 
    Two layouts share them. The app (app.css): the chrome, a sidebar of sections on the window's ground, and the
    frame, a raised sheet holding the page, at the package's compact density. The focused layout (focus.css): one
@@ -15,8 +15,8 @@
   --chrome: light-dark(#f3f3f3, #0a0a0a);
   --frame: light-dark(#ffffff, #121212);
   --panel: light-dark(#fbfbfb, #171717);
-  --line: light-dark(#e6e6e6, #232323);
-  --line-strong: light-dark(#d2d2d2, #313131);
+  --line: var(--contrast-border, light-dark(#e6e6e6, #232323));
+  --line-strong: var(--contrast-border, light-dark(#d2d2d2, #313131));
   --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 5%));
   --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
   --muted: light-dark(#5c5c5c, #a3a3a3);
@@ -82,4 +82,22 @@
   --motion-ease-in: cubic-bezier(0.3, 0, 1, 1);
   /* What opens, a dialog, a sheet or a menu, settles with a hint of a spring: a slight overshoot, no bounce. */
   --motion-ease-spring: cubic-bezier(0.32, 1.25, 0.6, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-contrast="more"] {
+  --contrast-border: var(--color-border);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast]) {
+    --contrast-border: var(--color-border);
+  }
 }

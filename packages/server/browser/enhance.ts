@@ -583,15 +583,11 @@ for (const input of document.querySelectorAll<HTMLInputElement>("input[data-sele
   });
 }
 
-// A filter applies as soon as it changes, so its form's button is not needed.
+// A select filter applies as soon as it changes.
 for (const control of document.querySelectorAll<HTMLSelectElement | HTMLInputElement>("[data-autosubmit]")) {
   control.addEventListener("change", () => {
     control.form?.requestSubmit();
   });
-}
-
-for (const element of document.querySelectorAll<HTMLElement>("[data-hide-with-script]")) {
-  element.hidden = true;
 }
 
 // ---- The menu on narrow screens ----------------------------------------------------------------------------------
@@ -610,7 +606,7 @@ if (menu !== null) {
 // ---- Save bar (src/admin/save-bar.ts) ----------------------------------------------------------------------------
 // Owned with the admin settings forms. Without the script the bar is the form's Save in the flow, at its end.
 
-// The bar docks at the foot of the window and shows only while its form differs from what the page loaded, with a
+// The bar floats above the bottom edge and shows only while its form differs from what the page loaded, with a
 // Discard that puts the form back. A page that comes back from saving shows it once more, then lets it slide away.
 function formState(form: HTMLFormElement): string {
   return JSON.stringify([...new FormData(form)].filter(([name]) => name !== "csrf"));

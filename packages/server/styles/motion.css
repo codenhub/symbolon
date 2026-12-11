@@ -56,178 +56,201 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  /* A message rises 4 px into place; a toast slides up from the window's edge. */
-  @starting-style {
-    .flash {
-      translate: 0 0.25rem;
-    }
+/* Reduced motion keeps opacity fades and leaves movement and page snapshots out. */
+:root:is([data-motion="reduce"], [data-motion="none"]) {
+  --full-motion: none;
+  --entrance-duration: var(--motion-duration-fast);
+  --row-highlight: row-new 0.01ms linear 1.6s backwards;
+}
 
-    .toaster > .toast {
-      translate: 0 0.75rem;
-    }
+:root[data-motion="none"] {
+  --row-highlight: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) {
+    --full-motion: none;
+    --entrance-duration: var(--motion-duration-fast);
+    --row-highlight: row-new 0.01ms linear 1.6s backwards;
+  }
+}
+
+/* A message rises 4 px into place; a toast slides up from the window's edge. */
+@starting-style {
+  .flash {
+    translate: var(--full-motion, 0 0.25rem);
   }
 
-  .toaster > .toast[data-leaving] {
-    translate: 0.5rem 0;
+  .toaster > .toast {
+    translate: var(--full-motion, 0 0.75rem);
   }
+}
 
-  /* A menu grows from the edge of its trigger. */
-  .menu {
-    transform-origin: top right;
-    transition-duration: 150ms;
+.toaster > .toast[data-leaving] {
+  translate: var(--full-motion, 0.5rem 0);
+}
+
+/* A menu grows from the edge of its trigger. */
+.menu {
+  transform-origin: top right;
+  transition-duration: var(--entrance-duration, 150ms);
+}
+
+.menu.menu-start {
+  transform-origin: top left;
+}
+
+.menu:not(:popover-open) {
+  scale: var(--full-motion, 0.96);
+  transition-duration: var(--entrance-duration, 100ms);
+  transition-timing-function: var(--motion-ease-in);
+}
+
+@starting-style {
+  .menu:popover-open {
+    scale: var(--full-motion, 0.96);
   }
+}
 
-  .menu.menu-start,
-  .account-menu {
-    transform-origin: top left;
+/* A dialog grows a little as it fades in over its backdrop; in a narrow window, where it is a sheet along the
+   bottom, it slides up from the window's edge instead. */
+.dialog {
+  transition-duration: var(--entrance-duration, 240ms);
+}
+
+.dialog:not([open]) {
+  scale: var(--full-motion, 0.96);
+  transition-duration: var(--motion-duration-fast);
+  transition-timing-function: var(--motion-ease-in);
+}
+
+@starting-style {
+  .dialog[open] {
+    scale: var(--full-motion, 0.96);
   }
+}
 
-  .menu:not(:popover-open) {
-    scale: 0.96;
-    transition-duration: 100ms;
-    transition-timing-function: var(--motion-ease-in);
-  }
-
-  @starting-style {
-    .menu:popover-open {
-      scale: 0.96;
-    }
-  }
-
-  /* A dialog grows a little as it fades in over its backdrop; in a narrow window, where it is a sheet along the
-     bottom, it slides up from the window's edge instead. */
+@media (width < 40rem) {
   .dialog {
-    transition-duration: 240ms;
+    transition-timing-function: var(--motion-ease);
   }
 
   .dialog:not([open]) {
-    scale: 0.96;
-    transition-duration: var(--motion-duration-fast);
-    transition-timing-function: var(--motion-ease-in);
+    scale: none;
+    translate: var(--full-motion, 0 100%);
   }
 
   @starting-style {
     .dialog[open] {
-      scale: 0.96;
-    }
-  }
-
-  @media (width < 40rem) {
-    .dialog {
-      transition-timing-function: var(--motion-ease);
-    }
-
-    .dialog:not([open]) {
       scale: none;
-      translate: 0 100%;
-    }
-
-    @starting-style {
-      .dialog[open] {
-        scale: none;
-        translate: 0 100%;
-      }
+      translate: var(--full-motion, 0 100%);
     }
   }
+}
 
-  /* The rows of a listing come in one after another, 30 ms apart, the first eight; the rest arrive with the eighth. */
-  .data-table tbody tr,
-  .stagger > * {
-    animation: row-in var(--motion-duration-normal) var(--motion-ease) both;
-  }
+/* The rows of a listing come in one after another, 30 ms apart, the first eight; the rest arrive with the eighth. */
+.data-table tbody tr,
+.stagger > * {
+  animation: var(--full-motion, row-in var(--motion-duration-normal) var(--motion-ease) both);
+}
 
-  .data-table tbody tr:nth-child(2),
-  .stagger > :nth-child(2) {
-    animation-delay: 30ms;
-  }
+.data-table tbody tr:nth-child(2),
+.stagger > :nth-child(2) {
+  animation-delay: 30ms;
+}
 
-  .data-table tbody tr:nth-child(3),
-  .stagger > :nth-child(3) {
-    animation-delay: 60ms;
-  }
+.data-table tbody tr:nth-child(3),
+.stagger > :nth-child(3) {
+  animation-delay: 60ms;
+}
 
-  .data-table tbody tr:nth-child(4),
-  .stagger > :nth-child(4) {
-    animation-delay: 90ms;
-  }
+.data-table tbody tr:nth-child(4),
+.stagger > :nth-child(4) {
+  animation-delay: 90ms;
+}
 
-  .data-table tbody tr:nth-child(5),
-  .stagger > :nth-child(5) {
-    animation-delay: 120ms;
-  }
+.data-table tbody tr:nth-child(5),
+.stagger > :nth-child(5) {
+  animation-delay: 120ms;
+}
 
-  .data-table tbody tr:nth-child(6),
-  .stagger > :nth-child(6) {
-    animation-delay: 150ms;
-  }
+.data-table tbody tr:nth-child(6),
+.stagger > :nth-child(6) {
+  animation-delay: 150ms;
+}
 
-  .data-table tbody tr:nth-child(7),
-  .stagger > :nth-child(7) {
-    animation-delay: 180ms;
-  }
+.data-table tbody tr:nth-child(7),
+.stagger > :nth-child(7) {
+  animation-delay: 180ms;
+}
 
-  .data-table tbody tr:nth-child(n + 8),
-  .stagger > :nth-child(n + 8) {
-    animation-delay: 210ms;
-  }
+.data-table tbody tr:nth-child(n + 8),
+.stagger > :nth-child(n + 8) {
+  animation-delay: 210ms;
+}
 
-  /* The check on a saved button pops in. */
-  .btn[data-saved]::before {
-    animation: saved-pop 260ms var(--motion-ease-spring) both;
-  }
+/* The check on a saved button pops in. */
+.btn[data-saved]::before {
+  animation: var(--full-motion, saved-pop 260ms var(--motion-ease-spring) both);
+}
 
-  /* ---- Micro-interactions ---- */
+/* ---- Micro-interactions ---- */
 
-  /* A button gives under the finger. */
-  .btn:active:not(:disabled, [aria-busy="true"]),
-  .account-button:active,
-  .avatar-button:active {
-    scale: 0.98;
-  }
+/* A button gives under the finger. */
+.btn:active:not(:disabled, [aria-busy="true"]),
+.avatar-button:active {
+  scale: var(--full-motion, 0.98);
+}
 
-  .btn,
-  .account-button,
-  .avatar-button {
-    transition-property: background-color, border-color, color, box-shadow, opacity, scale;
-    transition-duration: var(--motion-duration-fast);
-  }
+.btn,
+.avatar-button {
+  transition-property: background-color, border-color, color, box-shadow, opacity, scale;
+  transition-duration: var(--motion-duration-fast);
+}
 
-  /* A row of a listing lights up under the pointer. */
-  .data-table tbody tr {
-    transition: background-color var(--motion-duration-fast) var(--motion-ease);
-  }
+/* A row of a listing lights up under the pointer. */
+.data-table tbody tr {
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
 
-  /* ---- Page changes ---- */
+/* ---- Page changes ---- */
 
-  @view-transition {
-    navigation: auto;
-  }
+@view-transition {
+  navigation: auto;
+}
 
-  .sheet {
-    view-transition-name: sheet;
-  }
+.sheet {
+  view-transition-name: var(--full-motion, sheet);
+}
 
-  .focus > .brand {
-    view-transition-name: brand;
-  }
+.focus > .brand {
+  view-transition-name: var(--full-motion, brand);
+}
 
-  .sidebar,
-  .topbar {
-    view-transition-name: sidebar;
-  }
+.sidebar,
+.topbar {
+  view-transition-name: var(--full-motion, sidebar);
+}
 
+@media (width >= 48rem) {
   .nav-pill {
-    view-transition-name: nav-pill;
+    view-transition-name: var(--full-motion, nav-pill);
   }
+}
 
-  .frame-content {
-    view-transition-name: main-content;
-  }
+.frame-content {
+  view-transition-name: var(--full-motion, main-content);
+}
 
-  .tab-indicator {
-    view-transition-name: tab-indicator;
-  }
+.tab-indicator {
+  view-transition-name: var(--full-motion, tab-indicator);
+}
+:root {
+  view-transition-name: var(--full-motion, root);
+}
+
+:root::view-transition {
+  display: var(--full-motion, block);
 }
 
 ::view-transition-old(root),
@@ -275,6 +298,11 @@
 ::view-transition-old(brand),
 ::view-transition-old(sidebar) {
   display: none;
+}
+
+/* The sidebar snapshot is transparent. Keep its labels above the moving active background. */
+::view-transition-group(sidebar) {
+  z-index: 1;
 }
 
 /* The old content fades out quickly, the new one rises 10 px into place. */

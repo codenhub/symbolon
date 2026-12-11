@@ -9,6 +9,7 @@ import type {
   App,
   AppPatch,
   AppSecret,
+  Appearance,
   AuditActor,
   AuditEntry,
   Consent,
@@ -122,9 +123,10 @@ export function createSqlStore(driver: SqlDriver, lifecycle: SqlStoreLifecycle):
       async create(user, passwordHash, roleIds, audit) {
         await batch([
           assertThat("email_taken", sql`NOT EXISTS (SELECT 1 FROM users WHERE email = ${user.email})`),
-          sql`INSERT INTO users (id, email, is_email_verified, name, status, locale, password_hash, created_at, updated_at, last_login_at)
+          sql`INSERT INTO users (id, email, is_email_verified, name, status, locale, appearance, password_hash, created_at, updated_at, last_login_at)
               VALUES (${user.id}, ${user.email}, ${bool(user.isEmailVerified)}, ${user.name}, ${user.status},
-                      ${user.locale ?? null}, ${passwordHash ?? null}, ${user.createdAt}, ${user.updatedAt}, ${user.lastLoginAt ?? null})`,
+                      ${user.locale ?? null}, ${user.appearance === undefined ? null : JSON.stringify(user.appearance)},
+                      ${passwordHash ?? null}, ${user.createdAt}, ${user.updatedAt}, ${user.lastLoginAt ?? null})`,
           ...insertUserRoles(user.id, roleIds),
           auditInsert(audit),
         ]);
@@ -979,6 +981,7 @@ function userAssignments(patch: UserPatch): ReturnType<typeof frag> {
     ["name", patch.name],
     ["status", patch.status],
     ["locale", patch.locale],
+    ["appearance", patch.appearance ? JSON.stringify(patch.appearance) : patch.appearance],
   ]);
 }
 
@@ -1032,6 +1035,7 @@ function auditInsertIf(entry: AuditEntry, condition: SqlStatement): SqlStatement
 }
 
 function toUser(row: SqlRow): User {
+  const appearance = optStr(row["appearance"]);
   return {
     id: String(row["id"]),
     email: String(row["email"]),
@@ -1039,6 +1043,7 @@ function toUser(row: SqlRow): User {
     name: String(row["name"]),
     status: String(row["status"]) as UserStatus,
     locale: optStr(row["locale"]),
+    appearance: appearance === undefined ? undefined : json<Appearance>(appearance),
     createdAt: num(row["created_at"]),
     updatedAt: num(row["updated_at"]),
     lastLoginAt: optNum(row["last_login_at"]),

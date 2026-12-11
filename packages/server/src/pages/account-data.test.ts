@@ -16,6 +16,7 @@ describe("account export", () => {
   it("shouldDownloadTheAccountsDataWithoutAnySecret", async () => {
     const app = await instance();
     const user = await addUser(app);
+    await app.store.users.update(user.id, { appearance: { contrast: "more" } }, START, system("user.updated"));
     const browser = await signedIn(app);
     await enroll(app, browser);
 
@@ -28,7 +29,7 @@ describe("account export", () => {
     expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="account.json"');
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(data).toMatchObject({
-      user: { id: user.id, email: "member@example.com", name: "Member" },
+      user: { id: user.id, email: "member@example.com", name: "Member", appearance: { contrast: "more" } },
       roles: [],
       mfa: { totp: true, recoveryCodesLeft: 10 },
       sessions: [{ ip: "203.0.113.7" }],

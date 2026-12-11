@@ -93,6 +93,7 @@ async function accountData(context: Context, user: User): Promise<unknown> {
       name: user.name,
       status: user.status,
       locale: user.locale,
+      appearance: user.appearance,
       createdAt: time(user.createdAt),
       updatedAt: time(user.updatedAt),
       lastLoginAt: time(user.lastLoginAt),

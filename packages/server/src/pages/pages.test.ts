@@ -242,9 +242,15 @@ describe("sessions", () => {
     const browser = new Browser(app.handler);
     await signIn(browser, "member@example.com");
     const cookie = browser.cookies.get("__Host-symbolon") ?? "";
+    const account = await (await browser.get("/")).text();
 
     const response = await browser.submit("/", {}, "/signout");
 
+    expect(
+      /<header class="topbar compact">[\s\S]*?class="account-controls"[\s\S]*?action="\/signout"[\s\S]*?aria-label="Sign out"[\s\S]*?<\/header>/.test(
+        account,
+      ),
+    ).toBe(true);
     expect(response.headers.get("Location")).toBe("/login?done=signedOut");
     expect(await (await browser.get("/login?done=signedOut")).text()).toContain("You’re signed out.");
     expect(await (await browser.get("/login")).text()).not.toContain("You’re signed out.");
@@ -420,6 +426,21 @@ describe("pages", () => {
     expect((await browser.get("/assets/styles-0000.css")).status).toBe(404);
   });
 
+  it("shouldServeTheDefaultFaviconLinkedFromPages", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+    const page = await (await browser.get("/login")).text();
+    const icon = await browser.get("/assets/favicon.svg");
+
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(icon.headers.get("Cache-Control")).toBe("public, max-age=2592000");
+    expect(icon.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(icon.headers.has("Set-Cookie")).toBe(false);
+    expect(await icon.text()).toMatch(/^<svg[^>]+>.*<rect.*<path.*<\/svg>$/);
+    expect(page).toContain('<link rel="icon" href="/assets/favicon.svg" />');
+  });
+
   it("shouldServeTheInterfaceFontTheStylesheetNamesForGood", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);
@@ -481,7 +502,7 @@ describe("pages", () => {
 
     const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "pt-BR, fr;q=0.5" })).text();
 
-    expect(page).toContain('<html lang="pt-BR" dir="ltr">');
+    expect(page).toMatch(/<html\b[^>]*\blang="pt-BR"[^>]*\bdir="ltr"/);
     expect(page).toContain(">Senha<");
   });
 
@@ -490,7 +511,7 @@ describe("pages", () => {
 
     const page = await (await new Browser(app.handler).get("/login", { "Accept-Language": "fr, de;q=0.5" })).text();
 
-    expect(page).toContain('<html lang="en" dir="ltr">');
+    expect(page).toMatch(/<html\b[^>]*\blang="en"[^>]*\bdir="ltr"/);
     expect(page).toContain(">Password<");
   });
 });

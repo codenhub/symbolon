@@ -103,15 +103,6 @@
   overflow-wrap: anywhere;
 }
 
-/* What cannot be undone or signs someone out, apart at the bottom: the panel's edge in the danger ink. */
-.danger-rows {
-  border-color: color-mix(in oklab, var(--danger-ink) 30%, var(--line));
-}
-
-.danger-rows > .row + .row {
-  border-top-color: color-mix(in oklab, var(--danger-ink) 18%, var(--line));
-}
-
 /* A row whose end is a short value stays one line, the value at the end, however narrow the window. */
 .row:has(> .row-end > .row-value) {
   flex-wrap: nowrap;
@@ -310,16 +301,7 @@
   padding: 0;
   list-style: none;
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: var(--radius-surface);
-}
-
-.member-list > li + li,
-.role-list > li + li,
-.session-list > li + li,
-.recent-list > li + li,
-.permission-list > li + li {
-  border-top: 1px solid var(--line);
 }
 
 .member {
@@ -560,23 +542,6 @@
   padding-inline-start: 2rem;
 }
 
-/* A phone: the search takes the row, the role filter keeps its own width beside it. */
-@media (width < 48rem) {
-  .users-toolbar {
-    flex-wrap: nowrap;
-  }
-
-  .users-toolbar > .search-field {
-    flex: 1 1 auto;
-    max-width: none;
-  }
-
-  .users-toolbar > .select {
-    flex: none;
-    max-width: 9rem;
-  }
-}
-
 /* Show exceptional statuses beside the name when the status column is hidden. */
 .user-name {
   display: inline-flex;
@@ -623,18 +588,8 @@
   scroll-margin-block: 6rem;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .data-table tbody tr.row-new > td {
-    animation: row-new 2.4s var(--motion-ease-out, ease-out) 0.2s backwards;
-  }
-}
-
-/* Under reduced motion frisket's reset cuts every animation to 0.01 ms, but not its delay: the tint holds
-   through the delay, from the `backwards` fill, then goes without a fade. */
-@media (prefers-reduced-motion: reduce) {
-  .data-table tbody tr.row-new > td {
-    animation: row-new 0.01ms linear 1.6s backwards;
-  }
+.data-table tbody tr.row-new > td {
+  animation: var(--row-highlight, row-new 2.4s var(--motion-ease-out, ease-out) 0.2s backwards);
 }
 
 @keyframes row-new {

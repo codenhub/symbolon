@@ -226,6 +226,24 @@ export const storeConformanceCases: readonly StoreConformanceCase[] = [
     },
   },
   {
+    name: "a user's appearance is optional and can be replaced or cleared",
+    async run(store) {
+      const inherited = await addUser(store);
+      same((await store.users.findById(inherited.id))?.user.appearance, undefined, "inherited appearance");
+
+      const created = await addUser(store, [], { appearance: { theme: "dark", motion: "system" } });
+      same((await store.users.findByEmail(created.email))?.user.appearance, created.appearance, "saved appearance");
+
+      const appearance = { contrast: "more", motion: "reduce" } as const;
+      await store.users.update(created.id, { appearance }, NOW, audit("user.updated"));
+      await store.users.update(created.id, { name: "Ada" }, NOW, audit("user.updated"));
+      same((await store.users.findById(created.id))?.user.appearance, appearance, "replaced appearance");
+
+      await store.users.update(created.id, { appearance: null }, NOW, audit("user.updated"));
+      same((await store.users.findById(created.id))?.user.appearance, undefined, "cleared appearance");
+    },
+  },
+  {
     name: "a second user with the same email is refused, and nothing of the refused write remains",
     async run(store) {
       const first = await addUser(store);

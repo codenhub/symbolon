@@ -4,6 +4,7 @@
 import type { OidcStore } from "@codenhub/oidc/provider";
 
 import type {
+  Appearance,
   App,
   AppSecret,
   AuditEntry,
@@ -71,6 +72,8 @@ export interface UserPatch {
   readonly status?: UserStatus | undefined;
   /** `null` clears the preference. */
   readonly locale?: string | null | undefined;
+  /** Replaces the user's appearance choices. `null` clears them. */
+  readonly appearance?: Appearance | null | undefined;
 }
 
 /** Users and their role memberships. */

@@ -18,7 +18,6 @@
   align-items: center;
   padding: 1.25rem;
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: var(--radius-surface);
 }
 
@@ -142,10 +141,6 @@
 /* Deleting the account stands apart and last, its one row in the danger color. */
 .account-danger .settings-row-title {
   color: var(--danger-ink);
-}
-
-.account-danger > .settings-group {
-  border-color: color-mix(in srgb, var(--danger-ink) 30%, var(--line));
 }
 
 @media (width < 40rem) {

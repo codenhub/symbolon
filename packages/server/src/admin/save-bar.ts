@@ -4,7 +4,7 @@ import { html, type Html } from "../web/html";
 
 /**
  * The end of a settings form, with its one Save. Without the script it is a button at the end of the form. The
- * script (browser/enhance.ts, "save bar") turns it into a bar held at the bottom of the window that slides up only
+ * script (browser/enhance.ts, "save bar") turns it into a bar above the bottom edge that appears only
  * once the form differs from what was loaded, says so, and offers to discard the changes.
  *
  * @param context - The request.
@@ -14,10 +14,7 @@ export function saveBar(context: Context): Html {
   const { t } = context;
   return html`
     <div class="save-bar" data-save-bar>
-      <p class="save-bar-text">
-        <i class="ic-phosphor-pencil-simple" aria-hidden="true"></i>
-        ${t("saveBar.unsaved")}
-      </p>
+      <p class="save-bar-text">${t("saveBar.unsaved")}</p>
       <div class="save-bar-actions">
         <button class="btn secondary ghost save-bar-discard" type="reset">
           <span>${t("saveBar.discard")}</span>

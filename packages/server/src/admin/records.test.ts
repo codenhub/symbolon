@@ -152,10 +152,18 @@ describe("app registration", () => {
 
     const page = await (await browser.get("/admin/apps/new")).text();
 
-    expect(/<details\s+class="app-optional"\s*>/.test(page)).toBe(true);
-    expect(page).toContain("Optional settings");
-    expect(page).toContain("Everyone can sign in.");
-    expect(page).toContain("Required for sign-in");
+    const optional = /<details\s+class="app-optional"\s*>([\s\S]*?)<\/fieldset>\s*<div class="form-actions/.exec(
+      page,
+    )?.[1];
+    expect(optional).toMatch(/<summary[^>]*>[\s\S]*Optional settings[\s\S]*Everyone can sign in\.[\s\S]*<\/summary>/);
+    expect(optional).toMatch(/<div class="app-optional-fields">[\s\S]*Required for sign-in[\s\S]*<\/details>\s*$/);
+    expect(page).toMatch(
+      /class="app-type-input"\s+id="field-authMethod-0"\s+type="radio"\s+name="authMethod"[^>]*checked/,
+    );
+    expect(page).toContain('<i class="app-type-check ic-phosphor-check" aria-hidden="true"></i>');
+    expect(page).toContain(
+      '<code class="code app-type-tech" id="field-authMethod-0-method">client_secret_basic</code>',
+    );
   });
 });
 

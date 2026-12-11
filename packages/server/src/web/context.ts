@@ -1,5 +1,15 @@
 import type { Provider } from "@codenhub/oidc/provider";
-import type { Config, Logger, PasswordHasher, Permission, SecretBox, SendSmtp, Signer, Store } from "@symbolon/core";
+import type {
+  Appearance,
+  Config,
+  Logger,
+  PasswordHasher,
+  Permission,
+  SecretBox,
+  SendSmtp,
+  Signer,
+  Store,
+} from "@symbolon/core";
 
 import type { Branding } from "../branding";
 import type { Locale, Translate } from "../i18n";
@@ -77,6 +87,8 @@ export interface Context {
   readonly files: ReadonlyMap<string, File>;
   /** How the instance presents itself: its name, accent color and logo. */
   readonly branding: Branding;
+  /** The appearance used for visitors and inherited by accounts. */
+  readonly instanceAppearance: Appearance;
   /** `Set-Cookie` values the response gets, whatever handler or step added them. */
   readonly cookies: string[];
   /**

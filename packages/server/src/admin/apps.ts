@@ -332,12 +332,20 @@ function toggleCard(options: {
   const id = `field-${options.name}`;
   return html`
     <label class="choice-card" for="${id}">
+      <span class="choice-card-icon" aria-hidden="true">
+        <i class="${options.icon}"></i>
+      </span>
+      <span class="choice-card-text">
+        <span class="choice-card-name" id="${id}-label">${options.label}</span>
+        <span class="choice-card-description" id="${id}-text">${options.description}</span>
+      </span>
       <input
         class="checkbox"
         id="${id}"
         type="checkbox"
         name="${options.name}"
         value="1"
+        aria-labelledby="${id}-label"
         aria-describedby="${id}-text"
         ${
           options.isChecked &&
@@ -346,11 +354,6 @@ function toggleCard(options: {
           `
         }
       />
-      <i class="choice-card-icon ${options.icon}" aria-hidden="true"></i>
-      <span class="choice-card-text">
-        <span class="choice-card-name">${options.label}</span>
-        <span class="choice-card-description" id="${id}-text">${options.description}</span>
-      </span>
     </label>
   `;
 }
@@ -367,12 +370,13 @@ function typeCards(context: Context, chosen: AppAuthMethod): Html {
           (method, index) => html`
             <label class="app-type" for="field-authMethod-${index}">
               <input
-                class="radio app-type-input"
+                class="app-type-input"
                 id="field-authMethod-${index}"
                 type="radio"
                 name="authMethod"
                 value="${method}"
-                aria-describedby="field-authMethod-${index}-text"
+                aria-labelledby="field-authMethod-${index}-label"
+                aria-describedby="field-authMethod-${index}-text field-authMethod-${index}-method"
                 ${
                   method === chosen &&
                   html`
@@ -380,14 +384,15 @@ function typeCards(context: Context, chosen: AppAuthMethod): Html {
                   `
                 }
               />
-              <span class="app-type-icon">
-                <i class="${AUTH_ICONS[method]}" aria-hidden="true"></i>
+              <span class="app-type-heading">
+                <span class="app-type-icon" aria-hidden="true">
+                  <i class="${AUTH_ICONS[method]}"></i>
+                </span>
+                <span class="app-type-name" id="field-authMethod-${index}-label">${t(`apps.type.${method}.name`)}</span>
               </span>
-              <span class="app-type-name">${t(`apps.type.${method}.name`)}</span>
-              <span class="app-type-text" id="field-authMethod-${index}-text">
-                ${t(`apps.type.${method}.text`)}
-                <code class="app-type-tech">${method}</code>
-              </span>
+              <i class="app-type-check ic-phosphor-check" aria-hidden="true"></i>
+              <span class="app-type-text" id="field-authMethod-${index}-text">${t(`apps.type.${method}.text`)}</span>
+              <code class="code app-type-tech" id="field-authMethod-${index}-method">${method}</code>
             </label>
           `,
         )}

@@ -509,7 +509,7 @@ export const auditRoutes: readonly AppRoute[] = [
       const isKnown = action === undefined || families.some(([, actions]) => actions.includes(action));
       const subjectName = subject === undefined ? undefined : (nameOf(known, subject) ?? matches[0]?.name);
       const toolbar = html`
-        <form class="toolbar audit-filters" method="get" action="/admin/audit" role="search">
+        <form class="toolbar" method="get" action="/admin/audit" role="search">
           <label class="visually-hidden" for="field-q">${t("audit.search")}</label>
           ${searchField(html`
             <input

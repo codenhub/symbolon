@@ -268,6 +268,11 @@ export const MIGRATIONS: readonly Migration[] = [
     sqlite: [CREATED_INDEX],
     postgres: [CREATED_INDEX],
   },
+  {
+    id: "0008_user_appearance",
+    sqlite: ["ALTER TABLE users ADD COLUMN appearance TEXT"],
+    postgres: ["ALTER TABLE users ADD COLUMN appearance TEXT"],
+  },
 ];
 
 function tokenCreator(sender: string): readonly string[] {

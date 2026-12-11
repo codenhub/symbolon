@@ -9,6 +9,8 @@ import {
 } from "@symbolon/core";
 
 import { auditBy, time } from "../admin/layout";
+import { saveBar } from "../admin/save-bar";
+import { APPEARANCE_FIELDS, personalAppearanceForm } from "../appearance";
 import { mailSettings } from "../mail";
 import { confirmTotp, isMfaRequired, openTotp, recoveryHashes, startTotp } from "../mfa";
 import { deleteFlow, findFlow, FLOW_SECONDS, saveFlow, totpSetupId, type TotpSetupFlow } from "../oidc/flows";
@@ -19,6 +21,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { isBrowserName, isSystemName, parseUserAgent } from "../web/user-agent";
+import { appearanceChoices } from "./appearance";
 import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { emptyConnectedApps, shieldCheck } from "./illustrations";
@@ -35,6 +38,7 @@ const MAX_EMAIL_LENGTH = 320;
 /** The notices a change on the account page may leave, by the `done` parameter. */
 const NOTICES = [
   "profileSaved",
+  "appearanceSaved",
   "passwordChanged",
   "mfaRemoved",
   "sessionEnded",
@@ -208,6 +212,8 @@ function noticeText(
 ): string {
   const { t } = context;
   switch (notice) {
+    case "appearanceSaved":
+      return t("appearance.saved");
     case "sessionEnded": {
       const device = namedDevice(context);
       return device === undefined ? t("account.notice.sessionEnded") : t("account.notice.sessionEndedOn", { device });
@@ -665,7 +671,21 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     body: html`
       ${notice !== undefined && toast(context, { intent: "success", text: noticeText(context, notice, apps) })}
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
-      <div class="account">${hero} ${personal} ${security} ${invite} ${devices} ${connected} ${privacy} ${danger}</div>
+      <div class="account">
+        ${hero} ${personal} ${security} ${invite}
+        <form class="settings-form" method="post" action="/account/appearance" novalidate>
+          ${csrfField(context)}
+          ${section({
+            id: "account-appearance",
+            title: t("appearance.title"),
+            icon: "ic-phosphor-sun",
+            description: t("appearance.accountIntro"),
+            body: appearanceChoices(context, { saved: user.appearance, fallback: "inherit", errors }),
+          })}
+          ${saveBar(context)}
+        </form>
+        ${devices} ${connected} ${privacy} ${danger}
+      </div>
     `,
   });
 }
@@ -768,6 +788,33 @@ export const accountRoutes: readonly AppRoute[] = [
     access: "signed-in",
     async handle(context) {
       return accountPage(context);
+    },
+  },
+  {
+    method: "POST",
+    path: "/account/appearance",
+    access: "signed-in",
+    async handle(context) {
+      const { user } = me(context);
+      const parsed = personalAppearanceForm(context.form);
+      if (!parsed.ok) {
+        return accountPage(context, { errors: fieldErrors(context, parsed.error), status: 400 });
+      }
+      const { theme, contrast, motion } = parsed.value;
+      const appearance = {
+        ...(theme === "inherit" ? {} : { theme }),
+        ...(contrast === "inherit" ? {} : { contrast }),
+        ...(motion === "inherit" ? {} : { motion }),
+      };
+      if (APPEARANCE_FIELDS.some((field) => appearance[field] !== user.appearance?.[field])) {
+        await context.services.store.users.update(
+          user.id,
+          { appearance: Object.keys(appearance).length === 0 ? null : appearance },
+          context.now,
+          auditBy(context, "user.updated", { type: "user", id: user.id }, { fields: ["appearance"] }),
+        );
+      }
+      return redirect("/?done=appearanceSaved#account-appearance");
     },
   },
   {

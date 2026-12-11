@@ -81,12 +81,11 @@
   margin-top: 0.1875rem;
 }
 
-/* Tables sit in a panel with the hairline; the heading row is small and quiet, and a row lights under the pointer
+/* Tables sit in a panel; the heading row is small and quiet, and a row lights under the pointer
    (--table-hover). */
 .table-wrap {
   overflow-x: auto;
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: var(--radius-surface);
 }
 
@@ -211,7 +210,6 @@ a.row-link:hover {
 
 .rows {
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: var(--radius-surface);
 }
 
@@ -222,10 +220,6 @@ a.row-link:hover {
   align-items: center;
   justify-content: space-between;
   padding: 0.875rem 1rem;
-}
-
-.row + .row {
-  border-top: 1px solid var(--line);
 }
 
 .row-text {
@@ -260,14 +254,13 @@ a.row-link:hover {
   display: contents;
 }
 
-/* A form laid out in a panel: its fields, then its actions under a hairline. */
+/* A form laid out in a panel with its actions after the fields. */
 .form-panel {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.25rem;
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: var(--radius-surface);
 }
 
@@ -276,12 +269,6 @@ a.row-link:hover {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-}
-
-.form-panel > .form-actions {
-  margin: 0.25rem -1.25rem -1.25rem;
-  padding: 0.875rem 1.25rem;
-  border-top: 1px solid var(--line);
 }
 
 /* A QR code keeps its white quiet zone in a dark theme too, so a camera reads it; it shrinks on narrow screens. */
