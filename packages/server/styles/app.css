@@ -305,6 +305,11 @@
 /* A narrow window: the sidebar becomes a bar above the frame, with the brand and a menu button that opens the
    navigation as a sheet from the top. */
 @media (width < 48rem) {
+  /* Controls a finger can hit, tall enough for the 16 px text that keeps iOS from zooming. */
+  .compact {
+    --control-height: 2.5rem;
+  }
+
   /* The bar keeps its height on a short page; the frame takes the rest of the window. */
   .shell {
     grid-template-rows: auto 1fr;

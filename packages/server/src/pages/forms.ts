@@ -388,7 +388,7 @@ export function checkbox(options: {
   const id = `field-${options.name}`;
   return html`
     <div class="field">
-      <label class="cluster tight">
+      <label class="choice">
         <input
           class="checkbox"
           type="checkbox"
@@ -434,7 +434,7 @@ export function checkboxes(options: {
       <legend class="label">${options.legend}</legend>
       ${options.choices.map(
         (choice) => html`
-          <label class="cluster tight">
+          <label class="choice">
             <input
               class="checkbox"
               type="checkbox"

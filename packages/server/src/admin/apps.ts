@@ -9,6 +9,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { adminPage, auditBy, forbidden, notFound, PAGE_SIZE, pageNumber, pager, table, time } from "./layout";
+import { roleName } from "./roles";
 import { isAcceptableRedirectUri, isHttpsUrl, MAX_URL_LENGTH } from "./urls";
 
 const MAX_APP_NAME_LENGTH = 100;
@@ -363,7 +364,7 @@ function appForm(
             legend: t("apps.allowedRoles"),
             choices: state.roles.map((role) => ({
               value: role.id,
-              label: role.name,
+              label: roleName(context, role),
               isChosen: values.allowedRoleIds.includes(role.id),
             })),
           })

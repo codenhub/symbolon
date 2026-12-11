@@ -6,6 +6,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { adminPage, PAGE_SIZE, pageNumber, pager, time } from "./layout";
 import { phrase } from "./phrase";
+import { roleName } from "./roles";
 
 const MAX_FILTER_LENGTH = 64;
 
@@ -106,7 +107,7 @@ async function names(context: Context, entries: readonly AuditEntry[]): Promise<
     found.set(`app:${app.clientId}`, app.name);
   }
   for (const role of roles) {
-    found.set(`role:${role.id}`, role.name);
+    found.set(`role:${role.id}`, roleName(context, role));
   }
   return found;
 }

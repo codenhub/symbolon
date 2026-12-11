@@ -181,18 +181,26 @@ const SCOPE_ICONS: Readonly<Record<(typeof KNOWN_SCOPES)[number], string>> = {
   roles: "ic-phosphor-users-three",
 };
 
-function consentPage(context: Context, found: Found, app: App, email: string): Response {
+/**
+ * A scope as the consent page and the account page describe it to the person it is about.
+ *
+ * @param context - The request, for its language.
+ * @param scope - The scope's name.
+ * @returns Its icon class and its words; a scope Symbolon does not know is named as it is.
+ */
+export function describeScope(context: Context, scope: string): { readonly icon: string; readonly text: string } {
+  const known = KNOWN_SCOPES.find((name) => name === scope);
+  return known === undefined
+    ? { icon: "ic-phosphor-key", text: context.t("scope.other", { scope }) }
+    : { icon: SCOPE_ICONS[known], text: context.t(`scope.${known}`) };
+}
+
+function consentPage(context: Context, found: Found, app: App): Response {
   const { t } = context;
   const { interaction } = found.flow;
-  const scopes = interaction.scopes.map((scope) => {
-    const known = KNOWN_SCOPES.find((name) => name === scope);
-    return known === undefined
-      ? { icon: "ic-phosphor-key", text: t("scope.other", { scope }) }
-      : { icon: SCOPE_ICONS[known], text: t(`scope.${known}`) };
-  });
+  const scopes = interaction.scopes.map((scope) => describeScope(context, scope));
   return page(context, {
     title: t("authorize.title", { app: app.name }),
-    description: t("authorize.signedInAs", { email }),
     lead: html`
       <span class="app-mark" aria-hidden="true">${firstCharacter(app.name)}</span>
     `,
@@ -307,7 +315,7 @@ export const authorizeRoutes: readonly AppRoute[] = [
       if (app === undefined) {
         return finish(context, found, { error: "access_denied" });
       }
-      return consentPage(context, found, app, user.email);
+      return consentPage(context, found, app);
     },
   },
   {

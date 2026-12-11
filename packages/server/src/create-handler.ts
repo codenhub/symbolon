@@ -298,7 +298,9 @@ export function createHandler(options: HandlerOptions): Handler {
             !isCrossOrigin(request, issuer.origin) &&
             (await checkCsrfToken(shared.csrf, csrfCookie, signedIn?.session.id, form.get(CSRF_FIELD)));
           if (!isValid) {
-            throw new Refusal(errorPage(context, 403, context.t("error.formExpired")));
+            throw new Refusal(
+              errorPage(context, 403, context.t("error.formExpired"), context.t("error.formExpiredTitle")),
+            );
           }
         }
         response = await match.route.handle({ ...context, form, files });

@@ -2,6 +2,8 @@ import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core
 
 import { formAlert } from "../pages/forms";
 import { errorPage, page, type PageOptions } from "../pages/layout";
+
+export { avatar } from "../pages/layout";
 import type { SignedIn } from "../sessions";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
@@ -221,32 +223,6 @@ export function pager(context: Context, total: number): Html {
 export interface Column {
   readonly label: string;
   readonly class: string;
-}
-
-/** How many tints {@link avatar} picks from, as `avatar-tint-0` to `avatar-tint-7`. */
-const AVATAR_TINTS = 8;
-
-/**
- * A person's initial in a circle, tinted by their id so the same person keeps the same color on every page.
- *
- * @param id - What picks the tint, such as the user's id.
- * @param name - The name or email the initial comes from.
- * @param size - `lg` for a page's heading.
- * @returns The markup, hidden from screen readers, which read the name beside it.
- */
-export function avatar(id: string, name: string, size?: "lg"): Html {
-  let hash = 0;
-  for (const character of id) {
-    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 1_000_003;
-  }
-  const initial =
-    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)[Symbol.iterator]().next().value?.segment ??
-    "";
-  return html`
-    <span class="avatar avatar-tint-${hash % AVATAR_TINTS} ${size === "lg" ? "avatar-lg" : ""}" aria-hidden="true">
-      ${initial}
-    </span>
-  `;
 }
 
 /**

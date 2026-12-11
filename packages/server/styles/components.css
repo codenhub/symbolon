@@ -372,3 +372,17 @@ a.row-link:hover {
 .cell-wrap .cell-main > .hint {
   white-space: normal;
 }
+
+/* ---- Checkboxes ---------------------------------------------------------------------------------------------- */
+
+/* A checkbox and its label on one row: a long label wraps beside the box, never under it. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.choice > .checkbox {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}

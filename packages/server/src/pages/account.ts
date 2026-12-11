@@ -19,8 +19,9 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { parseUserAgent } from "../web/user-agent";
+import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { errorPage, group, page, row } from "./layout";
+import { errorPage, firstCharacter, group, page, row } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
@@ -64,17 +65,6 @@ function postButton(context: Context, action: string, label: string, kind = "sec
       <button class="btn ${kind}" type="submit">${label}</button>
     </form>
   `;
-}
-
-// The scopes the account page describes in the consent page's words; any other is named as it is.
-const KNOWN_SCOPES = ["openid", "profile", "email", "address", "phone", "offline_access", "roles"] as const;
-
-/** The first character a reader sees of a name, kept whole when it is several code points. */
-function initial(name: string): string {
-  return (
-    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)[Symbol.iterator]().next().value?.segment ??
-    ""
-  );
 }
 
 /** A signed-in browser, named from its user agent, with where it signed in from and when it was last used. */
@@ -129,13 +119,10 @@ function deviceRow(context: Context, session: Session, isCurrent: boolean): Html
 /** An app the user let in: what it may see, since when, and a way to take that back. */
 function appRow(context: Context, consent: Consent, name: string): Html {
   const { t } = context;
-  const scopes = consent.scopes.map((scope) => {
-    const known = KNOWN_SCOPES.find((each) => each === scope);
-    return known === undefined ? t("scope.other", { scope }) : t(`scope.${known}`);
-  });
+  const scopes = consent.scopes.map((scope) => describeScope(context, scope).text);
   return html`
     <li class="row item">
-      <span class="item-icon app-initial" aria-hidden="true">${initial(name)}</span>
+      <span class="item-icon app-initial" aria-hidden="true">${firstCharacter(name)}</span>
       <div class="row-text">
         <p class="row-title">${name}</p>
         <p class="hint">${scopes.join(" · ")}</p>
@@ -604,7 +591,7 @@ export const accountRoutes: readonly AppRoute[] = [
       const { store } = context.services;
       const { user } = me(context);
       if (await isMfaRequired(store, user.id)) {
-        return errorPage(context, 403, context.t("account.mfaRequired"));
+        return errorPage(context, 403, context.t("account.mfaRequired"), context.t("account.mfaRequiredTitle"));
       }
       if ((await store.mfa.findTotp(user.id)) !== undefined) {
         await store.mfa.removeTotp(user.id, auditBy(context, "user.mfa_disabled", { type: "user", id: user.id }));

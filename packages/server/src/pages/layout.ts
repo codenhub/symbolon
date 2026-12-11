@@ -100,6 +100,29 @@ export function firstCharacter(text: string): string {
   );
 }
 
+/** How many tints {@link avatar} picks from, as `avatar-tint-0` to `avatar-tint-7`. */
+const AVATAR_TINTS = 8;
+
+/**
+ * A person's initial in a circle, tinted by their id so the same person keeps the same color on every page.
+ *
+ * @param id - What picks the tint, such as the user's id.
+ * @param name - The name or email the initial comes from.
+ * @param size - `lg` for a page's heading.
+ * @returns The markup, hidden from screen readers, which read the name beside it.
+ */
+export function avatar(id: string, name: string, size?: "lg"): Html {
+  let hash = 0;
+  for (const character of id) {
+    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 1_000_003;
+  }
+  return html`
+    <span class="avatar avatar-tint-${hash % AVATAR_TINTS} ${size === "lg" ? "avatar-lg" : ""}" aria-hidden="true">
+      ${firstCharacter(name)}
+    </span>
+  `;
+}
+
 function sidebar(context: Context, place: Place | undefined): Html {
   const { t, signedIn } = context;
   if (signedIn === undefined) {
@@ -163,7 +186,7 @@ function sidebar(context: Context, place: Place | undefined): Html {
         </nav>
         <div class="sidebar-footer">
           <div class="me">
-            <span class="avatar" aria-hidden="true">${firstCharacter(user.name || user.email)}</span>
+            ${avatar(user.id, user.name || user.email)}
             <span class="me-text">
               ${
                 user.name !== "" &&
@@ -382,7 +405,14 @@ export function errorPage(context: Context, status: number, message: string, tit
   const { t } = context;
   return page(context, {
     title:
-      title ?? (status === 404 ? t("error.notFoundTitle") : status === 429 ? t("error.laterTitle") : t("error.title")),
+      title ??
+      (status === 404
+        ? t("error.notFoundTitle")
+        : status === 403
+          ? t("error.forbiddenTitle")
+          : status === 429
+            ? t("error.laterTitle")
+            : t("error.title")),
     body: html`
       <p class="text-body">${message}</p>
       <div class="form-actions fill">
