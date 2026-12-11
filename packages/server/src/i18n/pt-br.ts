@@ -13,6 +13,11 @@ export const ptBR = {
     save: "Salvar",
     navigation: "Navegação",
     moreLinks: "Outras opções",
+    menu: "Menu",
+    showPassword: "Mostrar senha",
+    capsLock: "Caps Lock está ativado",
+    copy: "Copiar",
+    copied: "Copiado",
   },
   password: {
     tooShort: "Use pelo menos {min, plural, one {# caractere} other {# caracteres}}.",

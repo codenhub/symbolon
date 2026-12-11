@@ -19,6 +19,7 @@ import { passwordRoutes } from "./pages/password";
 import { registerRoutes } from "./pages/register";
 import { setupRoutes } from "./pages/setup";
 import type { AppRoute } from "./web/context";
+import { SCRIPT, SCRIPT_PATH } from "./web/script.generated";
 import { FONT, FONT_PATH, STYLES } from "./web/styles.generated";
 
 const ONE_YEAR = 365 * 86_400;
@@ -46,6 +47,11 @@ const systemRoutes: readonly AppRoute[] = [
       if (path === context.services.stylesheet) {
         return new Response(STYLES, {
           headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": forever },
+        });
+      }
+      if (path === SCRIPT_PATH) {
+        return new Response(SCRIPT, {
+          headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": forever },
         });
       }
       if (path === FONT_PATH) {

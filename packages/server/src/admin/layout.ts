@@ -116,7 +116,7 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
       ${
         notice !== undefined &&
         html`
-          <div role="status">
+          <div class="flash" role="status">
             <p class="alert success">
               <i class="ic-phosphor-check-circle" aria-hidden="true"></i>
               ${t(`notice.${notice}`)}
@@ -138,6 +138,21 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
  */
 export function formatTime(context: Context, seconds: number): string {
   return `${new Intl.DateTimeFormat(context.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(seconds * 1000)} UTC`;
+}
+
+/**
+ * A time as {@link formatTime} writes it, which the page's script shows to the reader as how long ago it was, or in
+ * the reader's own time zone, keeping the UTC time in its title.
+ *
+ * @param context - The request, for its language.
+ * @param seconds - Seconds since the Unix epoch.
+ * @returns The markup.
+ */
+export function time(context: Context, seconds: number): Html {
+  const text = formatTime(context, seconds);
+  return html`
+    <time datetime="${new Date(seconds * 1000).toISOString()}" title="${text}" data-local>${text}</time>
+  `;
 }
 
 /**

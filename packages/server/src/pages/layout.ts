@@ -4,6 +4,7 @@ import { contentSecurityPolicy } from "../security-headers";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { htmlResponse } from "../web/responses";
+import { SCRIPT_PATH } from "../web/script.generated";
 import { accentPath, logoPath } from "./branding";
 import { csrfField } from "./forms";
 
@@ -123,47 +124,60 @@ function sidebar(context: Context, place: Place | undefined): Html {
     </li>
   `;
   const sections = SECTIONS.filter((section) => context.permissions.has(section.permission));
+  // On a narrow screen the sidebar is a bar along the top, and its button opens the rest as a menu over the page.
   return html`
     <aside class="sidebar">
-      ${brand(context)}
-      <nav class="nav" aria-label="${t("common.navigation")}">
-        <ul class="nav-group">
-          ${item("account", "/", "ic-phosphor-user-circle", t("account.title"))}
-        </ul>
-        ${
-          sections.length > 0 &&
-          html`
-            <div class="stack tight" role="group" aria-labelledby="nav-admin">
-              <p class="nav-heading" id="nav-admin">${t("admin.nav")}</p>
-              <ul class="nav-group">
-                ${sections.map((section) =>
-                  item(section.key, section.path, SECTION_ICONS[section.key], t(`admin.section.${section.key}`)),
-                )}
-              </ul>
-            </div>
-          `
-        }
-      </nav>
-      <div class="sidebar-footer">
-        <div class="me">
-          <span class="avatar" aria-hidden="true">${firstCharacter(user.name || user.email)}</span>
-          <span class="me-text">
-            ${
-              user.name !== "" &&
-              html`
-                <span>${user.name}</span>
-              `
-            }
-            <span>${user.email}</span>
-          </span>
+      <div class="sidebar-top">
+        ${brand(context)}
+        <button
+          class="btn secondary ghost icon menu-button"
+          type="button"
+          popovertarget="sidebar-menu"
+          aria-label="${t("common.menu")}"
+        >
+          <i class="ic-phosphor-list" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="sidebar-menu" id="sidebar-menu" popover>
+        <nav class="nav" aria-label="${t("common.navigation")}">
+          <ul class="nav-group">
+            ${item("account", "/", "ic-phosphor-user-circle", t("account.title"))}
+          </ul>
+          ${
+            sections.length > 0 &&
+            html`
+              <div class="stack tight" role="group" aria-labelledby="nav-admin">
+                <p class="nav-heading" id="nav-admin">${t("admin.nav")}</p>
+                <ul class="nav-group">
+                  ${sections.map((section) =>
+                    item(section.key, section.path, SECTION_ICONS[section.key], t(`admin.section.${section.key}`)),
+                  )}
+                </ul>
+              </div>
+            `
+          }
+        </nav>
+        <div class="sidebar-footer">
+          <div class="me">
+            <span class="avatar" aria-hidden="true">${firstCharacter(user.name || user.email)}</span>
+            <span class="me-text">
+              ${
+                user.name !== "" &&
+                html`
+                  <span>${user.name}</span>
+                `
+              }
+              <span>${user.email}</span>
+            </span>
+          </div>
+          <form method="post" action="/signout">
+            ${csrfField(context)}
+            <button class="nav-item" type="submit">
+              <i class="ic-phosphor-sign-out" aria-hidden="true"></i>
+              ${t("common.signOut")}
+            </button>
+          </form>
         </div>
-        <form method="post" action="/signout">
-          ${csrfField(context)}
-          <button class="nav-item" type="submit">
-            <i class="ic-phosphor-sign-out" aria-hidden="true"></i>
-            ${t("common.signOut")}
-          </button>
-        </form>
       </div>
     </aside>
   `;
@@ -220,7 +234,7 @@ function header(options: PageOptions): Html {
  */
 export function group(id: string, title: string, body: Html, end?: Html | false): Html {
   return html`
-    <section class="group" aria-labelledby="${id}">
+    <section class="page-group" aria-labelledby="${id}">
       <div class="group-heading">
         <h2 class="text-title-sm" id="${id}">${title}</h2>
         ${
@@ -287,7 +301,7 @@ export function page(context: Context, options: PageOptions): Response {
     ? html`
         <main id="main" class="focus">
           ${brand(context)}
-          <div class="sheet ${options.isWide === true ? "wide" : ""}">${content}</div>
+          <div class="sheet ${options.isWide === true ? "sheet-wide" : ""}">${content}</div>
           ${
             options.links !== undefined &&
             html`
@@ -311,7 +325,7 @@ export function page(context: Context, options: PageOptions): Response {
         <div class="shell">
           ${sidebar(context, options.place)}
           <main id="main" class="frame">
-            <div class="frame-content ${options.isWide === true ? "" : "narrow"}">${content}</div>
+            <div class="frame-content ${options.isWide === true ? "" : "frame-narrow"}">${content}</div>
           </main>
         </div>
       `;
@@ -324,6 +338,7 @@ export function page(context: Context, options: PageOptions): Response {
         <meta name="robots" content="noindex" />
         <title>${options.title} · ${branding.name}</title>
         <link rel="stylesheet" href="${context.services.stylesheet}" />
+        <script type="module" src="${SCRIPT_PATH}"></script>
         ${
           branding.accent !== undefined &&
           html`
@@ -331,9 +346,14 @@ export function page(context: Context, options: PageOptions): Response {
           `
         }
       </head>
-      <body>
+      <body
+        class="${isFocused ? "" : "compact"}"
+        data-text-show-password="${t("common.showPassword")}"
+        data-text-caps-lock="${t("common.capsLock")}"
+      >
         <a class="skip-link" href="#main">${t("common.skipToContent")}</a>
         ${layout}
+        <div class="visually-hidden" aria-live="polite" data-announcer></div>
       </body>
     </html>
   `;

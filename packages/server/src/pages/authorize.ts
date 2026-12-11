@@ -136,7 +136,7 @@ function noAccessPage(context: Context, found: Found, app: App): Response {
     isFocused: true,
     formTargets: [found.flow.interaction.redirectUri],
     body: html`
-      <form class="form-actions block" method="post" action="/consent">
+      <form class="form-actions fill" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">
@@ -173,7 +173,7 @@ function consentPage(context: Context, found: Found, app: App, email: string): R
         </ul>
       </div>
       <p class="text-body hint">${t("authorize.returnTo", { host })}</p>
-      <form class="form-actions block" method="post" action="/consent">
+      <form class="form-actions fill" method="post" action="/consent">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${found.id}" />
         <button class="btn secondary" type="submit" name="decision" value="deny">${t("authorize.deny")}</button>

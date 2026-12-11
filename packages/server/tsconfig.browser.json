@@ -1,0 +1,12 @@
+{
+  // For browser/, the enhancement script pages load: the DOM is there, and scripts/build-styles.mjs serves it with
+  // its types stripped, so only syntax Node.js can strip is allowed.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": [],
+    "erasableSyntaxOnly": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.browser.tsbuildinfo"
+  },
+  "include": ["browser/**/*"]
+}

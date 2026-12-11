@@ -20,10 +20,18 @@ export interface FieldOptions {
   readonly maxLength?: number | undefined;
   readonly isRequired?: boolean | undefined;
   readonly hasFocus?: boolean | undefined;
+  /** The keyboard a touch screen shows, such as digits only. */
+  readonly inputMode?: "numeric" | undefined;
+  /**
+   * Whether it takes a one-time code: the page sends the form as soon as the field holds six digits, whatever spaces
+   * or dash they were typed with.
+   */
+  readonly isOneTimeCode?: boolean | undefined;
 }
 
 /**
- * A labelled input, with its hint and its error tied to it for screen readers.
+ * A labelled input, with its hint and its error tied to it for screen readers. A password field gets a button that
+ * shows what was typed and a line that says when Caps Lock is on.
  *
  * @param options - The input.
  * @returns The markup.
@@ -33,58 +41,88 @@ export function field(options: FieldOptions): Html {
   const hintId = options.hint === undefined ? undefined : `${id}-hint`;
   const errorId = options.error === undefined ? undefined : `${id}-error`;
   const describedBy = [hintId, errorId].filter((value) => value !== undefined).join(" ");
+  const isPassword = options.type === "password";
+  const input = html`
+    <input
+      class="ipt"
+      id="${id}"
+      name="${options.name}"
+      type="${options.type}"
+      autocomplete="${options.autocomplete}"
+      ${
+        options.value === undefined
+          ? ""
+          : html`
+              value="${options.value}"
+            `
+      }
+      ${
+        options.maxLength === undefined
+          ? ""
+          : html`
+              maxlength="${options.maxLength}"
+            `
+      }
+      ${
+        options.isRequired === false
+          ? ""
+          : html`
+              required
+            `
+      }
+      ${
+        options.hasFocus === true
+          ? html`
+              autofocus
+            `
+          : ""
+      }
+      ${
+        errorId === undefined
+          ? ""
+          : html`
+              aria-invalid="true"
+            `
+      }
+      ${
+        describedBy === ""
+          ? ""
+          : html`
+              aria-describedby="${describedBy}"
+            `
+      }
+      ${
+        options.inputMode === undefined
+          ? ""
+          : html`
+              inputmode="${options.inputMode}"
+            `
+      }
+      ${
+        options.isOneTimeCode === true
+          ? html`
+              data-one-time-code spellcheck="false" autocapitalize="none"
+            `
+          : ""
+      }
+    />
+  `;
   return html`
     <div class="field">
       <label class="label" for="${id}">${options.label}</label>
-      <input
-        class="ipt"
-        id="${id}"
-        name="${options.name}"
-        type="${options.type}"
-        autocomplete="${options.autocomplete}"
-        ${
-          options.value === undefined
-            ? ""
-            : html`
-                value="${options.value}"
-              `
-        }
-        ${
-          options.maxLength === undefined
-            ? ""
-            : html`
-                maxlength="${options.maxLength}"
-              `
-        }
-        ${
-          options.isRequired === false
-            ? ""
-            : html`
-                required
-              `
-        }
-        ${
-          options.hasFocus === true
-            ? html`
-                autofocus
-              `
-            : ""
-        }
-        ${
-          errorId === undefined
-            ? ""
-            : html`
-                aria-invalid="true"
-              `
-        }
-        ${
-          describedBy === ""
-            ? ""
-            : html`
-                aria-describedby="${describedBy}"
-              `
-        }
-      />
+      ${
+        isPassword
+          ? html`
+              <div class="password-field">
+                ${input}
+                <button class="btn ghost icon reveal" type="button" data-reveal="${id}" hidden>
+                  <i class="ic-phosphor-eye" aria-hidden="true"></i>
+                  <i class="ic-phosphor-eye-slash" aria-hidden="true"></i>
+                </button>
+              </div>
+            `
+          : input
+      }
       ${
         hintId === undefined
           ? ""
@@ -99,6 +137,51 @@ export function field(options: FieldOptions): Html {
               <p class="hint destructive" id="${errorId}">${options.error}</p>
             `
       }
+      ${
+        isPassword &&
+        html`
+          <p class="hint caps-lock" data-caps-lock-for="${id}" aria-live="polite"></p>
+        `
+      }
+    </div>
+  `;
+}
+
+/**
+ * A button that copies a text the page already shows, such as a key to type into an authenticator, exactly as given:
+ * the page may show it grouped for reading. It shows only where the browser lets pages write to the clipboard.
+ *
+ * @param context - The request, for its language.
+ * @param text - What it copies.
+ * @returns The markup.
+ */
+export function copyButton(context: Context, text: string): Html {
+  return html`
+    <button
+      class="btn secondary sm copy"
+      type="button"
+      data-copy="${text}"
+      data-copied-label="${context.t("common.copied")}"
+      hidden
+    >
+      <i class="ic-phosphor-copy" aria-hidden="true"></i>
+      <i class="ic-phosphor-check" aria-hidden="true"></i>
+      <span>${context.t("common.copy")}</span>
+    </button>
+  `;
+}
+
+/**
+ * A listing's search input, which `/` focuses from anywhere on the page, with the key shown at its end.
+ *
+ * @param input - The input, `class="ipt"`, with `data-shortcut="/"` and a placeholder.
+ * @returns The markup.
+ */
+export function searchField(input: Html): Html {
+  return html`
+    <div class="search-field">
+      ${input}
+      <kbd class="kbd shortcut-hint" data-shortcut-hint aria-hidden="true" hidden>/</kbd>
     </div>
   `;
 }
@@ -125,7 +208,7 @@ export function formAlert(message: string | undefined): Html {
   return message === undefined
     ? html``
     : html`
-        <div role="alert"><p class="alert destructive">${message}</p></div>
+        <div class="flash" role="alert"><p class="alert destructive">${message}</p></div>
       `;
 }
 

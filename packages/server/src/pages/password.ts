@@ -204,7 +204,7 @@ export const passwordRoutes: readonly AppRoute[] = [
         isFocused: true,
         body: html`
           <p class="text-body">${t("forgot.sent", { email: address, hours: RESET_LINK_SECONDS / 3600 })}</p>
-          <div class="form-actions block"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+          <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
         `,
       });
     },
@@ -288,7 +288,7 @@ export const passwordRoutes: readonly AppRoute[] = [
         isFocused: true,
         body: html`
           <p class="text-body">${t("setPassword.done")}</p>
-          <div class="form-actions block"><a class="btn primary" href="/login">${t("login.submit")}</a></div>
+          <div class="form-actions fill"><a class="btn primary" href="/login">${t("login.submit")}</a></div>
         `,
       });
     },

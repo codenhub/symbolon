@@ -8,7 +8,7 @@ import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { loginFlow } from "./authorize";
-import { csrfField, field, formAlert } from "./forms";
+import { copyButton, csrfField, field, formAlert } from "./forms";
 import { errorPage, page } from "./layout";
 import { afterSignIn, signInAs } from "./login";
 
@@ -97,7 +97,10 @@ export function totpSetup(
       </div>
       <div class="stack tight">
         <p class="text-body hint">${t("mfa.typeKey")}</p>
-        <p><code class="code" id="totp-key">${key}</code></p>
+        <div class="cluster tight">
+          <code class="code" id="totp-key">${key}</code>
+          ${copyButton(context, options.secret)}
+        </div>
         <p class="text-body hint"><a href="${uri}">${t("mfa.openApp")}</a></p>
       </div>
       ${field({
@@ -105,6 +108,8 @@ export function totpSetup(
         label: t("mfa.firstCode"),
         type: "text",
         autocomplete: "one-time-code",
+        inputMode: "numeric",
+        isOneTimeCode: true,
         error: options.error,
         maxLength: MAX_CODE_LENGTH,
         hasFocus: options.error !== undefined,
@@ -220,6 +225,7 @@ function codePage(context: Context, signIn: PendingSignIn, error?: string, statu
           label: t("mfa.code"),
           type: "text",
           autocomplete: "one-time-code",
+          isOneTimeCode: true,
           hint: t("mfa.codeHint"),
           maxLength: MAX_CODE_LENGTH,
           hasFocus: true,
@@ -343,7 +349,7 @@ export const mfaRoutes: readonly AppRoute[] = [
         isFocused: true,
         body: html`
           ${recoveryCodeList(context, codes)}
-          <div class="form-actions block">
+          <div class="form-actions fill">
             <a class="btn primary" href="${afterSignIn(flow.next, flow.authorizeFlow)}">${t("mfa.continue")}</a>
           </div>
         `,

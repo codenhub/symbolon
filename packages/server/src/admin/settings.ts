@@ -286,7 +286,7 @@ async function settingsPage(
           html`
             <form method="post" action="/admin/settings/logo/remove">
               ${csrfField(context)}
-              <button class="btn destructive secondary sm" type="submit">${t("settings.logoRemove")}</button>
+              <button class="btn destructive ghost edged sm" type="submit">${t("settings.logoRemove")}</button>
             </form>
           `,
       )}

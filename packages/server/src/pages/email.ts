@@ -93,7 +93,7 @@ function donePage(context: Context, title: string, message: string, status = 200
     isFocused: true,
     body: html`
       <p class="text-body">${message}</p>
-      <div class="form-actions block"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
+      <div class="form-actions fill"><a class="btn primary" href="/">${context.t("account.back")}</a></div>
     `,
   });
 }

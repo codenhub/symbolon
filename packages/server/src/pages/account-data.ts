@@ -264,7 +264,7 @@ export const accountDataRoutes: readonly AppRoute[] = [
           title: t("deleteAccount.doneTitle"),
           body: html`
             <p class="text-body">${t("deleteAccount.done")}</p>
-            <div class="form-actions block"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+            <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
           `,
         },
       );

@@ -170,7 +170,7 @@ function messagePage(context: Context, title: string, message: string, status = 
     isFocused: true,
     body: html`
       <p class="text-body">${message}</p>
-      <div class="form-actions block"><a class="btn primary" href="/login">${context.t("join.signIn")}</a></div>
+      <div class="form-actions fill"><a class="btn primary" href="/login">${context.t("join.signIn")}</a></div>
     `,
   });
 }

@@ -536,7 +536,7 @@ async function appPage(
                         html`
                           <form method="post" action="/admin/apps/${app.clientId}/secrets/${secret.id}/delete">
                             ${csrfField(context)}
-                            <button class="btn destructive secondary sm" type="submit">
+                            <button class="btn destructive ghost edged sm" type="submit">
                               ${t("apps.revokeSecret")}
                             </button>
                           </form>
@@ -577,7 +577,7 @@ async function appPage(
                   app.isEnabled
                     ? html`
                         <input type="hidden" name="enabled" value="0" />
-                        <button class="btn destructive secondary" type="submit">${t("apps.disable")}</button>
+                        <button class="btn destructive ghost edged" type="submit">${t("apps.disable")}</button>
                       `
                     : html`
                         <input type="hidden" name="enabled" value="1" />

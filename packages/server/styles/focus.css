@@ -1,0 +1,109 @@
+/* ---- The focused layout -------------------------------------------------------------------------------------- */
+
+/* Controls here are the package's default density, 40 px, as a page seen once and briefly wants. */
+
+.focus {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  align-items: center;
+  min-height: 100dvh;
+  padding: clamp(2rem, 10vh, 6rem) 1rem 3rem;
+}
+
+.focus > .brand {
+  font-size: 1rem;
+}
+
+.focus .brand-logotype {
+  height: 2.5rem;
+}
+
+.focus .brand-initial {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.focus .brand-logo {
+  height: 2.5rem;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 26rem;
+  padding: 2rem;
+  background: var(--frame);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 40%));
+}
+
+.sheet.sheet-wide {
+  max-width: 34rem;
+}
+
+.sheet .text-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  letter-spacing: -0.017em;
+}
+
+.sheet .page-header-text > .hint {
+  font-size: 0.875rem;
+}
+
+.sheet .page-body {
+  gap: 1.25rem;
+}
+
+/* In the sheet a form's main action spans its width, and so does every action of `.form-actions.fill`. */
+.sheet form > .form-actions:last-child > .btn.primary:only-child,
+.sheet .form-actions.fill > .btn {
+  flex: 1;
+}
+
+.sheet .card {
+  padding: 1rem;
+}
+
+/* Links under the sheet, such as "Forgot your password?". */
+.focus-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  justify-content: center;
+  font-size: 0.8125rem;
+  letter-spacing: -0.003em;
+  color: var(--muted);
+}
+
+.focus-signout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  letter-spacing: -0.003em;
+  color: var(--muted);
+}
+
+/* An email is one word; a long one breaks anywhere rather than push the button off a narrow screen. */
+.focus-signout > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 30rem) {
+  .focus {
+    padding-top: 1.5rem;
+    gap: 1.25rem;
+  }
+
+  .sheet {
+    padding: 1.5rem 1.25rem;
+  }
+}

@@ -1,0 +1,398 @@
+/* ---- Brand, in both layouts ---------------------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-strong);
+  text-decoration: none;
+}
+
+.brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-logo {
+  display: block;
+  height: 2rem;
+  width: auto;
+  max-width: 9rem;
+  object-fit: contain;
+}
+
+/* Symbolon's logo, in its dark version on a light ground and its light one on a dark ground, whatever the accent
+   (docs/guidelines/brand.md#versions). At 2rem its disc is 25 px, above the 24 px the regular mark keeps to. */
+.brand-logotype {
+  display: block;
+  height: 2rem;
+  width: auto;
+  fill: light-dark(#0a0a0a, #fafafa);
+}
+
+.brand-logotype-mark {
+  fill: light-dark(#06726e, #51cec7);
+}
+
+/* An instance with a name and no logo: its initial on the accent. */
+.brand-initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 0.375rem;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+/* ---- The app layout ------------------------------------------------------------------------------------------ */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  height: 100dvh;
+  padding: 0.875rem 0.625rem 0.75rem;
+  overflow-y: auto;
+}
+
+.sidebar-top {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.sidebar-top > .brand {
+  padding: 0.25rem 0.5rem;
+}
+
+/* The button that opens the navigation in a narrow window. */
+.menu-button {
+  display: none;
+}
+
+/* The navigation and who is signed in. A popover, so a narrow window opens it from the menu button without a
+   script; a wide one shows it in place, in the flow, whatever the browser's popover style. */
+.sidebar-menu {
+  position: static;
+  inset: auto;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-heading {
+  padding: 0 0.625rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--faint);
+}
+
+.nav-item {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.3125rem 0.625rem;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease),
+    color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.nav-item > [class^="ic-"] {
+  --ic-size: 1.0625rem;
+}
+
+.nav-item:hover {
+  color: var(--color-text);
+  background: var(--hover);
+}
+
+.nav-item[aria-current] {
+  color: var(--color-text-strong);
+  background: var(--selected);
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+
+.me {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  padding: 0.375rem 0.625rem;
+  min-width: 0;
+}
+
+.me-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25rem;
+}
+
+.me-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-text > :first-child {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.me-text > :last-child:not(:first-child) {
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  color: var(--faint);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+}
+
+.frame {
+  min-width: 0;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  background: var(--frame);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.frame-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: 2.75rem clamp(1rem, 4vw, 3rem) 4rem;
+}
+
+/* A reading column, for every page but listings. */
+.frame-content.frame-narrow {
+  max-width: 46rem;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.page-header-text > .hint {
+  font-size: 0.875rem;
+  letter-spacing: -0.006em;
+  max-width: 42rem;
+}
+
+.crumb {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-bottom: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.crumb:hover {
+  color: var(--color-text);
+}
+
+.page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* A toolbar above a listing: filters at the start, the count at the end. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.toolbar > .ipt,
+.toolbar > .search-field {
+  flex: 1 1 14rem;
+  max-width: 20rem;
+}
+
+.toolbar > .select {
+  width: auto;
+}
+
+/* A narrow window: the sidebar becomes a bar above the frame, with the brand and a menu button that opens the
+   navigation as a sheet from the top. */
+@media (width < 48rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    z-index: 1;
+    justify-content: center;
+    height: var(--topbar-height);
+    padding: 0 0.5rem 0 0.75rem;
+    overflow: visible;
+    background: var(--chrome);
+  }
+
+  /* The logotype's descender hangs below its letters, so it sits a little low to look centered. */
+  .sidebar-top > .brand {
+    padding: 0.25rem 0 0;
+  }
+
+  .menu-button {
+    --ic-size: 1.25rem;
+    display: inline-flex;
+    color: var(--color-text);
+  }
+
+  .sidebar-menu {
+    position: fixed;
+    inset: var(--topbar-height) 0 auto;
+    max-height: calc(100dvh - var(--topbar-height));
+    padding: 0.5rem 0.625rem 0.75rem;
+    overflow-y: auto;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 12px 24px -12px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 60%));
+    transition:
+      opacity var(--motion-duration-normal) var(--motion-ease),
+      translate var(--motion-duration-normal) var(--motion-ease),
+      display var(--motion-duration-normal) allow-discrete,
+      overlay var(--motion-duration-normal) allow-discrete;
+  }
+
+  .sidebar-menu:not(:popover-open) {
+    display: none;
+    opacity: 0;
+    translate: 0 -0.5rem;
+    transition-timing-function: var(--motion-ease-in);
+    transition-duration: var(--motion-duration-fast);
+  }
+
+  @starting-style {
+    .sidebar-menu:popover-open {
+      opacity: 0;
+      translate: 0 -0.5rem;
+    }
+  }
+
+  .sidebar-menu::backdrop {
+    inset-block-start: var(--topbar-height);
+    background: light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 50%));
+    transition:
+      opacity var(--motion-duration-normal) var(--motion-ease),
+      display var(--motion-duration-normal) allow-discrete,
+      overlay var(--motion-duration-normal) allow-discrete;
+  }
+
+  .sidebar-menu:not(:popover-open)::backdrop {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .sidebar-menu:popover-open::backdrop {
+      opacity: 0;
+    }
+  }
+
+  .frame {
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
+
+  .frame-content {
+    gap: 1.5rem;
+    padding-top: 1.75rem;
+  }
+
+  .text-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    letter-spacing: -0.017em;
+  }
+}

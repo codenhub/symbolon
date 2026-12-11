@@ -395,6 +395,21 @@ describe("pages", () => {
     expect((await browser.get("/assets/inter-0000000000000000.woff2")).status).toBe(404);
   });
 
+  it("shouldServeTheScriptEveryPageLoadsForGoodAndNoOtherScript", async () => {
+    const app = await instance();
+    const browser = new Browser(app.handler);
+    const page = await (await browser.get("/login")).text();
+    const path = /<script type="module" src="(\/assets\/script-[\da-f]{16}\.js)"><\/script>/.exec(page)?.[1] ?? "";
+
+    const script = await browser.get(path);
+
+    expect(script.status).toBe(200);
+    expect(script.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+    expect(script.headers.get("Cache-Control")).toContain("immutable");
+    expect(await script.text()).toContain("data-announcer");
+    expect((await browser.get("/assets/script-0000000000000000.js")).status).toBe(404);
+  });
+
   it("shouldMakeEveryPageNoStoreAndSetTheCsrfCookieOnPagesOnly", async () => {
     const app = await instance();
     const browser = new Browser(app.handler);

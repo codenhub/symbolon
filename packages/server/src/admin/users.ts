@@ -13,7 +13,7 @@ import { INVITATION_LINK_SECONDS } from "../emails";
 import { mayInvite } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
-import { checkbox, checkboxes, csrfField, field, fieldErrors, type FieldErrors } from "../pages/forms";
+import { checkbox, checkboxes, csrfField, field, fieldErrors, searchField, type FieldErrors } from "../pages/forms";
 import { errorPage } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
 import { mailAccountLink, pendingInvitations, type Invitation } from "../registration";
@@ -35,6 +35,7 @@ import {
   pager,
   storeError,
   table,
+  time,
 } from "./layout";
 
 /** How long a password link an admin creates works: long enough to reach someone who is away for a weekend. */
@@ -277,7 +278,7 @@ async function invitationList(context: Context): Promise<Html | false> {
             html`
               <form method="post" action="/admin/users/invitations/${invitation.id}/revoke">
                 ${csrfField(context)}
-                <button class="btn destructive secondary sm" type="submit">${t("users.revokeInvitation")}</button>
+                <button class="btn destructive ghost edged sm" type="submit">${t("users.revokeInvitation")}</button>
               </form>
             `
           }
@@ -286,7 +287,7 @@ async function invitationList(context: Context): Promise<Html | false> {
     `;
   });
   return html`
-    <section class="group" aria-labelledby="user-invitations">
+    <section class="page-group" aria-labelledby="user-invitations">
       <h2 class="text-title-sm group-heading" id="user-invitations">${t("users.invitations")}</h2>
       ${table(
         t("users.invitations"),
@@ -395,7 +396,7 @@ async function userPage(
 
   const profile = canChange
     ? html`
-        <section class="group" aria-labelledby="user-profile">
+        <section class="page-group" aria-labelledby="user-profile">
           <h2 class="text-title-sm group-heading" id="user-profile">${t("users.profile")}</h2>
           <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
             ${csrfField(context)}
@@ -426,7 +427,7 @@ async function userPage(
     : false;
 
   const roleSection = html`
-    <section class="group" aria-labelledby="user-roles">
+    <section class="page-group" aria-labelledby="user-roles">
       <h2 class="text-title-sm group-heading" id="user-roles">${t("users.roles")}</h2>
       ${
         canChangeRoles
@@ -452,7 +453,7 @@ async function userPage(
   const actions =
     canChange &&
     html`
-      <section class="group" aria-labelledby="user-access">
+      <section class="page-group" aria-labelledby="user-access">
         <h2 class="text-title-sm group-heading" id="user-access">${t("users.access")}</h2>
         <div class="rows">
           <div class="row">
@@ -467,7 +468,7 @@ async function userPage(
                       user.status === "active"
                         ? html`
                             <input type="hidden" name="status" value="disabled" />
-                            <button class="btn destructive secondary" type="submit">${t("users.disable")}</button>
+                            <button class="btn destructive ghost edged" type="submit">${t("users.disable")}</button>
                           `
                         : html`
                             <input type="hidden" name="status" value="active" />
@@ -490,7 +491,7 @@ async function userPage(
                 html`
                   <form method="post" action="/admin/users/${user.id}/mfa/remove">
                     ${csrfField(context)}
-                    <button class="btn destructive secondary" type="submit">${t("users.removeMfa")}</button>
+                    <button class="btn destructive ghost edged" type="submit">${t("users.removeMfa")}</button>
                   </form>
                 `
               }
@@ -535,7 +536,7 @@ async function userPage(
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
     body: html`
       ${facts} ${profile} ${roleSection} ${actions}
-      <section class="group" aria-labelledby="user-sessions">
+      <section class="page-group" aria-labelledby="user-sessions">
         <h2 class="text-title-sm group-heading" id="user-sessions">${t("users.sessions")}</h2>
         ${table(
           t("users.sessions"),
@@ -591,7 +592,7 @@ export const userRoutes: readonly AppRoute[] = [
               </div>
             </td>
             <td>${statusBadge(context, user.status)}</td>
-            <td>${user.lastLoginAt === undefined ? t("users.never") : formatTime(context, user.lastLoginAt)}</td>
+            <td>${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}</td>
           </tr>
         `,
       );
@@ -616,15 +617,18 @@ export const userRoutes: readonly AppRoute[] = [
         body: html`
           <form class="toolbar" method="get" action="/admin/users" role="search">
             <label class="visually-hidden" for="field-q">${t("users.search")}</label>
-            <input
-              class="ipt"
-              id="field-q"
-              name="q"
-              type="search"
-              value="${search}"
-              maxlength="${MAX_SEARCH_LENGTH}"
-              placeholder="${t("users.search")}"
-            />
+            ${searchField(html`
+              <input
+                class="ipt"
+                id="field-q"
+                name="q"
+                type="search"
+                value="${search}"
+                maxlength="${MAX_SEARCH_LENGTH}"
+                placeholder="${t("users.search")}"
+                data-shortcut="/"
+              />
+            `)}
             <label class="visually-hidden" for="field-role">${t("users.roleFilter")}</label>
             <select class="select" id="field-role" name="role">
               <option value="">${t("users.anyRole")}</option>

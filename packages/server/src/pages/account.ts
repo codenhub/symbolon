@@ -154,7 +154,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
                 `,
                 html`
                   ${postButton(context, "/account/mfa/recovery-codes", t("account.newCodes"))}
-                  ${!isRequired && postButton(context, "/account/mfa/remove", t("account.removeMfa"), "destructive secondary")}
+                  ${!isRequired && postButton(context, "/account/mfa/remove", t("account.removeMfa"), "destructive ghost edged")}
                 `,
               )
             : row(
@@ -236,7 +236,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
                 context,
                 `/account/apps/${consent.clientId}/remove`,
                 t("account.removeApp"),
-                "destructive secondary sm",
+                "destructive ghost edged sm",
               )}
             </td>
           </tr>
@@ -265,7 +265,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           t("account.deleteTitle"),
           t("account.deleteIntro"),
           html`
-            <a class="btn destructive secondary" href="/account/delete">${t("account.deleteAccount")}</a>
+            <a class="btn destructive ghost edged" href="/account/delete">${t("account.deleteAccount")}</a>
           `,
         )}
       </div>
