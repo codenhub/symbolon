@@ -48,7 +48,7 @@ describe("branding", () => {
     const login = await (await new Browser(app.handler).get("/login")).text();
 
     expect(saved.headers.get("Location")).toBe("/admin/settings/branding?done=brandingSaved#settings-identity");
-    expect(login).toContain("<title>Sign in — Acme ID</title>");
+    expect(login).toContain("<title>Sign in - Acme ID</title>");
     expect(login).toContain('<link rel="icon" href="/assets/favicon.svg" />');
     // A renamed instance shows its initial, never Symbolon's mark beside another name.
     expect(login).toMatch(
@@ -117,7 +117,7 @@ describe("branding", () => {
 
     await browser.submit("/admin/settings", { name: "  ", accent: "" }, "/admin/settings/branding");
 
-    expect(await (await new Browser(app.handler).get("/login")).text()).toContain("<title>Sign in — Symbolon</title>");
+    expect(await (await new Browser(app.handler).get("/login")).text()).toContain("<title>Sign in - Symbolon</title>");
     expect(await app.store.settings.get(BRANDING_SETTING)).toEqual({});
   });
 

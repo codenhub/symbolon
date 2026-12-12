@@ -239,7 +239,6 @@ export const ptBR = {
     newLink: "Pedir um novo link",
   },
   admin: {
-    nav: "Administração",
     section: {
       users: "Usuários",
       roles: "Funções",
