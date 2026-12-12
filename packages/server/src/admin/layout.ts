@@ -2,7 +2,7 @@ import { randomId, StoreError, type AuditEntry, type Role } from "@symbolon/core
 
 import { formAlert } from "../pages/forms";
 import { errorPage, page, type PageOptions } from "../pages/layout";
-import { emptyState, toast } from "../pages/ui";
+import { emptyRow, toast } from "../pages/ui";
 
 export { avatar } from "../pages/layout";
 import type { SignedIn } from "../sessions";
@@ -51,11 +51,8 @@ export interface AdminPageOptions {
   readonly actions?: Html | undefined;
   /** A link above the heading to the page this one belongs to. */
   readonly back?: PageOptions["back"];
-  /**
-   * Whether the content takes the frame's width, as listings need. Defaults to true, so a page of forms passes
-   * false for the narrower reading column.
-   */
-  readonly isWide?: boolean | undefined;
+  /** Listings use the wide column. Other pages default to narrow. */
+  readonly width?: PageOptions["width"];
   readonly status?: number | undefined;
   /** An error about the whole form, above it. */
   readonly alert?: string | undefined;
@@ -139,7 +136,7 @@ export function adminPage(context: Context, options: AdminPageOptions): Response
     heading: options.heading,
     illustration: options.illustration,
     place: options.section,
-    isWide: options.isWide ?? true,
+    width: options.width,
     body: html`
       ${notice !== undefined && toast(context, { intent: "success", text: t(`notice.${notice}`) })}
       ${formAlert(options.alert)} ${options.body}
@@ -291,9 +288,7 @@ export function table(
   empty: string,
 ): Html {
   if (rows.length === 0) {
-    return html`
-      ${emptyState({ icon: "ic-phosphor-tray", title: empty, isCompact: true })}
-    `;
+    return emptyRow(empty);
   }
   return html`
     <div class="table-wrap" tabindex="0" role="region" aria-label="${caption}">

@@ -66,7 +66,7 @@ export async function setUpOwner(page: Page, instance: Instance): Promise<Accoun
   await page.getByLabel("Setup token").fill(instance.setupToken);
   await page.getByLabel("Email").fill(owner.email);
   await page.getByLabel("Password", { exact: true }).fill(owner.password);
-  await page.getByLabel("Repeat the password").fill(owner.password);
+  await page.getByLabel("Confirm password").fill(owner.password);
   await page.getByRole("button", { name: "Create the owner account" }).click();
   await expect(page.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
   return owner;

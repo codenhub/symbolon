@@ -516,7 +516,7 @@ describe("authorization", () => {
 
     expect(response.status).toBe(400);
     expect(response.headers.get("Location")).toBeNull();
-    expect(await response.text()).toContain("This sign-in link is not valid.");
+    expect(await response.text()).toContain("Invalid sign-in link");
   });
 
   it("shouldBindAFlowToTheBrowserThatStartedIt", async () => {
@@ -787,7 +787,7 @@ describe("logout", () => {
     expect(await app.store.sessions.listForUser(user.id)).toHaveLength(1);
     expect(confirm.headers.get("Content-Security-Policy")).toContain("form-action 'self' https://notes.example;");
     const text = await confirm.text();
-    expect(text).toContain("Notes asks to sign you out of Symbolon.");
+    expect(text).toContain("Notes asked to sign you out.");
     const flow = /name="flow" value="([^"]+)"/.exec(text)?.[1] ?? "";
 
     const response = await browser.post("/signout", { csrf: csrfOf(text), flow });

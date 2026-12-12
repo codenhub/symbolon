@@ -15,7 +15,8 @@ eachRuntime(() => {
     await mail.getByLabel("Port").fill(String(mailbox.port));
     await mail.getByLabel("Security").selectOption({ label: "None, for a local test server (development mode only)" });
     await mail.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Email settings saved.")).toBeVisible();
+    // The form's save bar reports the save, in place of a toast.
+    await expect(mail.getByText("Saved", { exact: true })).toBeVisible();
     await signOut(page);
 
     await page.getByRole("link", { name: "Forgot your password?" }).click();
@@ -27,7 +28,7 @@ eachRuntime(() => {
     const password = newPassword();
     await page.goto(link);
     await page.getByLabel("New password").fill(password);
-    await page.getByLabel("Repeat the password").fill(password);
+    await page.getByLabel("Confirm password").fill(password);
     await page.getByRole("button", { name: "Set the password" }).click();
     await expect(page.getByRole("heading", { name: "Password set" })).toBeVisible();
 
@@ -38,7 +39,7 @@ eachRuntime(() => {
 
     // Reopening a used link immediately shows how to request another one.
     await page.goto(link);
-    await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Invalid link" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
     await expect(page.getByLabel("New password")).toHaveCount(0);
   });

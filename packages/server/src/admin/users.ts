@@ -16,20 +16,21 @@ import { mayInvite } from "../limits";
 import { afterResponse, mailSettings } from "../mail";
 import { endingEverySession } from "../oidc/logout";
 import { checkbox, csrfField, field, fieldErrors, searchField, type FieldErrors } from "../pages/forms";
-import { emptyInvitations, emptySearch, emptySessions, emptyUsers, mailSent, success } from "../pages/illustrations";
-import { errorPage } from "../pages/layout";
+import { emptyInvitations, emptySearch, emptyUsers, mailSent, success } from "../pages/illustrations";
+import { errorPage, outcome } from "../pages/layout";
 import { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH } from "../pages/setup";
 import {
   alert,
   button,
   choiceList,
   copyButton,
-  detailLayout,
   dialog,
   dialogTrigger,
+  emptyRow,
   emptyState,
   menu,
   propertyList,
+  recordDetails,
   section,
   settingsGroup,
   settingsRow,
@@ -112,13 +113,12 @@ function statusLabel(context: Context, status: UserStatus): Html {
   return statusBadge({ tone: STATUS_TONES[status], label: context.t(`users.status.${status}`) });
 }
 
-// What sets a user apart in the list, or `undefined` for the usual case, an active user who confirmed their email:
-// a column of "Active" says nothing.
+// What sets a user's account apart in the list, or `undefined` for the usual case, an active one: a column of
+// "Active" says nothing. An unconfirmed email is not an account state and is marked, quieter, by the address.
 function listedStatus(context: Context, user: User): { tone: StatusTone; label: string } | undefined {
-  if (user.status !== "active") {
-    return { tone: STATUS_TONES[user.status], label: context.t(`users.status.${user.status}`) };
-  }
-  return user.isEmailVerified ? undefined : { tone: "pending", label: context.t("users.unconfirmed") };
+  return user.status === "active"
+    ? undefined
+    : { tone: STATUS_TONES[user.status], label: context.t(`users.status.${user.status}`) };
 }
 
 function displayName(user: User): string {
@@ -132,19 +132,12 @@ function postedRoles(context: Context, roles: readonly Role[]): readonly Role[] 
 }
 
 // Each role as a card, its name above what it is for, the owner and the admin first; one the admin may not give is
-// shown locked, with why. A user's page leaves the hint out: each locked row says why already.
-function roleChoices(
-  context: Context,
-  roles: readonly Role[],
-  chosen: readonly Role[],
-  mine: readonly Role[],
-  hasHint = true,
-): Html {
+// shown locked, with why, so the list needs no hint of its own.
+function roleChoices(context: Context, roles: readonly Role[], chosen: readonly Role[], mine: readonly Role[]): Html {
   const { t } = context;
   return choiceList({
     name: "role",
     legend: t("users.roles"),
-    hint: hasHint ? t("users.rolesHint") : undefined,
     type: "checkbox",
     choices: rolesInOrder(roles).map((role) => ({
       value: role.id,
@@ -163,13 +156,13 @@ function roleChoices(
 }
 
 // The roles someone holds, for an admin who may only look at them.
-function roleList(context: Context, roles: readonly Role[], hint?: string): Html {
+function roleList(context: Context, roles: readonly Role[]): Html {
   const { t } = context;
   if (roles.length === 0) {
-    return emptyState({ icon: "ic-phosphor-identification-badge", title: t("users.noRoles"), isCompact: true });
+    return emptyRow(t("users.noRoles"));
   }
   return html`
-    <ul class="role-list">
+    <ul class="row-group role-list">
       ${roles.map((role) => {
         const look = roleLook(role);
         const description = roleDescription(context, role);
@@ -189,12 +182,6 @@ function roleList(context: Context, roles: readonly Role[], hint?: string): Html
         `;
       })}
     </ul>
-    ${
-      hint !== undefined &&
-      html`
-        <p class="hint">${hint}</p>
-      `
-    }
   `;
 }
 
@@ -228,7 +215,6 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
     description: isNew ? t("users.addedText") : t("users.linkText", { email: user.email }),
     section: "users",
     back: isNew ? { href: "/admin/users", label: t("users.title") } : { href: `/admin/users/${user.id}`, label: name },
-    isWide: false,
     body: html`
       <div class="result" data-replace-url="/admin/users/${user.id}">
         <div class="result-panel">
@@ -249,6 +235,7 @@ async function passwordLinkPage(context: Context, user: User, isNew: boolean): P
             type="button"
             data-copy="${link}"
             data-copied-label="${t("common.copied")}"
+            data-copy-failed-label="${t("common.copyFailed")}"
             hidden
           >
             <span class="copy-icons" aria-hidden="true">
@@ -312,11 +299,10 @@ function newUserPage(
     description: t("users.newHint"),
     section: "users",
     back: { href: "/admin/users", label: t("users.title") },
-    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      <form class="form-panel" method="post" action="/admin/users/new" novalidate>
+      <form class="stack" method="post" action="/admin/users/new" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -361,11 +347,10 @@ function invitePage(
     description: t("users.inviteHint", { days: INVITATION_LINK_SECONDS / 86_400 }),
     section: "users",
     back: { href: "/admin/users", label: t("users.title") },
-    isWide: false,
     status: state.status,
     alert: Object.keys(errors).length > 0 ? t("common.problems") : undefined,
     body: html`
-      <form class="form-panel" method="post" action="/admin/users/invite" novalidate>
+      <form class="stack" method="post" action="/admin/users/invite" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -401,7 +386,6 @@ function inviteSentPage(context: Context): Response {
     description: t("users.inviteSentText"),
     section: "users",
     back: { href: "/admin/users?view=invitations", label: t("users.invitations") },
-    isWide: false,
     body: html`
       <div class="result">
         <div class="result-actions">
@@ -413,16 +397,25 @@ function inviteSentPage(context: Context): Response {
   });
 }
 
+// Invitations go out by email, so without it the page offers the two ways forward: adding the user and sharing their
+// link, which needs nothing more, and setting email up, for an admin who may.
 function inviteNeedsMail(context: Context): Response {
+  const { t } = context;
   return adminPage(context, {
-    title: context.t("users.inviteTitle"),
+    title: t("users.inviteTitle"),
     section: "users",
-    back: { href: "/admin/users", label: context.t("users.title") },
-    isWide: false,
+    back: { href: "/admin/users", label: t("users.title") },
     status: 409,
-    body: html`
-      <p class="text-body">${context.t("users.inviteNeedsMail")}</p>
-    `,
+    body: outcome(
+      t("users.inviteNeedsMail"),
+      html`
+        ${button({ label: t("users.new"), icon: "ic-phosphor-user-plus", kind: "primary", href: "/admin/users/new" })}
+        ${
+          context.permissions.has("settings:write") &&
+          button({ label: t("users.setUpMail"), icon: "ic-phosphor-envelope-simple", href: "/admin/settings/mail" })
+        }
+      `,
+    ),
   });
 }
 
@@ -580,8 +573,8 @@ async function invitationsView(context: Context, members: number, canInvite: boo
     `;
   });
   return adminPage(context, {
+    width: "wide",
     title: t("users.title"),
-    description: t("users.summary"),
     section: "users",
     actions: listActions(context, canInvite),
     tabs: userTabs(context, "invitations", members, total),
@@ -729,7 +722,6 @@ async function recentActivity(context: Context, user: User): Promise<Html | fals
   return section({
     id: "user-activity",
     title: t("users.activity"),
-    icon: "ic-phosphor-clock-counter-clockwise",
     action: button({
       label: t("users.activityAll"),
       kind: "ghost",
@@ -738,9 +730,9 @@ async function recentActivity(context: Context, user: User): Promise<Html | fals
     }),
     body:
       items.length === 0
-        ? emptyState({ icon: "ic-phosphor-scroll", title: t("users.noActivity"), isCompact: true })
+        ? emptyRow(t("users.noActivity"))
         : html`
-            <ol class="recent-list">
+            <ol class="row-group recent-list">
               ${items.map(
                 (entry) => html`
                   <li class="recent-item">
@@ -969,7 +961,6 @@ async function userPage(
   const profile = section({
     id: "user-profile",
     title: t("users.profile"),
-    icon: "ic-phosphor-user",
     action:
       canChange && !isEditing
         ? dialogTrigger({
@@ -983,7 +974,7 @@ async function userPage(
         : undefined,
     body: isEditing
       ? html`
-          <form class="form-panel" method="post" action="/admin/users/${user.id}" novalidate>
+          <form class="stack" method="post" action="/admin/users/${user.id}" novalidate>
             ${csrfField(context)} ${profileFields(true)}
             <div class="form-actions">
               ${button({ label: t("common.save"), kind: "primary", type: "submit" })}
@@ -992,12 +983,17 @@ async function userPage(
           </form>
         `
       : settingsGroup([
-          settingsRow({
-            icon: "ic-phosphor-user",
-            tone: "blue",
-            title: t("common.name"),
-            description: user.name === "" ? t("users.noName") : user.name,
-          }),
+          // The title already shows a name the user has; only its absence is worth a row.
+          ...(user.name === ""
+            ? [
+                settingsRow({
+                  icon: "ic-phosphor-user",
+                  tone: "blue",
+                  title: t("common.name"),
+                  description: t("users.noName"),
+                }),
+              ]
+            : []),
           settingsRow({
             icon: "ic-phosphor-envelope-simple",
             tone: "blue",
@@ -1005,11 +1001,7 @@ async function userPage(
             description: html`
               <span class="profile-email">
                 <span class="profile-email-address">${user.email}</span>
-                ${
-                  user.isEmailVerified
-                    ? statusBadge({ tone: "active", label: t("users.verifiedYes") })
-                    : statusBadge({ tone: "pending", label: t("users.verifiedNo") })
-                }
+                ${!user.isEmailVerified && statusBadge({ tone: "pending", label: t("users.unconfirmed") })}
               </span>
             `,
           }),
@@ -1020,26 +1012,44 @@ async function userPage(
   const roleSection = section({
     id: "user-roles",
     title: t("users.roles"),
-    icon: "ic-phosphor-identification-badge",
     body: canChangeRoles
       ? html`
           <form class="section-form" method="post" action="/admin/users/${user.id}/roles">
-            ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine, false)}
-            <div class="form-actions">${button({ label: t("common.save"), kind: "primary", type: "submit" })}</div>
+            ${csrfField(context)} ${roleChoices(context, roles, target.roles, mine)}
+            <div class="form-actions">${button({ label: t("users.saveRoles"), kind: "primary", type: "submit" })}</div>
           </form>
         `
-      : roleList(context, target.roles, canChange && isSelf ? t("users.ownRoles") : undefined),
+      : roleList(context, target.roles),
+    footer: !canChangeRoles && canChange && isSelf && target.roles.length > 0 ? t("users.ownRoles") : undefined,
+  });
+
+  // How they sign in, as facts beside the sessions it opens.
+  const signInSection = section({
+    id: "user-sign-in",
+    title: t("users.signIn"),
+    body: propertyList([
+      {
+        label: t("users.mfa"),
+        value:
+          factor?.isConfirmed === true
+            ? statusBadge({ tone: "active", label: t("users.mfaOn") })
+            : statusBadge({ tone: "inactive", label: t("users.mfaOff") }),
+      },
+      {
+        label: t("users.lastSignIn"),
+        value: user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt),
+      },
+    ]),
   });
 
   const sessionSection = section({
     id: "user-sessions",
     title: t("users.sessions"),
-    icon: "ic-phosphor-devices",
     body:
       liveSessions.length === 0
-        ? emptyState({ illustration: emptySessions(), title: t("users.noSessions"), isCompact: true })
+        ? emptyRow(t("users.noSessions"))
         : html`
-            <ul class="session-list">
+            <ul class="row-group session-list">
               ${liveSessions.map((session) => {
                 const { browser, os } = parseUserAgent(session.userAgent);
                 const device =
@@ -1073,24 +1083,13 @@ async function userPage(
           `,
   });
 
-  const rail = propertyList([
-    {
-      label: t("users.mfa"),
-      icon: "ic-phosphor-shield-check",
-      value: factor?.isConfirmed === true ? t("users.mfaOn") : t("users.mfaOff"),
-    },
-    { label: t("users.created"), icon: "ic-phosphor-calendar-blank", value: time(context, user.createdAt) },
-    {
-      label: t("users.lastSignIn"),
-      icon: "ic-phosphor-sign-in",
-      value: user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt),
-    },
+  const details = recordDetails(context, [
+    { label: t("users.created"), value: time(context, user.createdAt) },
     {
       label: t("users.id"),
-      icon: "ic-phosphor-fingerprint",
       isMono: true,
       value: html`
-        <span class="rail-id">
+        <span class="record-id">
           <code class="code">${user.id}</code>
           ${copyButton(context, user.id, { isIconOnly: true })}
         </span>
@@ -1117,15 +1116,8 @@ async function userPage(
     status: state.status,
     alert: state.alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined),
     body: html`
-      ${detailLayout({
-        main: html`
-          ${disabledNotice} ${profile} ${roleSection} ${sessionSection} ${await recentActivity(context, user)}
-        `,
-        rail: html`
-          <div class="record-rail">${rail}</div>
-        `,
-      })}
-      ${dialogs}
+      ${disabledNotice} ${profile} ${roleSection} ${signInSection} ${sessionSection}
+      ${await recentActivity(context, user)} ${details} ${dialogs}
     `,
   });
 }
@@ -1191,8 +1183,10 @@ export const userRoutes: readonly AppRoute[] = [
       ]);
       // The user just added, from the "Done" of their result page, is marked for a moment and scrolled to.
       const highlight = context.url.searchParams.get("highlight");
-      const rows = found.items.map((user) => {
-        const status = listedStatus(context, user);
+      const listed = found.items.map((user) => ({ user, status: listedStatus(context, user) }));
+      // Active accounts carry no status, so the column shows only when a listed account has one.
+      const hasStatus = listed.some(({ status }) => status !== undefined);
+      const rows = listed.map(({ user, status }) => {
         return html`
           <tr
             ${
@@ -1216,15 +1210,33 @@ export const userRoutes: readonly AppRoute[] = [
                     }
                   </span>
                   ${
-                    user.name !== "" &&
+                    (user.name !== "" || !user.isEmailVerified) &&
                     html`
-                      <span class="hint cell-truncate">${user.email}</span>
+                      <span class="hint user-email">
+                        ${
+                          user.name !== "" &&
+                          html`
+                            <span class="cell-truncate">${user.email}</span>
+                          `
+                        }
+                        ${
+                          !user.isEmailVerified &&
+                          html`
+                            <span class="user-unconfirmed">${t("users.unconfirmed")}</span>
+                          `
+                        }
+                      </span>
                     `
                   }
                 </div>
               </div>
             </td>
-            <td class="cell-nowrap col-optional">${status !== undefined && statusBadge(status)}</td>
+            ${
+              hasStatus &&
+              html`
+                <td class="cell-nowrap col-optional">${status !== undefined && statusBadge(status)}</td>
+              `
+            }
             <td class="cell-nowrap col-optional hint">
               ${user.lastLoginAt === undefined ? t("users.never") : time(context, user.lastLoginAt)}
             </td>
@@ -1262,9 +1274,9 @@ export const userRoutes: readonly AppRoute[] = [
                   : undefined,
               });
       return adminPage(context, {
+        width: "wide",
         title: t("users.title"),
         section: "users",
-        description: t("users.summary"),
         actions: listActions(context, canInvite),
         tabs: userTabs(context, "members", (everyone ?? found).total, invitations.total),
         body: html`
@@ -1313,7 +1325,7 @@ export const userRoutes: readonly AppRoute[] = [
                     t("users.title"),
                     [
                       t("common.name"),
-                      { label: t("users.statusLabel"), class: "col-optional" },
+                      ...(hasStatus ? [{ label: t("users.statusLabel"), class: "col-optional" }] : []),
                       { label: t("users.lastSignIn"), class: "col-optional" },
                       { label: "", class: "cell-chevron" },
                     ],

@@ -82,7 +82,7 @@ function backToSignIn(context: Context): Html {
 
 function noMailPage(context: Context): Response {
   return page(context, {
-    title: context.t("forgot.title"),
+    title: context.t("forgot.unavailableTitle"),
     illustration: errorIllustration(),
     isFocused: true,
     body: outcome(context.t("forgot.unavailable"), backToSignIn(context)),

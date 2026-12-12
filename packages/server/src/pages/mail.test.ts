@@ -44,7 +44,7 @@ async function expectInvalidLink(browser: Browser, link: string, action: string)
   const response = await browser.get(link);
   const page = await response.text();
   expect(response.status).toBe(400);
-  expect(page).toContain("Link not valid");
+  expect(page).toContain("Invalid link");
   expect(page).toContain(action);
   expect(page).not.toContain("<form");
 }
@@ -93,7 +93,7 @@ describe("password reset", () => {
     const app = await instance();
     const browser = new Browser(app.handler);
     expect(await (await browser.get("/login")).text()).not.toContain("/password/forgot");
-    expect(await (await browser.get("/password/forgot")).text()).toContain("cannot send email");
+    expect(await (await browser.get("/password/forgot")).text()).toContain("Email delivery is off");
 
     await setUpMail(app);
 
@@ -264,7 +264,7 @@ describe("email address", () => {
     const done = await submitLink(reader, link, { token }, "/email/confirm");
     expect(confirm.status).toBe(200);
     expect(done.status).toBe(200);
-    await expectInvalidLink(reader, link, "Go to your account");
+    await expectInvalidLink(reader, link, "Back to your account");
     expect((await app.store.users.findById(user.id))?.user).toMatchObject({
       email: "new@example.com",
       isEmailVerified: true,
@@ -318,7 +318,7 @@ describe("email address", () => {
     const first = linkIn(app.mail[0]);
     await app.store.users.update(user.id, { email: "other@example.com" }, START, audit("user.updated"));
 
-    await expectInvalidLink(new Browser(app.handler), first, "Go to your account");
+    await expectInvalidLink(new Browser(app.handler), first, "Back to your account");
     const token = new URL(first, ISSUER).searchParams.get("token") ?? "";
     const response = await submitLink(new Browser(app.handler), first, { token }, "/email/confirm");
 

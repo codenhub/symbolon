@@ -55,7 +55,7 @@ function changePage(
     status: state.status,
     body: html`
       ${formAlert(state.errors === undefined ? undefined : t("common.problems"))}
-      <form class="form-panel" method="post" action="/account/email" novalidate>
+      <form class="stack" method="post" action="/account/email" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
@@ -147,7 +147,7 @@ export const emailRoutes: readonly AppRoute[] = [
         return redirect("/");
       }
       if (settings === undefined) {
-        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.title"));
+        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.unavailableTitle"));
       }
       if (!(await mayMailAddress(context, user.email))) {
         return redirect("/?done=confirmationSent");
@@ -182,7 +182,7 @@ export const emailRoutes: readonly AppRoute[] = [
     recent: true,
     async handle(context) {
       if ((await mailSettings(context.services)) === undefined) {
-        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.title"));
+        return errorPage(context, 409, context.t("emailChange.unavailable"), context.t("emailChange.unavailableTitle"));
       }
       return changePage(context);
     },
@@ -198,7 +198,7 @@ export const emailRoutes: readonly AppRoute[] = [
       const { user } = me(context);
       const settings = await mailSettings(context.services);
       if (settings === undefined) {
-        return errorPage(context, 409, t("emailChange.unavailable"), t("emailChange.title"));
+        return errorPage(context, 409, t("emailChange.unavailable"), t("emailChange.unavailableTitle"));
       }
       const parsed = emailForm(context.form);
       if (!parsed.ok) {
@@ -266,7 +266,6 @@ export const emailRoutes: readonly AppRoute[] = [
       // Confirmed by a button, not by opening the link: mail scanners open links.
       return page(context, {
         title: t("confirmEmail.title"),
-        description: t("confirmEmail.intro"),
         lead: tile("ic-phosphor-envelope-simple-open", "accent"),
         isFocused: true,
         body: html`

@@ -59,7 +59,6 @@ function setupPage(
   const errors = state.errors ?? {};
   return page(context, {
     title: t("setup.title"),
-    description: t("setup.intro"),
     lead: tile("ic-phosphor-rocket-launch", "accent"),
     status: state.status,
     isFocused: true,
@@ -69,10 +68,7 @@ function setupPage(
         ${csrfField(context)}
         <ol class="steps">
           <li class="step">
-            <p class="step-title">
-              <span class="step-number" aria-hidden="true">1</span>
-              ${t("setup.tokenStep")}
-            </p>
+            <p class="step-title">${t("setup.tokenStep")}</p>
             ${field({
               name: "token",
               label: t("setup.token"),
@@ -85,10 +81,7 @@ function setupPage(
             })}
           </li>
           <li class="step">
-            <p class="step-title">
-              <span class="step-number" aria-hidden="true">2</span>
-              ${t("setup.ownerStep")}
-            </p>
+            <p class="step-title">${t("setup.ownerStep")}</p>
             ${field({
               name: "name",
               label: t("common.name"),

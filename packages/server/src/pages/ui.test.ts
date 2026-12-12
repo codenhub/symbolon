@@ -12,8 +12,13 @@ import {
   copyField,
   dialog,
   dialogTrigger,
+  emptyRow,
   emptyState,
   menu,
+  recordDetails,
+  section,
+  settingsGroup,
+  settingsRow,
   statusBadge,
   tabs,
   toast,
@@ -185,7 +190,7 @@ describe("choiceList", () => {
     expect(markup).toContain('id="field-permissions-group-1">Roles</p>');
     expect(markup).toContain('id="field-permissions-0"');
     expect(markup).toContain('id="field-permissions-1"');
-    expect(markup.match(/class="choice-cards"/g)).toHaveLength(2);
+    expect(markup.match(/class="row-group choice-cards"/g)).toHaveLength(1);
   });
 });
 
@@ -195,7 +200,8 @@ describe("copyField", () => {
 
     expect(markup).toContain('<label class="label" for="client-id">Client ID</label>');
     expect(markup).toMatch(/id="client-id" type="text" value="app&lt;1&gt;" readonly/);
-    expect(markup).toMatch(/data-copy="app&lt;1&gt;" data-copied-label="Copied"\s+aria-label="Copy"\s+hidden/);
+    expect(markup).toContain('data-copy="app&lt;1&gt;" data-copied-label="Copied"');
+    expect(markup).toMatch(/data-copy-failed-label="Couldn&#39;t copy"\s+aria-label="Copy"\s+hidden/);
   });
 });
 
@@ -204,6 +210,35 @@ describe("statusBadge", () => {
     expect(compact(statusBadge({ tone: "pending", label: "Invited" }))).toBe(
       '<span class="status-badge status-badge-pending"><span class="status-badge-dot" aria-hidden="true"></span>Invited</span>',
     );
+  });
+});
+
+describe("page sections", () => {
+  it("shouldKeepTheHeadingAndFooterOutsideAnEmptyGroup", () => {
+    const markup = compact(section({ id: "sessions", title: "Sessions", body: emptyRow("None"), footer: "Help" }));
+
+    expect(markup).toContain('<h2 class="section-title" id="sessions">Sessions</h2>');
+    expect(markup).toContain('<p class="row-group empty-row">None</p><p class="hint">Help</p>');
+    expect(markup).not.toContain("<svg");
+  });
+
+  it("shouldShowAChevronOnlyForRowsThatNavigate", () => {
+    const markup = compact(
+      settingsGroup([
+        settingsRow({ icon: "ic-phosphor-user", title: "Name" }),
+        settingsRow({ icon: "ic-phosphor-key", title: "Password", href: "/account/password" }),
+      ]),
+    );
+
+    expect(markup.match(/settings-row-chevron/g)).toHaveLength(1);
+    expect(markup).toMatch(/<a [^>]+href="\/account\/password"[^>]*>.*settings-row-chevron.*<\/a>/);
+  });
+
+  it("shouldGroupTheFactsUnderADetailsHeading", async () => {
+    const markup = compact(recordDetails(await english(), [{ label: "Created", value: "Today" }]));
+
+    expect(markup).toContain('id="record-details">Details</h2>');
+    expect(markup).toMatch(/<dl class="row-group props"><div class="prop"><dt>Created<\/dt><dd\s*>Today<\/dd>/);
   });
 });
 

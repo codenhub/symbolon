@@ -14,6 +14,10 @@ export function saveBar(context: Context): Html {
   const { t } = context;
   return html`
     <div class="save-bar" data-save-bar>
+      <p class="save-bar-saved">
+        <i class="ic-phosphor-check" aria-hidden="true"></i>
+        ${t("common.savedButton")}
+      </p>
       <p class="save-bar-text">${t("saveBar.unsaved")}</p>
       <div class="save-bar-actions">
         <button class="btn secondary ghost save-bar-discard" type="reset">

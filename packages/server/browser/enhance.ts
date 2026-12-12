@@ -127,7 +127,11 @@ window.addEventListener("pageshow", (event) => {
 const SAVE_KEY = "symbolon:saved";
 
 function rememberSave(form: HTMLFormElement, button: Element | null): void {
-  if (!(button instanceof HTMLButtonElement) || !button.matches(".btn.primary") || button.closest("dialog") !== null) {
+  if (
+    !(button instanceof HTMLButtonElement) ||
+    !button.matches(".btn.primary") ||
+    button.closest("dialog, [data-save-bar]") !== null
+  ) {
     return;
   }
   const index = [...form.querySelectorAll(".btn.primary")].indexOf(button);
@@ -230,21 +234,41 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-c
   if (text === "" || typeof navigator.clipboard?.writeText !== "function") {
     continue;
   }
+  const label = button.querySelector<HTMLElement>(".copy-icons + span");
+  const copied = button.dataset.copiedLabel ?? "";
+  const failed = button.dataset.copyFailedLabel ?? document.body.dataset.textCopyFailed ?? "";
+  if (label !== null) {
+    // Both labels occupy the same grid cell. Keep the button's name stable and announce only the result.
+    const original = document.createElement("span");
+    original.textContent = label.textContent;
+    const success = document.createElement("span");
+    success.textContent = copied;
+    success.setAttribute("aria-hidden", "true");
+    label.replaceChildren(original, success);
+  }
+  const failure = document.createElement("span");
+  failure.className = "copy-failure";
+  failure.textContent = failed;
+  failure.setAttribute("aria-hidden", "true");
+  button.append(failure);
   button.hidden = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   button.addEventListener("click", async () => {
+    let succeeded = true;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // The browser refused, as it may without a user's permission; the text is still there to select.
-      return;
+      // Clipboard permission can be denied. The original value stays available for manual selection.
+      succeeded = false;
     }
-    button.dataset.copied = "";
-    announce(button.dataset.copiedLabel ?? "");
+    button.toggleAttribute("data-copied", succeeded);
+    button.toggleAttribute("data-copy-failed", !succeeded);
+    announce(succeeded ? copied : failed);
     clearTimeout(timer);
     timer = setTimeout(() => {
       delete button.dataset.copied;
-    }, 2000);
+      delete button.dataset.copyFailed;
+    }, 1500);
   });
 }
 
@@ -364,74 +388,208 @@ if (search !== null) {
 
 // ---- Toasts ------------------------------------------------------------------------------------------------------
 
-// News such as "Saved" is a banner at the top of the page without the script. With it, the message floats at the
-// corner of the window, says itself to screen readers, and closes after five seconds, or when the reader closes it;
-// the pointer or focus on it holds it open. The `done` parameter that asked for it leaves the address, so reloading
-// the page does not show it again.
-const toaster = document.querySelector<HTMLElement>("[data-toaster]");
-const TOAST_SECONDS = 5;
-
-function dismiss(toast: HTMLElement): void {
-  if (toast.dataset.leaving !== undefined) {
-    return;
-  }
-  toast.dataset.leaving = "";
-  const remove = (): void => {
-    toast.remove();
-  };
-  toast.addEventListener("transitionend", remove, { once: true });
-  // A transition that never runs, as with reduced motion and no change, still removes it.
-  setTimeout(remove, 400);
+// A redirect to the section that was saved reports success in that form's bar. Leave other notices alone.
+const savedBar = heading?.closest("form")?.querySelector<HTMLElement>("[data-save-bar]");
+const confirmation = document.querySelector<HTMLElement>("[data-toast] .alert.success")?.closest("[data-toast]");
+if (savedBar && confirmation) {
+  confirmation.remove();
+  savedBar.classList.add("is-saved");
+  announce(TEXT.saved);
 }
 
-if (toaster !== null) {
+const TOAST_DURATION = 4000;
+const TOAST_LIMIT = 3;
+const SWIPE_DISTANCE = 45;
+const SWIPE_SPEED = 0.11;
+
+// Keep the translated card under the pointer, even when the pointer leaves its original bounds.
+function swipeToast(toast: HTMLElement, dismiss: () => void): void {
+  toast.addEventListener("pointerdown", (start) => {
+    if (
+      !start.isPrimary ||
+      start.button !== 0 ||
+      (start.target instanceof Element && start.target.closest("button, a"))
+    ) {
+      return;
+    }
+    toast.setPointerCapture(start.pointerId);
+    delete toast.dataset.returning;
+    toast.dataset.dragging = "";
+    const move = (event: PointerEvent): void => {
+      if (event.pointerId !== start.pointerId) {
+        return;
+      }
+      const x = Math.max(0, event.clientX - start.clientX);
+      const y = start.pointerType === "touch" ? Math.max(0, event.clientY - start.clientY) : 0;
+      toast.style.setProperty("--drag", x >= y ? `${x}px 0` : `0 ${y}px`);
+    };
+    const finish = (event: PointerEvent): void => {
+      if (event.pointerId !== start.pointerId) {
+        return;
+      }
+      toast.removeEventListener("pointermove", move);
+      toast.removeEventListener("pointerup", finish);
+      toast.removeEventListener("lostpointercapture", finish);
+      delete toast.dataset.dragging;
+      toast.style.removeProperty("--drag");
+      const x = event.clientX - start.clientX;
+      const y = start.pointerType === "touch" ? event.clientY - start.clientY : 0;
+      const distance = Math.max(x, y);
+      const speed = distance / Math.max(1, event.timeStamp - start.timeStamp);
+      if (event.type === "pointerup" && (distance >= SWIPE_DISTANCE || speed > SWIPE_SPEED)) {
+        if (x >= y) {
+          toast.dataset.right = "";
+        }
+        dismiss();
+      } else {
+        toast.dataset.returning = "";
+        setTimeout(() => delete toast.dataset.returning, 250);
+      }
+    };
+    toast.addEventListener("pointermove", move);
+    toast.addEventListener("pointerup", finish);
+    toast.addEventListener("lostpointercapture", finish);
+  });
+}
+
+function showToasts(toaster: HTMLElement): void {
+  const pending: HTMLElement[] = [];
   for (const slot of document.querySelectorAll<HTMLElement>("[data-toast]")) {
     const toast = slot.querySelector<HTMLElement>(".toast");
-    if (toast === null) {
-      continue;
+    if (toast !== null && !pending.some((other) => other.isEqualNode(toast))) {
+      pending.unshift(toast);
     }
     slot.remove();
-    // The toaster is a live region from the start, so a toast added to it says itself once.
-    toaster.append(toast);
+  }
+  if (pending.length === 0) {
+    return;
+  }
+  toaster.setAttribute("aria-atomic", "false");
+  const timers = new Map<HTMLElement, (paused: boolean) => void>();
+  let hovering = false;
+  let pressing = false;
+  function update(): void {
+    const expanded = hovering || pressing || toaster.matches(":focus-within");
+    toaster.toggleAttribute("data-expanded", expanded);
+    let offset = 0;
+    let depth = 0;
+    for (const [toast, pause] of timers) {
+      const face = toast.querySelector<HTMLElement>(".toast-face");
+      const size = (face?.offsetHeight ?? 0) + 2;
+      if (depth === 0) {
+        toaster.style.setProperty("--front-height", `${size}px`);
+      }
+      toast.style.setProperty("--height", `${size}px`);
+      toast.style.setProperty("--offset", `${offset}px`);
+      toast.style.setProperty("--depth", String(depth));
+      toast.toggleAttribute("data-front", depth === 0);
+      const close = toast.querySelector<HTMLButtonElement>("[data-toast-close]");
+      if (close !== null) {
+        close.tabIndex = expanded || depth === 0 ? 0 : -1;
+      }
+      pause(expanded || document.hidden);
+      offset += size + 14;
+      depth++;
+    }
+  }
+  const observer = new ResizeObserver(update);
+  function addToast(toast: HTMLElement): void {
+    const face = document.createElement("div");
+    face.className = "toast-face";
+    face.append(...toast.childNodes);
+    toast.append(face);
     const close = toast.querySelector<HTMLButtonElement>("[data-toast-close]");
     if (close !== null) {
       close.hidden = false;
-      close.addEventListener("click", () => {
-        dismiss(toast);
-      });
+      close.addEventListener("click", dismiss);
     }
-    let left = TOAST_SECONDS * 1000;
-    let started = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-      dismiss(toast);
-    }, left);
-    const hold = (): void => {
-      if (timer === undefined) {
+    let left = TOAST_DURATION;
+    let started = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function dismiss(): void {
+      if (!timers.delete(toast)) {
         return;
       }
       clearTimeout(timer);
-      timer = undefined;
-      left -= Date.now() - started;
-    };
-    const resume = (): void => {
-      if (timer !== undefined || toast.matches(":hover, :focus-within")) {
-        return;
+      observer.unobserve(face);
+      toast.dataset.leaving = "";
+      toast.inert = true;
+      const remove = (): void => {
+        if (!toast.isConnected) {
+          return;
+        }
+        toast.remove();
+        const next = pending.shift();
+        if (next !== undefined) {
+          addToast(next);
+          update();
+        }
+      };
+      toast.addEventListener("transitionend", (event) => {
+        if (event.target === toast && event.propertyName === "opacity") {
+          remove();
+        }
+      });
+      setTimeout(remove, 400);
+      update();
+    }
+    swipeToast(toast, dismiss);
+    timers.set(toast, (paused) => {
+      if (paused && timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+        left -= performance.now() - started;
+      } else if (!paused && timer === undefined) {
+        started = performance.now();
+        timer = setTimeout(dismiss, left);
       }
-      started = Date.now();
-      timer = setTimeout(
-        () => {
-          dismiss(toast);
-        },
-        Math.max(left, 1500),
-      );
-    };
-    toast.addEventListener("pointerenter", hold);
-    toast.addEventListener("focusin", hold);
-    toast.addEventListener("pointerleave", resume);
-    toast.addEventListener("focusout", () => {
-      requestAnimationFrame(resume);
     });
+    toaster.append(toast);
+    observer.observe(face);
   }
+  // The newest banner is the front card. Do not reinsert cards on expansion or dismissal: this is a live region.
+  for (const toast of pending.splice(0, TOAST_LIMIT)) {
+    addToast(toast);
+  }
+  toaster.addEventListener("pointerenter", (event) => {
+    hovering = event.pointerType !== "touch";
+    update();
+  });
+  toaster.addEventListener("pointerleave", () => {
+    hovering = false;
+    update();
+  });
+  toaster.addEventListener("pointerdown", () => {
+    pressing = true;
+    update();
+  });
+  const release = (): void => {
+    if (pressing) {
+      pressing = false;
+      update();
+    }
+  };
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  toaster.addEventListener("focusin", update);
+  toaster.addEventListener("focusout", () => requestAnimationFrame(update));
+  document.addEventListener("visibilitychange", update);
+  const bars = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (target instanceof HTMLElement) {
+        toaster.style.setProperty("--bar-height", `${target.offsetHeight}px`);
+      }
+    }
+  });
+  for (const bar of document.querySelectorAll("[data-save-bar]")) {
+    bars.observe(bar);
+  }
+  update();
+}
+
+const toaster = document.querySelector<HTMLElement>("[data-toaster]");
+if (toaster !== null) {
+  showToasts(toaster);
   const address = new URL(location.href);
   if (address.searchParams.has("done")) {
     address.searchParams.delete("done");
@@ -453,7 +611,9 @@ document.addEventListener("click", (event) => {
     if (dialog instanceof HTMLDialogElement) {
       event.preventDefault();
       // A menu the link sat in closes first, so the dialog is not under it.
-      opener.closest<HTMLElement>("[popover]:popover-open")?.hidePopover();
+      const popover = opener.closest<HTMLElement>("[popover]:popover-open");
+      const returnFocus = popover?.previousElementSibling;
+      popover?.hidePopover();
       dialog.showModal();
       // A dialog that confirms something destructive opens on Cancel, so a stray Enter does not confirm it.
       const cancel = dialog.querySelector<HTMLElement>("[data-dialog-cancel]");
@@ -463,7 +623,11 @@ document.addEventListener("click", (event) => {
       dialog.addEventListener(
         "close",
         () => {
-          opener.focus();
+          if (returnFocus instanceof HTMLButtonElement && returnFocus.popoverTargetElement === popover) {
+            returnFocus.focus();
+          } else {
+            opener.focus();
+          }
         },
         { once: true },
       );
@@ -514,10 +678,19 @@ function menuItems(menu: HTMLElement): HTMLElement[] {
 
 for (const menu of document.querySelectorAll<HTMLElement>("[data-menu]")) {
   menu.addEventListener("beforetoggle", (event) => {
-    if ((event as ToggleEvent).newState !== "open" || canAnchor || invoker === undefined) {
+    if ((event as ToggleEvent).newState !== "open" || invoker === undefined) {
       return;
     }
     const box = invoker.getBoundingClientRect();
+    // Anchor positioning may flip either edge to keep the menu in view.
+    requestAnimationFrame(() => {
+      const bounds = menu.getBoundingClientRect();
+      const side = Math.abs(bounds.left - box.left) < Math.abs(bounds.right - box.right) ? "left" : "right";
+      menu.style.transformOrigin = `${side} ${bounds.top < box.top ? "bottom" : "top"}`;
+    });
+    if (canAnchor) {
+      return;
+    }
     const isEnd = !menu.classList.contains("menu-start") && box.left > window.innerWidth / 2;
     menu.style.setProperty("top", `${box.bottom}px`);
     if (isEnd) {
@@ -568,6 +741,37 @@ document.addEventListener("keydown", (event) => {
     event.target.click();
   }
   menuItems(menu)[0]?.focus();
+});
+
+// ---- Help tooltips -----------------------------------------------------------------------------------------------
+
+// The stylesheet opens a tooltip on hover and focus; Escape closes it in place, until both pointer and focus leave
+// (WCAG 1.4.13), as the package's tooltip guide describes.
+for (const tooltip of document.querySelectorAll<HTMLElement>(".tooltip")) {
+  let isPointerInside = false;
+  tooltip.addEventListener("pointerenter", () => {
+    isPointerInside = true;
+  });
+  tooltip.addEventListener("pointerleave", () => {
+    isPointerInside = false;
+    if (!tooltip.contains(document.activeElement)) {
+      tooltip.removeAttribute("data-state");
+    }
+  });
+  tooltip.addEventListener("focusout", (event) => {
+    if (!tooltip.contains(event.relatedTarget as Node | null) && !isPointerInside) {
+      tooltip.removeAttribute("data-state");
+    }
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  for (const tooltip of document.querySelectorAll<HTMLElement>(".tooltip:hover, .tooltip:focus-within")) {
+    tooltip.dataset["state"] = "closed";
+  }
 });
 
 // ---- Copy fields and filters -------------------------------------------------------------------------------------
@@ -629,12 +833,17 @@ for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
   };
   const update = (): void => {
     const dirty = needsSave || formState(form) !== loaded;
-    bar.classList.toggle("is-dirty", dirty || bar.classList.contains("is-saved"));
     if (dirty) {
+      bar.classList.remove("is-saved");
       window.addEventListener("beforeunload", warn);
     } else {
       clearWarning();
     }
+    const visible = dirty || bar.classList.contains("is-saved");
+    if (visible) {
+      bar.dataset.shown = "";
+    }
+    bar.classList.toggle("is-dirty", visible);
   };
   bar.classList.add("is-live");
   update();
@@ -659,11 +868,13 @@ for (const bar of document.querySelectorAll<HTMLElement>("[data-save-bar]")) {
       update();
     }
   });
-  if (heading !== null && form.contains(heading) && document.querySelector(".toast.alert.success") !== null) {
-    bar.classList.add("is-saved", "is-dirty");
+  if (bar.classList.contains("is-saved")) {
     setTimeout(() => {
-      bar.classList.remove("is-saved");
-      update();
+      if (bar.classList.contains("is-saved")) {
+        bar.classList.remove("is-dirty");
+        // Keep the saved text in place through the exit. An edit during it immediately restores the controls.
+        setTimeout(() => bar.classList.remove("is-saved"), 200);
+      }
     }, 1600);
   }
 }

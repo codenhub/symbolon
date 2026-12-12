@@ -187,7 +187,6 @@ async function signInArea(context: Context, state: PageState): Promise<Html> {
       ${section({
         id: "settings-mfa",
         title: t("settings.mfa"),
-        icon: "ic-phosphor-shield-check",
         // The section's title names the list, so its legend is left to screen readers.
         body: html`
           <div class="settings-choice">
@@ -211,7 +210,6 @@ async function signInArea(context: Context, state: PageState): Promise<Html> {
       ${section({
         id: "settings-registration",
         title: t("settings.registration"),
-        icon: "ic-phosphor-user-plus",
         body: html`
           <div class="settings-choice">
             ${choiceList({
@@ -255,7 +253,6 @@ function brandingArea(context: Context, state: PageState): Html {
       ${section({
         id: "settings-identity",
         title: t("settings.identity"),
-        icon: "ic-phosphor-palette",
         body: html`
           <div class="stack">
             <figure
@@ -315,8 +312,8 @@ function brandingArea(context: Context, state: PageState): Html {
     ${section({
       id: "settings-logo",
       title: t("settings.logo"),
-      icon: "ic-phosphor-image",
-      description: brand.logo === undefined ? t("settings.noLogo") : t("settings.logoSet"),
+      // The empty drop area already says there is no logo.
+      description: brand.logo === undefined ? undefined : t("settings.logoSet"),
       body: html`
         <form class="logo-form" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
           ${csrfField(context)}
@@ -397,8 +394,8 @@ function appearanceArea(context: Context, state: PageState): Html {
       ${csrfField(context)}
       ${section({
         id: "settings-appearance",
-        title: t("appearance.title"),
-        icon: "ic-phosphor-sun",
+        // The tab already says Appearance; the section says whose it is.
+        title: t("settings.siteDefaults"),
         description: t("appearance.instanceIntro"),
         body: appearanceChoices(context, {
           saved: context.instanceAppearance,
@@ -425,7 +422,6 @@ async function sessionsArea(context: Context, state: PageState): Promise<Html> {
       ${section({
         id: "settings-sessions",
         title: t("settings.sessions"),
-        icon: "ic-phosphor-timer",
         description: t("settings.sessionsIntro"),
         body: html`
           <div class="stack">
@@ -490,33 +486,35 @@ async function mailArea(context: Context, state: PageState): Promise<Html> {
       ${csrfField(context)}
       ${section({
         id: "settings-mail",
-        title: t("settings.mail"),
-        icon: "ic-phosphor-envelope-simple",
+        title: t("settings.mailDelivery"),
         description: t("settings.mailIntro"),
+        // The section's title names the choice, so the list's legend is left to screen readers.
         body: html`
           <div class="stack">
-            ${choiceList({
-              name: "provider",
-              legend: t("settings.provider"),
-              type: "radio",
-              error: errors["provider"],
-              choices: [
-                {
-                  value: "none",
-                  label: t("settings.providerNone"),
-                  description: t("settings.providerNoneText"),
-                  icon: "ic-phosphor-prohibit",
-                  isChosen: mail.provider === "none",
-                },
-                ...providers.map((provider) => ({
-                  value: provider,
-                  label: t(providerCard[provider].label),
-                  description: t(providerCard[provider].text),
-                  icon: providerCard[provider].icon,
-                  isChosen: mail.provider === provider,
-                })),
-              ],
-            })}
+            <div class="settings-choice">
+              ${choiceList({
+                name: "provider",
+                legend: t("settings.provider"),
+                type: "radio",
+                error: errors["provider"],
+                choices: [
+                  {
+                    value: "none",
+                    label: t("settings.providerNone"),
+                    description: t("settings.providerNoneText"),
+                    icon: "ic-phosphor-prohibit",
+                    isChosen: mail.provider === "none",
+                  },
+                  ...providers.map((provider) => ({
+                    value: provider,
+                    label: t(providerCard[provider].label),
+                    description: t(providerCard[provider].text),
+                    icon: providerCard[provider].icon,
+                    isChosen: mail.provider === provider,
+                  })),
+                ],
+              })}
+            </div>
             <div class="mail-from">
               ${field({
                 name: "from",
@@ -606,7 +604,6 @@ async function mailArea(context: Context, state: PageState): Promise<Html> {
       section({
         id: "settings-mail-test",
         title: t("settings.testSection"),
-        icon: "ic-phosphor-paper-plane-tilt",
         body: settingsGroup([
           settingsRow({
             icon: "ic-phosphor-paper-plane-tilt",
@@ -646,9 +643,7 @@ async function settingsPage(context: Context, area: Area, state: PageState = {})
   });
   return adminPage(context, {
     title: t("settings.title"),
-    description: t("settings.summary"),
     section: "settings",
-    isWide: false,
     status: state.status,
     alert: state.alert,
     tabs: tabs({

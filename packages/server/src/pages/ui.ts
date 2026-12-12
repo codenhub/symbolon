@@ -602,7 +602,7 @@ export function tabs(options: { readonly label: string; readonly items: readonly
 export interface ChoiceCard {
   readonly value: string;
   readonly label: string;
-  readonly description?: string | undefined;
+  readonly description?: string | Html | undefined;
   readonly icon?: string | undefined;
   readonly isChosen?: boolean | undefined;
   readonly isDisabled?: boolean | undefined;
@@ -686,7 +686,7 @@ function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, ch
  * Checkboxes or radio buttons as the rows of one inset panel, divided by hairlines, each with its name above a line
  * that describes it. The whole row is the control's label; a checked row takes a tint of the accent, and a locked one
  * is dimmed, with a lock and the reason. The control stays at the default size at the end of the row. With
- * `groups`, the rows sit in one panel per group, each under its heading.
+ * `groups`, headings divide the rows within the same panel.
  *
  * @param options - The group's legend, its name, the kind of input, and the rows, flat or grouped.
  * @returns The markup, a fieldset.
@@ -709,7 +709,7 @@ export function choiceList(options: {
   readonly type: "checkbox" | "radio";
   /** The rows, in one panel. */
   readonly choices?: readonly ChoiceCard[] | undefined;
-  /** The rows in panels under headings, in place of `choices`. */
+  /** The rows under headings, in place of `choices`. */
   readonly groups?: readonly ChoiceGroup[] | undefined;
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
@@ -720,11 +720,8 @@ export function choiceList(options: {
     .join(" ");
   // Ids run on across the groups, so each input's stays unique.
   let index = 0;
-  const rows = (choices: readonly ChoiceCard[]): Html => html`
-    <div class="choice-cards">
-      ${choices.map((choice) => choiceRow(options.type, options.name, `${id}-${index++}`, choice))}
-    </div>
-  `;
+  const rows = (choices: readonly ChoiceCard[]) =>
+    choices.map((choice) => choiceRow(options.type, options.name, `${id}-${index++}`, choice));
   return html`
     <fieldset
       class="choice-list"
@@ -742,19 +739,21 @@ export function choiceList(options: {
           <p class="hint" id="${id}-hint">${options.hint}</p>
         `
       }
-      ${
-        options.groups === undefined
-          ? rows(options.choices ?? [])
-          : options.groups.map((group, groupIndex) => {
-              const headingId = `${id}-group-${groupIndex}`;
-              return html`
-                <div class="choice-group" role="group" aria-labelledby="${headingId}">
-                  <p class="choice-group-heading" id="${headingId}">${group.heading}</p>
-                  ${rows(group.choices)}
-                </div>
-              `;
-            })
-      }
+      <div class="row-group choice-cards">
+        ${
+          options.groups === undefined
+            ? rows(options.choices ?? [])
+            : options.groups.map((group, groupIndex) => {
+                const headingId = `${id}-group-${groupIndex}`;
+                return html`
+                  <div class="choice-group" role="group" aria-labelledby="${headingId}">
+                    <p class="choice-group-heading" id="${headingId}">${group.heading}</p>
+                    ${rows(group.choices)}
+                  </div>
+                `;
+              })
+        }
+      </div>
       ${
         options.error !== undefined &&
         html`
@@ -869,7 +868,7 @@ export function settingsRow(options: {
  */
 export function settingsGroup(rows: readonly Html[]): Html {
   return html`
-    <div class="settings-group">${rows}</div>
+    <div class="row-group settings-group">${rows}</div>
   `;
 }
 
@@ -877,13 +876,12 @@ export function settingsGroup(rows: readonly Html[]): Html {
 export interface Property {
   readonly label: string;
   readonly value: string | Html;
-  readonly icon?: string | undefined;
   /** Sets the value in the monospace face, for an identifier. */
   readonly isMono?: boolean | undefined;
 }
 
 /**
- * Facts about a record, label beside value, as a detail page's side rail shows them.
+ * Facts about a record, label beside value.
  *
  * @param items - The facts, in order.
  * @returns The markup, a description list.
@@ -892,25 +890,18 @@ export interface Property {
  * ```ts
  * propertyList([
  *   { label: t("users.status"), value: statusBadge({ tone: "active", label: t("users.active") }) },
- *   { label: t("users.created"), value: time(context, user.createdAt), icon: "ic-phosphor-calendar-blank" },
+ *   { label: t("users.created"), value: time(context, user.createdAt) },
  *   { label: "ID", value: user.id, isMono: true },
  * ]);
  * ```
  */
 export function propertyList(items: readonly Property[]): Html {
   return html`
-    <dl class="props">
+    <dl class="row-group props">
       ${items.map(
         (item) => html`
           <div class="prop">
-            <dt>
-              ${
-                item.icon !== undefined &&
-                html`
-                  <i class="${item.icon}" aria-hidden="true"></i>
-                `
-              }${item.label}
-            </dt>
+            <dt>${item.label}</dt>
             <dd
               ${
                 item.isMono === true &&
@@ -925,6 +916,40 @@ export function propertyList(items: readonly Property[]): Html {
         `,
       )}
     </dl>
+  `;
+}
+
+/** A single quiet row for a section that has no entries yet. */
+export function emptyRow(text: string): Html {
+  return html`
+    <p class="row-group empty-row">${text}</p>
+  `;
+}
+
+/**
+ * A small help button whose tooltip holds optional background, opening on hover and keyboard focus; Escape closes it
+ * (browser/enhance.ts). Never for something a person needs to decide: that stays visible.
+ *
+ * @param context - The request, for the button's name.
+ * @param options - A unique id for the bubble, what the help is about, for the button's name, and the text.
+ * @returns The markup.
+ */
+export function hint(
+  context: Context,
+  options: { readonly id: string; readonly topic: string; readonly text: string },
+): Html {
+  return html`
+    <span class="tooltip hint-tip">
+      <button
+        class="tooltip-icon"
+        type="button"
+        aria-label="${context.t("common.about", { topic: options.topic })}"
+        aria-describedby="${options.id}"
+      >
+        <i class="ic-phosphor-question" aria-hidden="true"></i>
+      </button>
+      <span class="tooltip-bubble" role="tooltip" id="${options.id}">${options.text}</span>
+    </span>
   `;
 }
 
@@ -943,24 +968,13 @@ export function propertyList(items: readonly Property[]): Html {
  */
 export function emptyState(options: {
   readonly illustration?: Html | undefined;
-  /** An icon's whole class, shown in a small circle when there is no drawing, for a list inside a page. */
-  readonly icon?: string | undefined;
   readonly title: string;
   readonly text?: string | Html | undefined;
   readonly action?: Html | undefined;
-  /** Less room around it, for a list inside a section. */
-  readonly isCompact?: boolean | undefined;
 }): Html {
   return html`
-    <div class="empty-state${options.isCompact === true ? " empty-state-compact" : ""}">
+    <div class="empty-state">
       ${options.illustration}
-      ${
-        options.illustration === undefined &&
-        options.icon !== undefined &&
-        html`
-          <span class="empty-state-icon" aria-hidden="true"><i class="${options.icon}"></i></span>
-        `
-      }
       <p class="empty-state-title">${options.title}</p>
       ${
         options.text !== undefined &&
@@ -1027,6 +1041,7 @@ export function copyButton(context: Context, text: string, options?: { readonly 
       type="button"
       data-copy="${text}"
       data-copied-label="${context.t("common.copied")}"
+      data-copy-failed-label="${context.t("common.copyFailed")}"
       ${
         isIconOnly &&
         html`
@@ -1100,44 +1115,28 @@ export function copyField(
   `;
 }
 
-/**
- * A detail page's body: the record's sections in the main column, its facts in a rail at the side, which moves above
- * the sections on a narrow screen.
- *
- * @param options - The main column and the rail.
- * @returns The markup.
- *
- * @example
- * ```ts
- * detailLayout({ main: html`${section(...)}${section(...)}`, rail: propertyList([...]) });
- * ```
- */
-export function detailLayout(options: { readonly main: Html; readonly rail: Html }): Html {
-  return html`
-    <div class="detail">
-      <aside class="detail-rail">${options.rail}</aside>
-      <div class="detail-main">${options.main}</div>
-    </div>
-  `;
+/** The read-only facts at the end of a record. */
+export function recordDetails(context: Context, items: readonly Property[]): Html {
+  return section({ id: "record-details", title: context.t("common.details"), body: propertyList(items) });
 }
 
 /**
- * A titled section of a page, its heading at 15 px with an optional icon and an action at the end.
+ * A titled section of a page, with an optional action beside the heading.
  *
- * @param options - The heading's id, which labels the section, its text, icon and action, and the body.
+ * @param options - The heading's id, which labels the section, its text and action, and the body.
  * @returns The markup.
  *
  * @example
  * ```ts
- * section({ id: "sessions", title: t("account.sessions"), icon: "ic-phosphor-devices", body: rows,
+ * section({ id: "sessions", title: t("account.sessions"), body: rows,
  *   action: button({ label: t("account.endOthers"), kind: "ghost", size: "sm" }) });
  * ```
  */
 export function section(options: {
   readonly id: string;
   readonly title: string;
-  readonly icon?: string | undefined;
   readonly description?: string | Html | undefined;
+  readonly footer?: string | Html | undefined;
   readonly action?: Html | undefined;
   readonly body: Html;
 }): Html {
@@ -1145,14 +1144,7 @@ export function section(options: {
     <section class="page-group" aria-labelledby="${options.id}">
       <div class="group-heading">
         <div class="group-heading-text">
-          <h2 class="section-title" id="${options.id}">
-            ${
-              options.icon !== undefined &&
-              html`
-                <i class="${options.icon}" aria-hidden="true"></i>
-              `
-            }${options.title}
-          </h2>
+          <h2 class="section-title" id="${options.id}">${options.title}</h2>
           ${
             options.description !== undefined &&
             html`
@@ -1168,6 +1160,12 @@ export function section(options: {
         }
       </div>
       ${options.body}
+      ${
+        options.footer !== undefined &&
+        html`
+          <p class="hint">${options.footer}</p>
+        `
+      }
     </section>
   `;
 }

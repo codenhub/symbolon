@@ -6,7 +6,7 @@ import { emptyAudit, emptySearch } from "../pages/illustrations";
 import { button, emptyState } from "../pages/ui";
 import type { AppRoute, Context } from "../web/context";
 import { html, type Html } from "../web/html";
-import { adminPage, avatar, PAGE_SIZE, pageNumber, pager, time } from "./layout";
+import { adminPage, avatar, formatTime, PAGE_SIZE, pageNumber, pager, time } from "./layout";
 import { phrase } from "./phrase";
 import { roleName } from "./roles";
 
@@ -43,48 +43,9 @@ function actionLabel(context: Context, action: string): string {
     : action;
 }
 
-// What an entry is about, at a glance: a warning for what failed or was refused, otherwise the kind of thing.
+// The one mark an entry's sentence carries besides who did it: a warning, for what failed or was refused. The verb
+// says the rest, so other entries lead with the actor alone.
 const FAILURES = new Set(["user.sign_in_failed", "user.mfa_failed", "oidc.token_replayed", "rate_limit.reached"]);
-const ICONS: Readonly<Record<string, string>> = {
-  "user.signed_in": "ic-phosphor-sign-in",
-  "user.signed_out": "ic-phosphor-sign-out",
-  "user.sessions_ended": "ic-phosphor-sign-out",
-  "user.other_sessions_ended": "ic-phosphor-sign-out",
-  "user.created": "ic-phosphor-user-plus",
-  "user.registered": "ic-phosphor-user-plus",
-  "user.invited": "ic-phosphor-envelope-simple",
-  "user.invitation_revoked": "ic-phosphor-envelope-simple",
-  "user.deleted": "ic-phosphor-user-minus",
-  "user.mfa_enabled": "ic-phosphor-shield-check",
-  "user.mfa_disabled": "ic-phosphor-shield-slash",
-  "user.mfa_reset": "ic-phosphor-shield-slash",
-  "user.password_changed": "ic-phosphor-password",
-  "user.password_set": "ic-phosphor-password",
-  "user.password_reset_requested": "ic-phosphor-password",
-  "user.password_link_created": "ic-phosphor-link",
-  "user.roles_changed": "ic-phosphor-identification-badge",
-  user: "ic-phosphor-user",
-  session: "ic-phosphor-sign-out",
-  app: "ic-phosphor-squares-four",
-  consent: "ic-phosphor-handshake",
-  role: "ic-phosphor-identification-badge",
-  signing_key: "ic-phosphor-key",
-  settings: "ic-phosphor-gear-six",
-  setup: "ic-phosphor-gear-six",
-};
-
-/** The kind of action, as a 16 px icon before its sentence; a warning, in the warning color, for a failure. */
-function actionIcon(action: string): Html {
-  if (FAILURES.has(action)) {
-    return html`
-      <i class="audit-icon audit-icon-warning ic-phosphor-warning" aria-hidden="true"></i>
-    `;
-  }
-  const name = ICONS[action] ?? ICONS[action.split(".")[0] ?? ""] ?? "ic-phosphor-dot-outline";
-  return html`
-    <i class="audit-icon ${name}" aria-hidden="true"></i>
-  `;
-}
 
 // Who did it, at a glance: a user's avatar when the reader may see their name, otherwise an icon for the kind of actor.
 function actorFace(entry: AuditEntry, known: ReadonlyMap<string, string>): Html {
@@ -311,8 +272,13 @@ function entryItem(context: Context, entry: AuditEntry, known: ReadonlyMap<strin
       <details class="audit-disclosure">
         <summary class="audit-row">
           <span class="audit-actor" aria-hidden="true">${actorFace(entry, known)}</span>
-          ${actionIcon(entry.action)}
           <span class="audit-text">
+            ${
+              FAILURES.has(entry.action) &&
+              html`
+                <i class="audit-warning ic-phosphor-warning" aria-hidden="true"></i>
+              `
+            }
             ${sentence.markup}
             ${
               showsActor &&
@@ -328,6 +294,14 @@ function entryItem(context: Context, entry: AuditEntry, known: ReadonlyMap<strin
         </summary>
         <div class="audit-more">
           <dl class="audit-facts">
+            <div class="audit-fact">
+              <dt>${t("audit.when")}</dt>
+              <dd>
+                <time class="tabular" datetime="${new Date(entry.at * 1000).toISOString()}">
+                  ${formatTime(context, entry.at)}
+                </time>
+              </dd>
+            </div>
             <div class="audit-fact">
               <dt>${t("audit.event")}</dt>
               <dd><code class="code">${entry.action}</code></dd>
@@ -585,8 +559,8 @@ export const auditRoutes: readonly AppRoute[] = [
         }
       `;
       return adminPage(context, {
+        width: "wide",
         title: t("audit.title"),
-        description: t("audit.summary"),
         section: "audit",
         toolbar,
         body: html`

@@ -8,7 +8,7 @@ eachRuntime(() => {
     await page.getByLabel("Setup token").fill("not-the-setup-token");
     await page.getByLabel("Email").fill("owner@example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct horse battery staple");
-    await page.getByLabel("Repeat the password").fill("correct horse battery staple");
+    await page.getByLabel("Confirm password").fill("correct horse battery staple");
 
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === "POST"),

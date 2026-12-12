@@ -74,7 +74,6 @@ export function totpSetup(
     readonly action: string;
     readonly hidden?: Html | undefined;
     readonly error?: string | undefined;
-    readonly isPanel?: boolean | undefined;
     readonly actions?: Html | undefined;
   },
 ): Html {
@@ -86,20 +85,11 @@ export function totpSetup(
   });
   const key = options.secret.match(/.{1,4}/g)?.join(" ") ?? options.secret;
   return html`
-    <form
-      class="${options.isPanel === true ? "form-panel" : "stack"}"
-      method="post"
-      action="${options.action}"
-      novalidate
-    >
+    <form class="stack" method="post" action="${options.action}" novalidate>
       ${csrfField(context)} ${options.hidden}
       <ol class="steps">
         <li class="step">
-          <p class="step-title">
-            <span class="step-number" aria-hidden="true">1</span>
-            ${t("mfa.scanStep")}
-          </p>
-          <p class="hint">${t("mfa.scan")}</p>
+          <p class="step-title">${t("mfa.scanStep")}</p>
           <div class="totp-scan">
             <div class="qr-frame">${qrCode(uri, t("mfa.qrLabel"))}</div>
             <a class="totp-open" href="${uri}">
@@ -107,19 +97,15 @@ export function totpSetup(
               <span>${t("mfa.openApp")}</span>
             </a>
           </div>
-          <div class="totp-key-field">
-            <p class="hint">${t("mfa.typeKey")}</p>
+          <details class="disclosure totp-key-disclosure">
+            <summary>${t("mfa.typeKey")}</summary>
             <div class="totp-key">
               <code id="totp-key">${key}</code>
               ${copyButton(context, options.secret, { isIconOnly: true })}
             </div>
-          </div>
+          </details>
         </li>
         <li class="step">
-          <p class="step-title">
-            <span class="step-number" aria-hidden="true">2</span>
-            ${t("mfa.codeStep")}
-          </p>
           ${field({
             name: "code",
             label: t("mfa.firstCode"),

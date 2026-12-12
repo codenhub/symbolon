@@ -245,27 +245,24 @@
 }
 
 /* The same message in the app's frame, such as an error for someone signed in: a centered column. */
-.frame-content:has(> .page-header > .page-illustration):has(> .page-body > .outcome) {
-  align-items: center;
+.frame-content:has(> .page-body > .outcome) {
+  gap: 0.625rem;
   max-width: 28rem;
-  padding-top: clamp(2.5rem, 12vh, 6rem);
+  padding-top: clamp(2.5rem, 14vh, 9rem);
   text-align: center;
 }
 
-.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) {
-  align-items: center;
+.frame-content .page-illustration {
+  align-self: center;
 }
 
-.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) .page-header-main {
+.frame-content:has(> .page-body > :is(.outcome, .result, .secret-panel)) .page-header-main {
+  text-align: center;
   justify-content: center;
 }
 
-.frame-content:has(> .page-body > .outcome) > .page-header:has(> .page-illustration) .page-header-text {
-  align-items: center;
-}
-
-.frame-content:has(> .page-header > .page-illustration) > .page-body:has(> .outcome) {
-  width: 100%;
+.frame-content:has(> .page-body > :is(.result, .secret-panel)) {
+  padding-top: clamp(2.5rem, 9vh, 6rem);
 }
 
 /* In the frame the next step keeps its own width, under the message. */
@@ -286,6 +283,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: step;
 }
 
 .step {
@@ -293,6 +291,7 @@
   flex-direction: column;
   gap: 0.875rem;
   min-width: 0;
+  counter-increment: step;
 }
 
 .step + .step {
@@ -300,7 +299,10 @@
   padding-top: 1.25rem;
 }
 
-.step-title {
+/* A step is named by its title, or by its one field's label when the field is the whole step, so the name is said
+   once; the number is drawn before either. */
+.step-title,
+.step > .field:first-child > .label {
   display: flex;
   gap: 0.625rem;
   align-items: center;
@@ -311,7 +313,11 @@
   text-align: start;
 }
 
-.step-number {
+.step-title::before,
+.step > .field:first-child > .label::before {
+  /* Empty alternative text: the number is order shown, not part of the label a screen reader names the field by. */
+  content: counter(step);
+  content: counter(step) / "";
   display: grid;
   flex: none;
   place-items: center;
@@ -325,10 +331,10 @@
   border-radius: 50%;
 }
 
-.step > .hint {
-  margin-top: -0.5rem;
-  padding-inline-start: 2.125rem;
-  font-size: 0.8125rem;
+/* The code field of a step keeps the column's start edge, as the step's title does, also in the centered sheet. */
+.sheet .step > .field:has(> .ipt[data-one-time-code]) {
+  align-items: flex-start;
+  text-align: start;
 }
 
 /* ---- One-time codes ------------------------------------------------------------------------------------------- */
@@ -342,7 +348,6 @@
   width: calc(var(--otp-cell) * var(--otp-digits));
   max-width: calc(100% - 2rem);
   min-height: 3.25rem;
-  margin-inline: auto;
   padding-inline: 1rem 0.4rem;
   font-family: var(--font-mono);
   font-size: 1.75rem;
@@ -357,7 +362,7 @@
   background-origin: content-box;
 }
 
-.field:has(> .ipt[data-one-time-code]) {
+.sheet .field:has(> .ipt[data-one-time-code]) {
   align-items: center;
   text-align: center;
 }
@@ -421,13 +426,12 @@
 /* ---- Setting up an authenticator ------------------------------------------------------------------------------ */
 
 /* The QR code on its white tile, framed so it reads as the thing to point a phone at, with the link that opens the
-   app on this device under it. */
+   app on this device under it, both on the start edge the steps' titles and fields keep. */
 .totp-scan {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
 }
 
 .qr-frame {
@@ -452,14 +456,39 @@
   font-size: 0.8125rem;
 }
 
-.totp-key-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
+/* On a phone the app is usually on the same device, so opening it comes first, as a full-width button over the
+   code. */
+@media (width < 40rem) {
+  .totp-scan {
+    align-items: stretch;
+  }
+
+  .qr-frame {
+    align-self: center;
+  }
+
+  .totp-open {
+    order: -1;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+  }
 }
 
-.totp-key-field > .hint {
-  font-size: 0.8125rem;
+/* The setup key, for when scanning is not an option: closed by default, the key and its copy button inside. */
+.sheet .disclosure.totp-key-disclosure,
+.totp-key-disclosure {
+  margin: 0;
+  text-align: start;
+}
+
+.totp-key-disclosure > .totp-key {
+  margin-top: 0.625rem;
 }
 
 /* The key to type instead, grouped by four for reading, with its copy button. */

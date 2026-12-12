@@ -9,11 +9,11 @@ import {
   dialog,
   dialogTrigger,
   emptyState,
+  propertyList,
   section,
   settingsGroup,
   settingsRow,
   statusBadge,
-  tile,
 } from "../pages/ui";
 import { KEY_PREPUBLISH_SECONDS, RETIRED_KEY_SECONDS } from "../signing-keys";
 import type { AppRoute, Context } from "../web/context";
@@ -21,52 +21,34 @@ import { html, type Html } from "../web/html";
 import { redirect } from "../web/responses";
 import { admin, adminPage, storeError, time } from "./layout";
 
-/** One fact of a key's card: its label over its value. */
-function fact(label: string, value: Html | string): Html {
-  return html`
-    <div class="key-fact">
-      <dt>${label}</dt>
-      <dd>${value}</dd>
-    </div>
-  `;
-}
-
-/** The key that signs now, or the one about to, as a card with its id to copy. */
-function keyCard(context: Context, key: SigningKey): Html {
+/** The current or upcoming signing key, with a copyable identifier. */
+function keySection(context: Context, key: SigningKey): Html {
   const { t } = context;
   const isNext = key.state === "next";
-  return html`
-    <article class="key-card" aria-labelledby="key-${key.kid}">
-      <div class="key-card-head">
-        ${isNext ? tile("ic-phosphor-hourglass-medium", "amber") : tile("ic-phosphor-key", "accent")}
-        <div class="key-card-title">
-          <h2 class="section-title" id="key-${key.kid}">${isNext ? t("keys.nextKey") : t("keys.currentKey")}</h2>
-          <p class="hint">
-            ${
-              isNext
-                ? html`
-                    ${t("keys.startsSigning")} ${time(context, key.stateChangedAt + KEY_PREPUBLISH_SECONDS)}
-                  `
-                : t("keys.currentKeyText")
-            }
-          </p>
-        </div>
-        ${statusBadge({ tone: isNext ? "pending" : "active", label: t(`keys.state.${key.state}`) })}
-      </div>
-      <dl class="key-facts">
-        ${fact(
-          t("keys.kid"),
-          html`
-            <span class="key-kid">
-              <code class="code" title="${key.kid}">${key.kid}</code>
-              ${copyButton(context, key.kid, { isIconOnly: true })}
-            </span>
-          `,
-        )}
-        ${fact(t("keys.alg"), key.alg)} ${fact(t("keys.created"), time(context, key.createdAt))}
-      </dl>
-    </article>
-  `;
+  return section({
+    id: `key-${key.kid}`,
+    title: isNext ? t("keys.nextKey") : t("keys.currentKey"),
+    // The title and the badge say what the current key does; only the next key's start time needs a line.
+    description: isNext
+      ? html`
+          ${t("keys.startsSigning")} ${time(context, key.stateChangedAt + KEY_PREPUBLISH_SECONDS)}
+        `
+      : undefined,
+    action: statusBadge({ tone: isNext ? "pending" : "active", label: t(`keys.state.${key.state}`) }),
+    body: propertyList([
+      {
+        label: t("keys.kid"),
+        value: html`
+          <span class="record-id">
+            <code class="code" title="${key.kid}">${key.kid}</code>
+            ${copyButton(context, key.kid, { isIconOnly: true })}
+          </span>
+        `,
+      },
+      { label: t("keys.alg"), value: key.alg },
+      { label: t("keys.created"), value: time(context, key.createdAt) },
+    ]),
+  });
 }
 
 /** What rotating does, said before it starts: the same words in the dialog and on the page without the script. */
@@ -92,7 +74,6 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
     section({
       id: "keys-previous",
       title: t("keys.previous"),
-      icon: "ic-phosphor-clock-counter-clockwise",
       description: t("keys.previousText"),
       body: settingsGroup(
         retired.map((key) =>
@@ -106,7 +87,7 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
               ${t("keys.unpublished")} ${time(context, key.stateChangedAt + RETIRED_KEY_SECONDS)}
             `,
             end: html`
-              <span class="badge">${key.alg}</span>
+              <span class="status-badge">${key.alg}</span>
               ${statusBadge({ tone: "inactive", label: t("keys.state.retired") })}
             `,
           }),
@@ -114,12 +95,12 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
       ),
     });
   return adminPage(context, {
+    width: "wide",
     title: t("keys.title"),
     description: t("keys.intro", { hours: KEY_PREPUBLISH_SECONDS / 3600 }),
     section: "keys",
     status: state.status,
     alert: state.alert,
-    isWide: false,
     actions:
       isRotating || keys.length === 0
         ? undefined
@@ -139,10 +120,7 @@ async function keysPage(context: Context, state: { alert?: string; status?: numb
               state.alert === undefined &&
               alert({ intent: "info", title: t("keys.rotatingTitle"), text: t("keys.rotatingText") })
             }
-            <div class="key-cards">
-              ${active.map((key) => keyCard(context, key))} ${next.map((key) => keyCard(context, key))}
-            </div>
-            ${previous}
+            ${active.map((key) => keySection(context, key))} ${next.map((key) => keySection(context, key))} ${previous}
             ${
               !isRotating &&
               dialog(context, {
@@ -191,9 +169,8 @@ export const keyRoutes: readonly AppRoute[] = [
         illustration: keyRotate(),
         section: "keys",
         back: { href: "/admin/keys", label: t("keys.title") },
-        isWide: false,
         body: html`
-          <form class="form-panel confirm-panel" method="post" action="/admin/keys/rotate">
+          <form class="stack confirm-panel" method="post" action="/admin/keys/rotate">
             ${csrfField(context)}
             <p class="text-body">${rotateText(context)}</p>
             <ul class="key-impact">

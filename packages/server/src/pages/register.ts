@@ -84,7 +84,7 @@ function joinPage(
   const errors = state.errors ?? {};
   return page(context, {
     title: t("join.title"),
-    description: state.email === undefined ? t("join.intro") : t("join.introFor", { email: state.email }),
+    description: state.email === undefined ? undefined : t("join.introFor", { email: state.email }),
     lead: tile("ic-phosphor-user-plus", "accent"),
     status: state.status,
     isFocused: true,
@@ -138,7 +138,7 @@ function invitePage(
     status: state.status,
     body: html`
       ${formAlert(state.errors === undefined ? undefined : t("common.problems"))}
-      <form class="form-panel" method="post" action="/account/invite" novalidate>
+      <form class="stack" method="post" action="/account/invite" novalidate>
         ${csrfField(context)}
         ${field({
           name: "email",
