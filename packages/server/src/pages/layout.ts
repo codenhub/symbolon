@@ -561,7 +561,7 @@ export function page(context: Context, options: PageOptions): Response {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>${options.title === branding.name ? branding.name : `${options.title} — ${branding.name}`}</title>
+        <title>${options.title === branding.name ? branding.name : `${options.title} - ${branding.name}`}</title>
         <link rel="icon" href="${branding.logo === undefined ? FAVICON_PATH : logoPath(branding.logo)}" />
         <link rel="stylesheet" href="${context.services.stylesheet}" />
         <script type="module" src="${SCRIPT_PATH}"></script>
