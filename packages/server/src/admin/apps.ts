@@ -13,8 +13,9 @@ import {
   dialog,
   dialogTrigger,
   emptyState,
+  hint,
   menu,
-  propertyList,
+  recordDetails,
   section,
   settingsGroup,
   settingsRow,
@@ -358,55 +359,34 @@ function toggleCard(options: {
   `;
 }
 
-/** The kinds of app, as large cards, each one way of authenticating, picked once when the app is registered. */
-function typeCards(context: Context, chosen: AppAuthMethod): Html {
+/** The authentication method is chosen once, when the app is registered. */
+function typeChoices(context: Context, chosen: AppAuthMethod): Html {
   const { t } = context;
-  return html`
-    <fieldset class="app-types" aria-describedby="field-authMethod-hint">
-      <legend class="label">${t("apps.typeLegend")}</legend>
-      <p class="hint" id="field-authMethod-hint">${t("apps.typeHint")}</p>
-      <div class="app-type-cards">
-        ${APP_AUTH_METHODS.map(
-          (method, index) => html`
-            <label class="app-type" for="field-authMethod-${index}">
-              <input
-                class="app-type-input"
-                id="field-authMethod-${index}"
-                type="radio"
-                name="authMethod"
-                value="${method}"
-                aria-labelledby="field-authMethod-${index}-label"
-                aria-describedby="field-authMethod-${index}-text field-authMethod-${index}-method"
-                ${
-                  method === chosen &&
-                  html`
-                    checked
-                  `
-                }
-              />
-              <span class="app-type-heading">
-                <span class="app-type-icon" aria-hidden="true">
-                  <i class="${AUTH_ICONS[method]}"></i>
-                </span>
-                <span class="app-type-name" id="field-authMethod-${index}-label">${t(`apps.type.${method}.name`)}</span>
-              </span>
-              <i class="app-type-check ic-phosphor-check" aria-hidden="true"></i>
-              <span class="app-type-text" id="field-authMethod-${index}-text">${t(`apps.type.${method}.text`)}</span>
-              <code class="code app-type-tech" id="field-authMethod-${index}-method">${method}</code>
-            </label>
-          `,
-        )}
-      </div>
-    </fieldset>
-  `;
+  return choiceList({
+    name: "authMethod",
+    type: "radio",
+    legend: t("apps.typeLegend"),
+    hint: t("apps.typeHint"),
+    choices: APP_AUTH_METHODS.map((method) => ({
+      value: method,
+      label: t(`apps.type.${method}.name`),
+      description: html`
+        ${t(`apps.type.${method}.text`)}
+        <code class="code app-type-tech">${method}</code>
+      `,
+      icon: AUTH_ICONS[method],
+      isChosen: method === chosen,
+    })),
+  });
 }
 
-/** How an app authenticates, in words, with the name the specification gives it under them. */
+/** How an app authenticates, in words; the name the specification gives it waits in a hint, for its integrators. */
 function authMethodText(context: Context, method: AppAuthMethod): Html {
+  const { t } = context;
   return html`
     <span class="app-auth-text">
-      <span>${context.t(`apps.authPlain.${method}`)}</span>
-      <code class="app-auth-tech">${method}</code>
+      ${t(`apps.authPlain.${method}`)}
+      ${hint(context, { id: "app-auth-tech", topic: t("apps.authMethod"), text: t("apps.authTech", { method }) })}
     </span>
   `;
 }
@@ -436,28 +416,25 @@ function appSections(
       maxLength: 9,
       isRequired: false,
     });
-  const general = section({
-    id: PART_IDS.general,
-    title: t("apps.general"),
-    icon: "ic-phosphor-app-window",
-    body: html`
-      <div class="stack">
-        ${isNew && typeCards(context, values.authMethod)}
-        ${!isNew && copyField(context, { id: "app-client-id", label: t("apps.clientId"), value: app.clientId })}
-        ${field({
-          name: "name",
-          label: t("common.name"),
-          type: "text",
-          autocomplete: "off",
-          value: values.name,
-          error: errors["name"],
-          hint: t("apps.nameHint"),
-          maxLength: MAX_APP_NAME_LENGTH,
-          hasFocus: isNew,
-        })}
-      </div>
-    `,
-  });
+  // The first fields name themselves, so they stand on the page without a heading; the id stays for a refused save to
+  // scroll to.
+  const general = html`
+    <div class="page-group stack" id="${PART_IDS.general}">
+      ${isNew && typeChoices(context, values.authMethod)}
+      ${!isNew && copyField(context, { id: "app-client-id", label: t("apps.clientId"), value: app.clientId })}
+      ${field({
+        name: "name",
+        label: t("common.name"),
+        type: "text",
+        autocomplete: "off",
+        value: values.name,
+        error: errors["name"],
+        hint: t("apps.nameHint"),
+        maxLength: MAX_APP_NAME_LENGTH,
+        hasFocus: isNew,
+      })}
+    </div>
+  `;
   const logout = html`
     ${textarea({
       name: "postLogoutRedirectUris",
@@ -479,29 +456,24 @@ function appSections(
       isRequired: false,
     })}
   `;
+  const redirectUris = textarea({
+    name: "redirectUris",
+    label: t("apps.redirectUris"),
+    value: values.redirectUris,
+    error: errors["redirectUris"],
+    hint: t("apps.redirectUrisHint"),
+    rows: 3,
+  });
   const addresses = section({
     id: PART_IDS.addresses,
     title: t("apps.addresses"),
-    icon: "ic-phosphor-link-simple",
-    description: t("apps.addressesHint"),
     body: html`
-      <div class="stack">
-        ${textarea({
-          name: "redirectUris",
-          label: t("apps.redirectUris"),
-          value: values.redirectUris,
-          error: errors["redirectUris"],
-          hint: t("apps.redirectUrisHint"),
-          rows: 3,
-        })}
-        ${!isNew && logout}
-      </div>
+      <div class="stack">${redirectUris} ${logout}</div>
     `,
   });
   const permissions = section({
     id: PART_IDS.permissions,
-    title: isNew ? t("apps.permissions") : t("apps.signInSection"),
-    icon: "ic-phosphor-shield-check",
+    title: t("apps.signInSection"),
     body: html`
       <div class="stack">
         <div class="app-scopes">
@@ -519,7 +491,7 @@ function appSections(
             })),
           })}
         </div>
-        <div class="choice-cards">
+        <div class="row-group choice-cards">
           ${toggleCard({
             name: "isFirstParty",
             label: t("apps.firstParty"),
@@ -564,31 +536,33 @@ function appSections(
   });
   const access = section({
     id: PART_IDS.access,
-    title: t("apps.accessSection"),
-    icon: "ic-phosphor-users-three",
+    // The section's title is the question the list answers, so its legend is left to screen readers.
+    title: t("apps.access"),
     body: html`
       <div class="stack app-access">
-        ${choiceList({
-          name: "access",
-          legend: t("apps.access"),
-          type: "radio",
-          choices: [
-            {
-              value: "all",
-              label: t("apps.accessAll"),
-              description: t("apps.accessAllText"),
-              icon: "ic-phosphor-globe-hemisphere-west",
-              isChosen: values.access === "all",
-            },
-            {
-              value: "restricted",
-              label: t("apps.accessRestricted"),
-              description: t("apps.accessRestrictedText"),
-              icon: "ic-phosphor-lock-simple",
-              isChosen: values.access === "restricted",
-            },
-          ],
-        })}
+        <div class="settings-choice">
+          ${choiceList({
+            name: "access",
+            legend: t("apps.access"),
+            type: "radio",
+            choices: [
+              {
+                value: "all",
+                label: t("apps.accessAll"),
+                description: t("apps.accessAllText"),
+                icon: "ic-phosphor-globe-hemisphere-west",
+                isChosen: values.access === "all",
+              },
+              {
+                value: "restricted",
+                label: t("apps.accessRestricted"),
+                description: t("apps.accessRestrictedText"),
+                icon: "ic-phosphor-lock-simple",
+                isChosen: values.access === "restricted",
+              },
+            ],
+          })}
+        </div>
         <div class="app-allowed stack">
           ${
             state.roles.length > 0 &&
@@ -627,60 +601,22 @@ function appSections(
   return { general, addresses, permissions, access, logout };
 }
 
-/** The form that registers an app: its kind first, then everything else, sent at once. */
+/**
+ * The form that registers an app: the sections of the app's own page, in the same order and with the same fields,
+ * sent at once. Its kind comes first, since it cannot change later; the defaults stand for anything left as it is.
+ */
 function newAppForm(
   context: Context,
   state: { readonly values: AppValues; readonly roles: readonly Role[]; readonly errors: FieldErrors },
 ): Html {
   const { t } = context;
   const parts = appSections(context, state);
-  const { values, errors } = state;
-  const showOptions =
-    values.postLogoutRedirectUris !== "" ||
-    values.backchannelLogoutUri !== "" ||
-    values.isFirstParty ||
-    (values.authMethod !== "none" && !values.requirePkce) ||
-    values.access !== "all" ||
-    TTL_NAMES.some((name) => values.ttl[name] !== "") ||
-    APP_SCOPES.some(
-      (scope) => scope !== "openid" && values.scopes.includes(scope) !== NEW_APP.scopes.includes(scope),
-    ) ||
-    Object.keys(errors).some((name) => name !== "name" && name !== "redirectUris");
   return html`
     <form class="app-form" method="post" action="/admin/apps/new" novalidate>
       ${csrfField(context)}
       <fieldset class="app-form-sections">
         <legend class="visually-hidden">${t("apps.settings")}</legend>
-        ${parts.general} ${parts.addresses}
-        <details
-          class="app-optional"
-          ${
-            showOptions &&
-            html`
-              open
-            `
-          }
-        >
-          <summary class="app-lifetimes-summary">
-            <i class="ic-phosphor-sliders-horizontal" aria-hidden="true"></i>
-            <span class="app-optional-description">
-              <span>${t("apps.optionalSettings")}</span>
-              <span class="hint app-optional-defaults">${t("apps.registrationDefaults")}</span>
-            </span>
-            <i class="app-lifetimes-caret ic-phosphor-caret-right" aria-hidden="true"></i>
-          </summary>
-          <div class="app-optional-fields">
-            ${section({
-              id: "app-logout",
-              title: t("apps.logoutAddresses"),
-              icon: "ic-phosphor-sign-out",
-              body: html`
-                <div class="stack">${parts.logout}</div>
-              `,
-            })}
-            ${parts.permissions} ${parts.access}
-          </div>
-        </details>
+        ${parts.general} ${parts.addresses} ${parts.permissions} ${parts.access}
       </fieldset>
       <div class="form-actions app-form-actions">
         ${button({ label: t("apps.create"), icon: "ic-phosphor-plus", kind: "primary", type: "submit" })}
@@ -757,9 +693,8 @@ async function secretPage(
     illustration: isNew ? success() : keyRotate(),
     section: "apps",
     back: { href: "/admin/apps", label: t("apps.title") },
-    isWide: false,
     body: html`
-      <div class="form-panel secret-panel" data-replace-url="${detail}">
+      <div class="stack secret-panel" data-replace-url="${detail}">
         ${alert({
           intent: "warning",
           id: "field-secret-once",
@@ -812,7 +747,7 @@ function redirectHost(app: App): string {
 
 function kindBadge(context: Context, app: App): Html {
   return html`
-    <span class="badge app-kind">
+    <span class="status-badge app-kind">
       <i class="${KIND_ICONS[app.type]}" aria-hidden="true"></i>
       ${context.t(`apps.kind.${app.type}`)}
     </span>
@@ -825,29 +760,30 @@ function appRow(context: Context, app: App): Html {
     <li class="app-row">
       ${appTile(app)}
       <div class="app-row-text">
-        <a class="app-row-name" href="/admin/apps/${app.clientId}">${app.name}</a>
+        <div class="app-row-heading">
+          <a class="app-row-name" href="/admin/apps/${app.clientId}">${app.name}</a>
+          ${kindBadge(context, app)}
+          ${
+            app.access === "restricted" &&
+            html`
+              <span class="status-badge app-flag">
+                <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
+                ${t("apps.restrictedBadge")}
+              </span>
+            `
+          }
+          ${
+            app.isFirstParty &&
+            html`
+              <span class="status-badge app-flag">
+                <i class="ic-phosphor-seal-check" aria-hidden="true"></i>
+                ${t("apps.firstPartyBadge")}
+              </span>
+            `
+          }
+          ${!app.isEnabled && statusBadge({ tone: "inactive", label: t("apps.disabled") })}
+        </div>
         <span class="app-row-host">${redirectHost(app)}</span>
-      </div>
-      <div class="app-row-badges">
-        ${
-          app.access === "restricted" &&
-          html`
-            <span class="badge app-flag">
-              <i class="ic-phosphor-lock-simple" aria-hidden="true"></i>
-              ${t("apps.restrictedBadge")}
-            </span>
-          `
-        }
-        ${
-          app.isFirstParty &&
-          html`
-            <span class="badge app-flag">
-              <i class="ic-phosphor-seal-check" aria-hidden="true"></i>
-              ${t("apps.firstPartyBadge")}
-            </span>
-          `
-        }
-        ${kindBadge(context, app)} ${!app.isEnabled && statusBadge({ tone: "inactive", label: t("apps.disabled") })}
       </div>
       <i class="app-row-chevron ic-phosphor-caret-right" aria-hidden="true"></i>
     </li>
@@ -900,8 +836,7 @@ async function appPage(
 
   const credentials = section({
     id: "app-credentials",
-    title: t("apps.credentials"),
-    icon: "ic-phosphor-key",
+    title: t("apps.secrets"),
     description: app.authMethod === "none" ? undefined : t("apps.secretsHint"),
     action:
       canWrite && app.authMethod !== "none" && app.secrets.length < MAX_SECRETS
@@ -958,7 +893,6 @@ async function appPage(
   const consentSection = section({
     id: "app-consents",
     title: t("apps.consents"),
-    icon: "ic-phosphor-handshake",
     body: html`
       ${table(
         t("apps.consents"),
@@ -975,22 +909,13 @@ async function appPage(
     `,
   });
 
-  const rail = propertyList([
-    {
-      label: t("apps.status"),
-      value: statusBadge({
-        tone: app.isEnabled ? "active" : "inactive",
-        label: app.isEnabled ? t("apps.active") : t("apps.disabled"),
-      }),
-    },
-    { label: t("apps.kindLabel"), value: kindBadge(context, app) },
-    { label: t("apps.authMethod"), value: authMethodText(context, app.authMethod), icon: "ic-phosphor-fingerprint" },
+  const details = recordDetails(context, [
+    { label: t("apps.authMethod"), value: authMethodText(context, app.authMethod) },
     {
       label: t("apps.access"),
       value: app.access === "restricted" ? t("apps.restrictedBadge") : t("apps.accessAllShort"),
-      icon: app.access === "restricted" ? "ic-phosphor-lock-simple" : "ic-phosphor-users-three",
     },
-    { label: t("apps.created"), value: time(context, app.createdAt), icon: "ic-phosphor-calendar-blank" },
+    { label: t("apps.created"), value: time(context, app.createdAt) },
   ]);
 
   const dialogs =
@@ -1048,6 +973,8 @@ async function appPage(
   const actions = html`
     ${menu(context, {
       id: "app-actions",
+      align: "end",
+      triggerClass: "btn secondary ghost icon menu-trigger record-menu-trigger",
       label: t("common.moreActions"),
       items: [
         ...(context.permissions.has("audit:read")
@@ -1101,9 +1028,14 @@ async function appPage(
 
   return adminPage(context, {
     title: app.name,
-    description: t(`apps.kind.${app.type}`),
     lead: appTile(app, "md"),
-    badge: !app.isEnabled ? statusBadge({ tone: "inactive", label: t("apps.disabled") }) : undefined,
+    badge: html`
+      ${kindBadge(context, app)}
+      ${statusBadge({
+        tone: app.isEnabled ? "active" : "inactive",
+        label: app.isEnabled ? t("apps.active") : t("apps.disabled"),
+      })}
+    `,
     section: "apps",
     back: { href: "/admin/apps", label: t("apps.title") },
     status: state.status,
@@ -1128,11 +1060,7 @@ async function appPage(
         appSaved:
           tab === "sign-in" ? t("settings.saved.signIn") : tab === "access" ? t("apps.accessSaved") : t("apps.saved"),
       })}
-      <div class="detail app-detail${tab === "overview" ? " app-detail-overview" : ""}">
-        <div class="detail-main">${main}</div>
-        <aside class="detail-rail">${rail}</aside>
-      </div>
-      ${dialogs}
+      ${main} ${tab === "overview" && details} ${dialogs}
     `,
   });
 }
@@ -1156,9 +1084,8 @@ function confirmPage(
     title: options.title,
     section: "apps",
     back: { href: back, label: app.name },
-    isWide: false,
     body: html`
-      <form class="form-panel confirm-panel" method="post" action="${options.action}">
+      <form class="stack confirm-panel" method="post" action="${options.action}">
         ${csrfField(context)} ${options.fields}
         <p class="text-body">${options.text}</p>
         <div class="form-actions">
@@ -1189,8 +1116,8 @@ export const appRoutes: readonly AppRoute[] = [
       const canWrite = context.permissions.has("apps:write");
       const add = button({ label: t("apps.new"), icon: "ic-phosphor-plus", kind: "primary", href: "/admin/apps/new" });
       return adminPage(context, {
+        width: "wide",
         title: t("apps.title"),
-        description: t("apps.summary"),
         section: "apps",
         count: apps.length > 0 ? apps.length : undefined,
         actions: canWrite && apps.length > 0 ? add : undefined,
@@ -1203,7 +1130,7 @@ export const appRoutes: readonly AppRoute[] = [
                 action: canWrite ? add : undefined,
               })
             : html`
-                <ul class="app-list" aria-label="${t("apps.title")}">
+                <ul class="row-group app-list" aria-label="${t("apps.title")}">
                   ${apps.map((app) => appRow(context, app))}
                 </ul>
               `,
@@ -1221,7 +1148,6 @@ export const appRoutes: readonly AppRoute[] = [
         title: context.t("apps.newTitle"),
         section: "apps",
         back: { href: "/admin/apps", label: context.t("apps.title") },
-        isWide: false,
         body: newAppForm(context, { values: NEW_APP, roles, errors: {} }),
       });
     },
@@ -1251,7 +1177,6 @@ export const appRoutes: readonly AppRoute[] = [
           title: t("apps.newTitle"),
           section: "apps",
           back: { href: "/admin/apps", label: t("apps.title") },
-          isWide: false,
           status: 400,
           alert: t("common.problems"),
           body: newAppForm(context, { values, roles, errors }),

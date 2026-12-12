@@ -4,6 +4,7 @@ import { APPEARANCE_CHOICES } from "../appearance";
 import type { Context } from "../web/context";
 import { html, type Html } from "../web/html";
 import { select, type FieldErrors } from "./forms";
+import { hint } from "./ui";
 
 type Theme = (typeof APPEARANCE_CHOICES.theme)[number];
 
@@ -62,8 +63,9 @@ export function appearanceChoices(
   const theme = selected("theme");
   const themeError = isInvalid("theme");
 
+  // One group: the theme previews as its first row, then a row for each drop-down, the control at the end.
   return html`
-    <div class="appearance-choices">
+    <div class="row-group appearance-choices">
       <fieldset class="theme-field">
         <legend class="label">${t("appearance.theme")}</legend>
         <div class="theme-choices">
@@ -101,18 +103,25 @@ export function appearanceChoices(
           `
         }
       </fieldset>
-      ${(["contrast", "motion"] as const).map((name) =>
-        select({
-          name,
-          label: t(`appearance.${name}`),
-          hint: t(`appearance.${name}Hint`),
-          error: isInvalid(name) ? t("appearance.invalid") : undefined,
-          choices: choices(APPEARANCE_CHOICES[name]).map((value) => ({
-            value,
-            label: t(`appearance.${value}`),
-            isChosen: selected(name) === value,
-          })),
-        }),
+      ${(["contrast", "motion"] as const).map(
+        (name) => html`
+          <div class="appearance-row">
+            ${select({
+              name,
+              label: t(`appearance.${name}`),
+              error: isInvalid(name) ? t("appearance.invalid") : undefined,
+              choices: choices(APPEARANCE_CHOICES[name]).map((value) => ({
+                value,
+                label: t(`appearance.${value}`),
+                isChosen: selected(name) === value,
+              })),
+            })}
+            ${
+              name === "motion" &&
+              hint(context, { id: "motion-about", topic: t("appearance.motion"), text: t("appearance.motionHint") })
+            }
+          </div>
+        `,
       )}
     </div>
   `;

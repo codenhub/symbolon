@@ -67,7 +67,7 @@ async function expectInvalidJoin(app: Instance, link: string): Promise<void> {
   const response = await new Browser(app.handler).get(link);
   const page = await response.text();
   expect(response.status).toBe(400);
-  expect(page).toContain("Link not valid");
+  expect(page).toContain("Invalid link");
   expect(page).toContain('href="/login"');
   expect(page).not.toContain("<form");
 }

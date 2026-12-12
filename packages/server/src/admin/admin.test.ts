@@ -107,11 +107,11 @@ describe("dashboard access", () => {
     const shown = await (await browser.get(`/admin/users/${verified.id}`)).text();
     const hidden = await (await browser.get(`/admin/users/${unverified.id}`)).text();
 
-    // The profile says it either way, beside the address.
-    expect(shown).toMatch(/class="profile-email"[\s\S]{0,400}?>\s*Verified\s*</);
-    expect(shown).not.toContain("Not verified");
+    // A confirmed address is the normal case and carries no mark; an unconfirmed one is flagged beside it.
+    expect(shown).toMatch(/class="profile-email"/);
+    expect(shown).not.toContain("Not confirmed");
     expect(hidden).toContain("unverified@example.com");
-    expect(hidden).toMatch(/class="profile-email"[\s\S]{0,400}?>\s*Not verified\s*</);
+    expect(hidden).toMatch(/class="profile-email"[\s\S]{0,600}?>\s*Not confirmed\s*</);
   });
 
   // Every dashboard route needs a sign-in from the last hour, so a session left open elsewhere cannot use it.
@@ -132,7 +132,7 @@ describe("dashboard access", () => {
     );
     const login = await browser.get(page.headers.get("Location") ?? "");
     const text = await login.text();
-    expect(text).toContain("Enter your password again");
+    expect(text).toContain("This page needs a recent sign-in.");
     expect(text).toContain('value="owner@example.com"');
     const again = await browser.post("/login", {
       csrf: csrfOf(text),
@@ -176,7 +176,7 @@ describe("users", () => {
       "/password",
     );
     expect(set.status).toBe(200);
-    expect(await set.text()).toContain("Your password is set.");
+    expect(await set.text()).toContain("Password set");
     expect((await signIn(person, "ada@example.com")).headers.get("Location")).toBe("/");
     // A used link says so as soon as it opens, with no form left to send.
     const reused = await person.get(path);
@@ -994,9 +994,21 @@ describe("dashboard presentation", () => {
     const list = await (await browser.get("/admin/users")).text();
 
     expect(list).not.toMatch(/>\s*Active\s*</);
-    expect(list).toMatch(/class="user-status user-status-pending">\s*Not confirmed\s*</);
+    expect(list).toMatch(/status-badge-pending">(?:(?!<\/span>\s*<\/span>)[\s\S])*Not confirmed/);
     expect(list).toMatch(/class="user-status user-status-pending">\s*Pending\s*</);
     expect(list).toMatch(/class="user-status user-status-inactive">\s*Disabled\s*</);
+    expect(list).toMatch(/<th[^>]*>\s*Status\s*</);
+  });
+
+  it("shouldLeaveOutTheStatusColumnWhenEveryListedUserIsActive", async () => {
+    const app = await instance();
+    const { browser } = await signedIn(app, "owner@example.com", ["owner"]);
+    await addUser(app, { email: "unconfirmed@example.com", isEmailVerified: false });
+
+    const list = await (await browser.get("/admin/users")).text();
+
+    expect(list).toContain("unconfirmed@example.com");
+    expect(list).not.toMatch(/<th[^>]*>\s*Status\s*</);
   });
 
   it("shouldSayWhenAPageIsPastTheEndAndLinkToTheFirst", async () => {

@@ -57,7 +57,8 @@ describe("copyButton", () => {
   it("shouldCarryWhatItCopiesAndItsTextInThePageLanguage", async () => {
     const markup = compact(copyButton(await english(), "JBSWY3DP<x>"));
 
-    expect(markup).toContain('data-copy="JBSWY3DP&lt;x&gt;" data-copied-label="Copied" hidden');
+    expect(markup).toContain('data-copy="JBSWY3DP&lt;x&gt;" data-copied-label="Copied"');
+    expect(markup).toContain('data-copy-failed-label="Couldn&#39;t copy" hidden');
     expect(markup).toContain("<span>Copy</span>");
   });
 });

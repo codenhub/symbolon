@@ -77,12 +77,42 @@
   --status-green: light-dark(#059669, #34d399);
   --status-blue: light-dark(#2563eb, #60a5fa);
 
-  /* Motion: the package's --motion-duration-fast (120 ms, hover and color) and --motion-duration-normal (200 ms,
-     state changes and entrances) with its --motion-ease, which decelerates; exits accelerate. Nothing runs longer
-     than 300 ms; a page change takes 250 ms at most. */
-  --motion-ease-in: cubic-bezier(0.3, 0, 1, 1);
-  /* What opens, a dialog, a sheet or a menu, settles with a hint of a spring: a slight overshoot, no bounce. */
-  --motion-ease-spring: cubic-bezier(0.32, 1.25, 0.6, 1);
+  --motion-duration-fast: 90ms;
+  --motion-duration-normal: 160ms;
+  --motion-duration-enter: 220ms;
+  --motion-duration-exit: 140ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: var(--ease-out);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --motion-ease: var(--ease-out);
+  --motion-ease-in: var(--ease-in);
+  --motion-ease-out: var(--ease-out);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0,
+      0.09,
+      0.265,
+      0.444,
+      0.596,
+      0.715,
+      0.803,
+      0.867,
+      0.911,
+      0.942,
+      0.962,
+      0.976,
+      0.986,
+      0.992,
+      0.996,
+      0.998,
+      1
+    );
+  }
 }
 
 :root[data-theme="light"] {

@@ -24,16 +24,18 @@ import { isBrowserName, isSystemName, parseUserAgent } from "../web/user-agent";
 import { appearanceChoices } from "./appearance";
 import { describeScope } from "./authorize";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
-import { emptyConnectedApps, shieldCheck } from "./illustrations";
+import { shieldCheck } from "./illustrations";
 import { avatar, errorPage, page } from "./layout";
 import { recoveryCodeList, totpSetup } from "./mfa";
-import { button, dialog, emptyState, section, settingsGroup, settingsRow, statusBadge, tile, toast } from "./ui";
+import { button, dialog, emptyRow, section, settingsGroup, settingsRow, statusBadge, tile, toast } from "./ui";
 
 // A password's UTF-16 length bound, before checkNewPassword counts its characters.
 const MAX_PASSWORD_UNITS = MAX_PASSWORD_LENGTH * 4;
 const MAX_NAME_LENGTH = 200;
 const MAX_CODE_LENGTH = 64;
 const MAX_EMAIL_LENGTH = 320;
+/** The signed-in devices the account page lists before "Show N more": this one and the four most recent. */
+const VISIBLE_DEVICES = 5;
 
 /** The notices a change on the account page may leave, by the `done` parameter. */
 const NOTICES = [
@@ -326,24 +328,6 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const notice = NOTICES.find((key) => key === done);
   // Without the script the name is edited in its row, at `/?edit=name`; a refused name comes back the same way.
   const isEditingName = context.url.searchParams.get("edit") === "name" || errors["name"] !== undefined;
-  const displayName = user.name === "" ? user.email : user.name;
-
-  const hero = html`
-    <div class="account-hero">
-      ${avatar(user.id, displayName, "lg")}
-      <div class="account-hero-text">
-        <p class="account-hero-name">${displayName}</p>
-        <p class="account-hero-email">
-          <span>${user.email}</span>
-          ${
-            user.isEmailVerified
-              ? statusBadge({ tone: "active", label: t("account.emailConfirmed") })
-              : statusBadge({ tone: "pending", label: t("account.emailUnconfirmed") })
-          }
-        </p>
-      </div>
-    </div>
-  `;
 
   const nameValue = context.form.get("name") ?? user.name;
   const nameRow = isEditingName
@@ -364,8 +348,8 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
             })}
           </div>
           <div class="settings-row-end">
-            ${button({ label: t("common.cancel"), kind: "ghost", size: "sm", href: "/" })}
             ${button({ label: t("common.save"), kind: "primary", size: "sm", type: "submit" })}
+            ${button({ label: t("common.cancel"), kind: "ghost", size: "sm", href: "/" })}
           </div>
         </form>
       `
@@ -400,12 +384,16 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
   const emailRow = settingsRow({
     icon: "ic-phosphor-envelope-simple",
     tone: "blue",
-    title: t("common.email"),
+    title: user.isEmailVerified
+      ? t("common.email")
+      : html`
+          ${t("common.email")} ${statusBadge({ tone: "pending", label: t("account.emailUnconfirmed") })}
+        `,
     description: user.email,
     href: settings === undefined ? undefined : "/account/email",
   });
 
-  // An address not confirmed yet gets a quiet row under it with the way to confirm it; the badge says the rest.
+  // An address not confirmed yet gets a row under it with the way to confirm it; the badge says why.
   const confirmRow =
     !user.isEmailVerified &&
     settings !== undefined &&
@@ -413,7 +401,6 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
       icon: "ic-phosphor-envelope-simple-open",
       tone: "amber",
       title: t("account.confirmTitle"),
-      description: t("account.confirmText"),
       end: html`
         <form method="post" action="/account/email/confirm">
           ${csrfField(context)}
@@ -450,7 +437,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
                 ${t("account.mfaRequiredShort")}
               </span>
             `
-          : t("account.mfaOnIntro"),
+          : undefined,
         end: isRequired
           ? undefined
           : confirmButton(context, {
@@ -492,7 +479,6 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           icon: "ic-phosphor-key",
           tone: "amber",
           title: t("account.password"),
-          description: t("account.passwordIntro"),
           href: "/account/password",
         }),
         mfaRow,
@@ -536,7 +522,6 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
           icon: "ic-phosphor-user-plus",
           tone: "violet",
           title: t("account.invite"),
-          description: t("account.inviteIntro"),
           href: "/account/invite",
         }),
       ]),
@@ -548,6 +533,24 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     .toSorted((a, b) => Number(b.id === current.id) - Number(a.id === current.id) || b.lastSeenAt - a.lastSeenAt);
   const others = live.filter((session) => session.id !== current.id);
   const deviceRows = live.map((session, index) => deviceRow(context, session, index, session.id === current.id));
+  // This device and the most recent others show; the rest wait behind a row that opens in place, without the script.
+  const shownRows = deviceRows.slice(0, VISIBLE_DEVICES).map((device) => device.row);
+  const hiddenRows = deviceRows.slice(VISIBLE_DEVICES).map((device) => device.row);
+  const sessionRows =
+    hiddenRows.length === 0
+      ? shownRows
+      : [
+          ...shownRows,
+          html`
+            <details class="more-rows">
+              <summary class="more-rows-summary">
+                <span>${t("account.moreSessions", { count: hiddenRows.length })}</span>
+                <i class="more-rows-caret ic-phosphor-caret-down" aria-hidden="true"></i>
+              </summary>
+              ${hiddenRows}
+            </details>
+          `,
+        ];
   const devices = section({
     id: "account-sessions",
     title: t("account.sessions"),
@@ -559,10 +562,10 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
             dialog: "end-others",
             label: t("account.endOthers"),
             icon: "ic-phosphor-sign-out",
-            classes: "btn secondary sm",
+            classes: "btn secondary sm account-end-others",
           }),
     body: html`
-      ${settingsGroup(deviceRows.map((device) => device.row))} ${deviceRows.map((device) => device.dialog)}
+      ${settingsGroup(sessionRows)} ${deviceRows.map((device) => device.dialog)}
       ${
         others.length === 0 &&
         html`
@@ -595,40 +598,30 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
     title: t("account.apps"),
     body:
       consents.length === 0
-        ? emptyState({
-            illustration: emptyConnectedApps(),
-            title: t("account.noAppsTitle"),
-            text: t("account.noApps"),
-            isCompact: true,
-          })
+        ? emptyRow(t("account.noAppsTitle"))
         : html`
             ${settingsGroup(appRows.map((app) => app.row))} ${appRows.map((app) => app.dialog)}
           `,
   });
 
+  // Deleting the account is the last row of the last group, in the danger color, so it is not reached by accident.
   const privacy = section({
     id: "account-data",
     title: t("account.data"),
-    body: settingsGroup([
-      settingsRow({
-        icon: "ic-phosphor-download-simple",
-        tone: "violet",
-        title: t("account.exportTitle"),
-        description: t("account.exportIntro"),
-        href: "/account/export",
-      }),
-    ]),
-  });
-
-  // Apart and last, so it is not reached by accident.
-  const danger = html`
-    <section class="page-group account-danger" aria-label="${t("account.deleteTitle")}">
+    body: html`
       ${settingsGroup([
+        settingsRow({
+          icon: "ic-phosphor-download-simple",
+          tone: "violet",
+          title: t("account.exportTitle"),
+          href: "/account/export",
+        }),
         settingsRow({
           icon: "ic-phosphor-trash",
           tone: "red",
-          title: t("account.deleteAccount"),
-          description: t("account.deleteIntro"),
+          title: html`
+            <span class="account-delete">${t("account.deleteAccount")}</span>
+          `,
           href: "/account/delete",
           dialog: "delete-account",
         }),
@@ -640,6 +633,7 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         description: t("deleteAccount.intro"),
         action: "/account/delete",
         body: html`
+          <p class="hint">${t("deleteAccount.retention")}</p>
           ${field({
             name: "confirm",
             label: t("deleteAccount.confirm", { email: user.email }),
@@ -661,8 +655,8 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
         `,
         actions: button({ label: t("deleteAccount.submit"), kind: "destructive", type: "submit" }),
       })}
-    </section>
-  `;
+    `,
+  });
 
   return page(context, {
     title: t("account.title"),
@@ -672,19 +666,17 @@ async function accountPage(context: Context, state: { errors?: FieldErrors; stat
       ${notice !== undefined && toast(context, { intent: "success", text: noticeText(context, notice, apps) })}
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
       <div class="account">
-        ${hero} ${personal} ${security} ${invite}
+        ${personal} ${security} ${invite} ${devices} ${connected}
         <form class="settings-form" method="post" action="/account/appearance" novalidate>
           ${csrfField(context)}
           ${section({
             id: "account-appearance",
             title: t("appearance.title"),
-            icon: "ic-phosphor-sun",
-            description: t("appearance.accountIntro"),
             body: appearanceChoices(context, { saved: user.appearance, fallback: "inherit", errors }),
           })}
           ${saveBar(context)}
         </form>
-        ${devices} ${connected} ${privacy} ${danger}
+        ${privacy}
       </div>
     `,
   });
@@ -701,7 +693,7 @@ function passwordPage(context: Context, errors: FieldErrors = {}, status?: numbe
     status,
     body: html`
       ${formAlert(Object.keys(errors).length > 0 ? t("common.problems") : undefined)}
-      <form class="form-panel" method="post" action="/account/password" novalidate>
+      <form class="stack" method="post" action="/account/password" novalidate>
         ${csrfField(context)}
         <input type="hidden" name="username" value="${me(context).user.email}" autocomplete="username" />
         ${field({
@@ -752,7 +744,6 @@ function setupPage(context: Context, secret: string, error?: string): Response {
       secret,
       action: "/account/mfa/setup",
       error,
-      isPanel: true,
       actions: html`
         <a class="btn secondary ghost" href="/">${t("common.cancel")}</a>
       `,

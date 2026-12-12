@@ -1,65 +1,10 @@
 /* ---- Motion -------------------------------------------------------------------------------------------------- */
 
-/* Short and only where it says something. A page change keeps what stays the same in place and moves what changed:
-   the content rises into place, the current section's pill and the current tab's line slide to their new place, a
-   focused page's sheet changes shape. What appears, a message, a menu, a dialog, the narrow window's navigation,
-   eases in from where it comes from; what leaves goes faster. Hover and color changes take --motion-duration-fast
-   where each component is styled.
-
-   Under reduced motion nothing moves: what appears fades, and pages change without a transition. */
-
-/* ---- Entrances, under any preference: opacity always, movement only when motion is welcome ---------------------- */
-
-.flash,
-.toaster > .toast {
-  transition:
-    opacity var(--motion-duration-normal) var(--motion-ease),
-    translate var(--motion-duration-normal) var(--motion-ease);
-}
-
-@starting-style {
-  .flash,
-  .toaster > .toast {
-    opacity: 0;
-  }
-}
-
-/* A toast the script is closing. */
-.toaster > .toast[data-leaving] {
-  opacity: 0;
-  transition-duration: var(--motion-duration-fast);
-  transition-timing-function: var(--motion-ease-in);
-}
-
-.menu,
-.dialog,
-.dialog::backdrop {
-  transition:
-    opacity var(--motion-duration-fast) var(--motion-ease),
-    scale var(--motion-duration-fast) var(--motion-ease-spring),
-    translate var(--motion-duration-fast) var(--motion-ease-spring),
-    display var(--motion-duration-fast) allow-discrete,
-    overlay var(--motion-duration-fast) allow-discrete;
-}
-
-.menu:not(:popover-open),
-.dialog:not([open]),
-.dialog:not([open])::backdrop {
-  opacity: 0;
-}
-
-@starting-style {
-  .menu:popover-open,
-  .dialog[open],
-  .dialog[open]::backdrop {
-    opacity: 0;
-  }
-}
-
-/* Reduced motion keeps opacity fades and leaves movement and page snapshots out. */
+/* The package reset limits transitions to fades under Reduced and makes None instant. Gate changes of
+   position, size and rotation here too, including when System follows the device preference. */
 :root:is([data-motion="reduce"], [data-motion="none"]) {
   --full-motion: none;
-  --entrance-duration: var(--motion-duration-fast);
+  --entrance-duration: 80ms;
   --row-highlight: row-new 0.01ms linear 1.6s backwards;
 }
 
@@ -70,30 +15,231 @@
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion]) {
     --full-motion: none;
-    --entrance-duration: var(--motion-duration-fast);
+    --entrance-duration: 80ms;
     --row-highlight: row-new 0.01ms linear 1.6s backwards;
   }
 }
 
-/* A message rises 4 px into place; a toast slides up from the window's edge. */
+.flash {
+  transition: opacity var(--entrance-duration, var(--motion-duration-normal)) var(--ease-out);
+}
+
 @starting-style {
   .flash {
-    translate: var(--full-motion, 0 0.25rem);
+    opacity: 0;
+  }
+}
+
+/* ---- Toasts --------------------------------------------------------------------------------------------------- */
+
+/* Each card is anchored at the bottom. The face keeps its natural height even while the card matches the front. */
+.toaster {
+  --gutter: 1.5rem;
+  inset-inline-end: max(var(--gutter), env(safe-area-inset-right));
+  inset-block-end: calc(var(--gutter) + env(safe-area-inset-bottom));
+  width: 356px;
+  transition: translate var(--motion-duration-enter) var(--ease-spring);
+}
+
+@media (width < 48rem) {
+  .toaster {
+    --gutter: 1rem;
+    inset-inline-start: max(var(--gutter), env(safe-area-inset-left));
+    width: auto;
+  }
+}
+
+body:has(.save-bar.is-dirty) .toaster {
+  translate: 0 calc(-1 * var(--bar-height, 0px) - 0.75rem);
+}
+
+.toaster > .toast {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--front-height);
+  padding: 0;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 40%));
+  z-index: calc(3 - var(--depth));
+  transform-origin: top;
+  transform: translateY(calc(-14px * var(--depth)));
+  scale: var(--full-motion, calc(1 - 0.05 * var(--depth)));
+  touch-action: pan-down pinch-zoom;
+  user-select: none;
+  transition:
+    opacity var(--entrance-duration, var(--motion-duration-enter)) var(--ease-out),
+    translate var(--motion-duration-enter) var(--ease-out),
+    transform 180ms var(--ease-move),
+    height 180ms var(--ease-move),
+    scale 180ms var(--ease-move);
+}
+
+.toast-face {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 1rem 3rem 1rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  transition: opacity var(--motion-duration-fast) var(--ease-out);
+}
+
+.toast-face > .alert-body {
+  color: var(--color-text);
+}
+
+.toast-face > .alert-icon {
+  --ic-size: 1rem;
+  flex: none;
+  margin: 0;
+  width: var(--ic-size);
+  height: var(--ic-size);
+}
+
+.success .toast-face > .alert-icon {
+  color: var(--status-green);
+}
+
+.info .toast-face > .alert-icon {
+  color: var(--status-blue);
+}
+
+.destructive .toast-face > .alert-icon {
+  color: var(--danger-ink);
+}
+
+.toast-face > .toast-close {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .toaster:not([data-expanded]) .toast-close {
+    opacity: 0;
+  }
+}
+
+.toaster:not([data-expanded]) > .toast:not([data-front]) > .toast-face {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toaster[data-expanded] > .toast {
+  height: var(--height);
+  transform: translateY(calc(-1 * var(--offset)));
+  scale: none;
+}
+
+/* A transparent target spans the gap between adjacent cards. */
+.toaster[data-expanded] > .toast:not([data-front])::after {
+  position: absolute;
+  content: "";
+  inset: 100% 0 auto;
+  height: 16px;
+}
+
+@starting-style {
+  .toaster > .toast {
+    opacity: 0;
+    translate: var(--full-motion, 0 100%);
   }
 
-  .toaster > .toast {
-    translate: var(--full-motion, 0 0.75rem);
+  .toaster > .toast:not(:only-child) {
+    translate: var(--full-motion, 0 1rem);
   }
+}
+
+.toaster > .toast[data-dragging] {
+  transition: none;
+  translate: var(--full-motion, var(--drag, 0 0));
+}
+
+.toaster > .toast[data-returning] {
+  transition: translate 250ms var(--ease-spring);
 }
 
 .toaster > .toast[data-leaving] {
-  translate: var(--full-motion, 0.5rem 0);
+  pointer-events: none;
+  opacity: 0;
+  translate: var(--full-motion, 0 100%);
+  transition:
+    opacity var(--entrance-duration, var(--motion-duration-exit)) var(--ease-in),
+    translate var(--motion-duration-exit) var(--ease-in);
 }
 
-/* A menu grows from the edge of its trigger. */
+.toaster > .toast[data-right] {
+  translate: var(--full-motion, calc(100% + var(--gutter)) 0);
+}
+
+/* ---- Save bar ------------------------------------------------------------------------------------------------- */
+
+.save-bar.is-live {
+  transition:
+    opacity var(--entrance-duration, var(--motion-duration-enter)) var(--ease-out),
+    translate var(--motion-duration-enter) var(--ease-spring),
+    visibility var(--motion-duration-enter);
+}
+
+.save-bar.is-live:not(.is-dirty) {
+  translate: var(--full-motion, 0 0.5rem);
+  pointer-events: none;
+  transition-duration: var(--entrance-duration, var(--motion-duration-exit));
+  transition-timing-function: var(--ease-in);
+}
+
+/* The in-flow fallback must not flash as a floating bar when the script first takes over. */
+.save-bar.is-live:not([data-shown]) {
+  transition: none;
+}
+
+@starting-style {
+  .save-bar.is-live.is-dirty {
+    translate: var(--full-motion, 0 0.5rem);
+    opacity: 0;
+  }
+}
+
+.save-bar-saved,
+.save-bar.is-live.is-saved > .save-bar-actions {
+  display: none;
+}
+
+.save-bar.is-live.is-saved > .save-bar-saved {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding-inline-end: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.save-bar-saved > i {
+  color: var(--status-green);
+}
+
+.save-bar-saved > i,
+.btn[data-saved]::before {
+  animation: var(--full-motion, saved-pop 200ms var(--ease-pop) both);
+}
+
+/* ---- Menus and dialogs --------------------------------------------------------------------------------------- */
+
+.menu,
+.dialog,
+.dialog::backdrop {
+  transition:
+    opacity var(--entrance-duration, var(--motion-duration-enter)) var(--ease-out),
+    scale var(--motion-duration-enter) var(--ease-out),
+    translate var(--motion-duration-enter) var(--ease-out),
+    display var(--motion-duration-enter) allow-discrete,
+    overlay var(--motion-duration-enter) allow-discrete;
+}
+
 .menu {
   transform-origin: top right;
-  transition-duration: var(--entrance-duration, 150ms);
+  transition-duration: var(--entrance-duration, var(--motion-duration-normal));
 }
 
 .menu.menu-start {
@@ -101,40 +247,50 @@
 }
 
 .menu:not(:popover-open) {
+  opacity: 0;
   scale: var(--full-motion, 0.96);
   transition-duration: var(--entrance-duration, 100ms);
-  transition-timing-function: var(--motion-ease-in);
+  transition-timing-function: var(--ease-in);
+}
+
+button[popovertarget]:has(+ .menu:popover-open) {
+  background-color: var(--selected);
+}
+
+.menu-item {
+  transition: background-color var(--motion-duration-fast) var(--ease-out);
+}
+
+.dialog:not([open]),
+.dialog:not([open])::backdrop {
+  opacity: 0;
+  transition-duration: var(--entrance-duration, var(--motion-duration-exit));
+  transition-timing-function: var(--ease-in);
+}
+
+.dialog:not([open]) {
+  scale: var(--full-motion, 0.97);
+  translate: var(--full-motion, 0 6px);
 }
 
 @starting-style {
   .menu:popover-open {
+    opacity: 0;
     scale: var(--full-motion, 0.96);
   }
-}
 
-/* A dialog grows a little as it fades in over its backdrop; in a narrow window, where it is a sheet along the
-   bottom, it slides up from the window's edge instead. */
-.dialog {
-  transition-duration: var(--entrance-duration, 240ms);
-}
-
-.dialog:not([open]) {
-  scale: var(--full-motion, 0.96);
-  transition-duration: var(--motion-duration-fast);
-  transition-timing-function: var(--motion-ease-in);
-}
-
-@starting-style {
   .dialog[open] {
-    scale: var(--full-motion, 0.96);
+    opacity: 0;
+    scale: var(--full-motion, 0.97);
+    translate: var(--full-motion, 0 6px);
+  }
+
+  .dialog[open]::backdrop {
+    opacity: 0;
   }
 }
 
 @media (width < 40rem) {
-  .dialog {
-    transition-timing-function: var(--motion-ease);
-  }
-
   .dialog:not([open]) {
     scale: none;
     translate: var(--full-motion, 0 100%);
@@ -148,69 +304,159 @@
   }
 }
 
-/* The rows of a listing come in one after another, 30 ms apart, the first eight; the rest arrive with the eighth. */
-.data-table tbody tr,
-.stagger > * {
-  animation: var(--full-motion, row-in var(--motion-duration-normal) var(--motion-ease) both);
-}
-
-.data-table tbody tr:nth-child(2),
-.stagger > :nth-child(2) {
-  animation-delay: 30ms;
-}
-
-.data-table tbody tr:nth-child(3),
-.stagger > :nth-child(3) {
-  animation-delay: 60ms;
-}
-
-.data-table tbody tr:nth-child(4),
-.stagger > :nth-child(4) {
-  animation-delay: 90ms;
-}
-
-.data-table tbody tr:nth-child(5),
-.stagger > :nth-child(5) {
-  animation-delay: 120ms;
-}
-
-.data-table tbody tr:nth-child(6),
-.stagger > :nth-child(6) {
-  animation-delay: 150ms;
-}
-
-.data-table tbody tr:nth-child(7),
-.stagger > :nth-child(7) {
-  animation-delay: 180ms;
-}
-
-.data-table tbody tr:nth-child(n + 8),
-.stagger > :nth-child(n + 8) {
-  animation-delay: 210ms;
-}
-
-/* The check on a saved button pops in. */
-.btn[data-saved]::before {
-  animation: var(--full-motion, saved-pop 260ms var(--motion-ease-spring) both);
-}
-
-/* ---- Micro-interactions ---- */
-
-/* A button gives under the finger. */
-.btn:active:not(:disabled, [aria-busy="true"]),
-.avatar-button:active {
-  scale: var(--full-motion, 0.98);
-}
+/* ---- Controls ------------------------------------------------------------------------------------------------- */
 
 .btn,
 .avatar-button {
-  transition-property: background-color, border-color, color, box-shadow, opacity, scale;
+  --ui-active-transform: none;
+  transition:
+    background-color var(--motion-duration-fast),
+    border-color var(--motion-duration-fast),
+    color var(--motion-duration-fast),
+    box-shadow var(--motion-duration-fast),
+    opacity var(--motion-duration-fast),
+    scale var(--motion-duration-exit) var(--ease-out);
+}
+
+:is(.btn, .avatar-button):active:not(
+    :disabled,
+    .disabled,
+    [aria-disabled="true"],
+    [data-disabled],
+    [aria-busy="true"]
+  ) {
+  scale: var(--full-motion, 0.97);
+  transition-duration: 80ms;
+}
+
+.tab:active:not([aria-current]) {
+  scale: var(--full-motion, 0.97);
+  transition: scale 80ms;
+}
+
+.checkbox::after,
+.radio::after {
+  transition: opacity var(--motion-duration-fast) var(--ease-in);
+}
+
+.checkbox:not(:checked, :indeterminate)::after {
+  clip-path: var(--full-motion, inset(0 100% 0 0));
+  transition:
+    opacity var(--motion-duration-fast),
+    clip-path 0s var(--motion-duration-fast);
+}
+
+.checkbox:checked::after {
+  clip-path: inset(0);
+  transition:
+    opacity var(--motion-duration-fast),
+    clip-path var(--motion-duration-normal) var(--ease-out);
+}
+
+.radio:not(:checked)::after {
+  scale: var(--full-motion, 0.5);
+}
+
+.radio:checked::after {
+  transition:
+    opacity var(--motion-duration-fast),
+    scale var(--motion-duration-normal) var(--ease-pop);
+}
+
+.choice-card-icon {
+  transition:
+    background-color var(--motion-duration-fast),
+    color var(--motion-duration-fast);
+}
+
+.theme-preview {
+  outline: 2px solid transparent;
+  transition:
+    outline-color 200ms var(--ease-out),
+    scale var(--motion-duration-exit) var(--ease-out);
+}
+
+.theme-choice:active .theme-preview {
+  scale: var(--full-motion, 0.98);
   transition-duration: var(--motion-duration-fast);
 }
 
-/* A row of a listing lights up under the pointer. */
-.data-table tbody tr {
-  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+.theme-preview .theme-check {
+  display: grid;
+  opacity: 0;
+  scale: var(--full-motion, 0.6);
+  transition: opacity var(--motion-duration-fast);
+}
+
+.theme-choice > input:checked + .theme-preview .theme-check {
+  opacity: 1;
+  scale: none;
+  transition:
+    opacity var(--motion-duration-fast),
+    scale 200ms var(--ease-pop);
+}
+
+.ipt,
+.select,
+.textarea {
+  transition:
+    border-color 120ms var(--ease-out),
+    outline-color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
+}
+
+/* The browser owns the open state and focus. Older engines simply reveal the content. */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+  details::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    overflow: clip;
+    transition:
+      height 200ms var(--ease-move),
+      content-visibility 200ms allow-discrete;
+  }
+
+  details[open]::details-content {
+    height: auto;
+  }
+}
+
+.audit-disclosure[open] > .audit-more {
+  animation: none;
+}
+
+.disclosure > summary::after,
+.app-lifetimes-caret,
+.audit-caret {
+  transition-duration: var(--motion-duration-normal);
+}
+
+.settings-row-link,
+.app-row,
+.member,
+.audit-chooser-item,
+.data-table tbody tr:has(.stretched) {
+  transition: background-color var(--motion-duration-fast) var(--ease-out);
+}
+
+:is(.settings-row-link, .app-row, .member, .audit-chooser-item, .data-table tbody tr:has(.stretched)):active {
+  background-color: var(--selected);
+}
+
+.settings-row-chevron,
+.app-row-chevron,
+.member-chevron,
+.audit-chooser-chevron,
+.data-table .cell-chevron > [class*="ic-"] {
+  transition: translate var(--motion-duration-fast) var(--ease-out);
+}
+
+.settings-row-link:hover > .settings-row-chevron,
+.app-row:hover > .app-row-chevron,
+.member:hover > .member-chevron,
+.audit-chooser-item:hover .audit-chooser-chevron,
+.data-table tbody tr:hover .cell-chevron > [class*="ic-"] {
+  translate: var(--full-motion, 2px 0);
 }
 
 /* ---- Page changes ---- */
@@ -223,8 +469,22 @@
   view-transition-name: var(--full-motion, sheet);
 }
 
-.focus > .brand {
-  view-transition-name: var(--full-motion, brand);
+.focus > .sheet:has(form[action="/login"]):not(:has([aria-invalid="true"])) {
+  transition:
+    opacity var(--entrance-duration, 260ms) var(--ease-out),
+    translate 260ms var(--ease-out);
+}
+
+@starting-style {
+  .focus > .sheet:has(form[action="/login"]):not(:has([aria-invalid="true"])) {
+    opacity: 0;
+    translate: var(--full-motion, 0 8px);
+  }
+}
+
+/* Only the sheet changes shape between focused pages. */
+:root:has(.focus) {
+  view-transition-name: none;
 }
 
 .sidebar,
@@ -245,6 +505,37 @@
 .tab-indicator {
   view-transition-name: var(--full-motion, tab-indicator);
 }
+
+/* Each tab's label is its own layer, so it stays above the thumb as the thumb slides under it; the thumb is opaque and
+   would otherwise cover the labels it passes. Names are unique per tab bar, by position. */
+.tab-content {
+  view-transition-class: tab-content;
+}
+
+.tab:nth-child(1) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-1);
+}
+.tab:nth-child(2) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-2);
+}
+.tab:nth-child(3) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-3);
+}
+.tab:nth-child(4) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-4);
+}
+.tab:nth-child(5) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-5);
+}
+.tab:nth-child(6) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-6);
+}
+.tab:nth-child(7) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-7);
+}
+.tab:nth-child(8) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-8);
+}
 :root {
   view-transition-name: var(--full-motion, root);
 }
@@ -255,26 +546,26 @@
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 180ms;
-  animation-timing-function: var(--motion-ease);
+  animation-duration: var(--motion-duration-normal);
+  animation-timing-function: var(--ease-out);
 }
 
 ::view-transition-group(sheet) {
-  animation-duration: 220ms;
-  animation-timing-function: var(--motion-ease);
+  animation-duration: var(--motion-duration-enter);
+  animation-timing-function: var(--ease-move);
 }
 
 ::view-transition-old(sheet),
 ::view-transition-new(sheet) {
-  animation-duration: 160ms;
-  animation-timing-function: var(--motion-ease);
+  animation-duration: var(--motion-duration-normal);
+  animation-timing-function: var(--ease-out);
 }
 
-/* The pill and the tab's line morph from their old place to the new one. */
+/* The pill and the tab's thumb morph from their old place to the new one. */
 ::view-transition-group(nav-pill),
 ::view-transition-group(tab-indicator) {
-  animation-duration: 240ms;
-  animation-timing-function: var(--motion-ease);
+  animation-duration: var(--motion-duration-normal);
+  animation-timing-function: var(--ease-move);
 }
 
 ::view-transition-old(nav-pill),
@@ -287,15 +578,22 @@
   animation: none;
 }
 
-::view-transition-group(brand),
+/* The labels show their new state at once, in place, over the sliding thumb. */
+::view-transition-group(*.tab-content),
+::view-transition-new(*.tab-content) {
+  animation: none;
+}
+
+::view-transition-old(*.tab-content) {
+  display: none;
+}
+
 ::view-transition-group(sidebar),
 ::view-transition-group(main-content),
-::view-transition-new(brand),
 ::view-transition-new(sidebar) {
   animation: none;
 }
 
-::view-transition-old(brand),
 ::view-transition-old(sidebar) {
   display: none;
 }
@@ -305,13 +603,13 @@
   z-index: 1;
 }
 
-/* The old content fades out quickly, the new one rises 10 px into place. */
+/* The old content fades quickly as the new page rises into place. */
 ::view-transition-old(main-content) {
-  animation: view-fade-out 100ms var(--motion-ease-in) both;
+  animation: view-fade-out var(--motion-duration-fast) var(--ease-in) both;
 }
 
 ::view-transition-new(main-content) {
-  animation: view-rise 220ms var(--motion-ease) 40ms both;
+  animation: view-rise var(--motion-duration-normal) var(--ease-out) both;
 }
 
 @keyframes view-fade-out {
@@ -323,14 +621,7 @@
 @keyframes view-rise {
   from {
     opacity: 0;
-    translate: 0 10px;
-  }
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    translate: 0 4px;
+    translate: 0 6px;
   }
 }
 

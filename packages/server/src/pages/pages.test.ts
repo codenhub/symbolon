@@ -395,11 +395,11 @@ describe("pages", () => {
 
     expect(signedOut).toContain('class="ill');
     // Read before the session, an unknown address offers the start page, which signs in whoever is signed out.
-    expect(signedOut).toMatch(/<a class="btn primary" href="\/">[\s\S]*?Go to the start page/);
+    expect(signedOut).toMatch(/<a class="btn primary" href="\/">[\s\S]*?Back to start/);
     expect(await (await member.get("/no-such-page")).text()).not.toContain('href="/login"');
     expect(await (await anonymous.get("/logout")).text()).toMatch(/<a class="btn primary" href="\/login">/);
     expect(forbidden.status).toBe(403);
-    expect(signedIn).toMatch(/<a class="btn secondary" href="\/">[\s\S]*?Go to your account/);
+    expect(signedIn).toMatch(/<a class="btn secondary" href="\/">[\s\S]*?Back to your account/);
   });
 
   it("shouldOfferToSignInAgainOnceSignedOut", async () => {

@@ -29,7 +29,7 @@ export interface PageOptions {
   readonly body: Html;
   /** Buttons at the end of the heading, such as a listing's "Add" or a record's `…` menu. */
   readonly actions?: Html | undefined;
-  /** How many records a listing holds, in a pill after the heading. */
+  /** How many records a listing holds, after the heading. */
   readonly count?: number | undefined;
   /** What follows the heading on its line, such as a record's status badge. */
   readonly badge?: Html | undefined;
@@ -47,8 +47,8 @@ export interface PageOptions {
   readonly formTargets?: readonly string[] | undefined;
   /** The sidebar item the page belongs to. */
   readonly place?: Place | undefined;
-  /** Whether the content takes the frame's width, as tables need, rather than a reading column. */
-  readonly isWide?: boolean | undefined;
+  /** Listings use the wide column. Forms, records and account pages default to narrow. */
+  readonly width?: "wide" | "narrow" | undefined;
   /**
    * Whether the page is one task, such as signing in or agreeing to an app, shown in a sheet at the center of the
    * window with nothing around it. Pages default to it when no one is signed in.
@@ -507,7 +507,7 @@ export function page(context: Context, options: PageOptions): Response {
     ? html`
         <main id="main" class="focus">
           ${brand(context)}
-          <div class="sheet ${options.isWide === true ? "sheet-wide" : ""}">${content}</div>
+          <div class="sheet ${options.width === "wide" ? "sheet-wide" : ""}">${content}</div>
           ${
             options.links !== undefined &&
             html`
@@ -537,7 +537,7 @@ export function page(context: Context, options: PageOptions): Response {
         <div class="shell ${hasNav ? "" : "shell-solo"}">
           ${topbar(context, hasNav, options.place)} ${hasNav && sidebar(context, options.place, sections)}
           <main id="main" class="frame">
-            <div class="frame-content ${options.isWide === true ? "" : "frame-narrow"}">${content}</div>
+            <div class="frame-content frame-${options.width ?? "narrow"}">${content}</div>
           </main>
         </div>
       `;

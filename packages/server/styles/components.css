@@ -205,7 +205,30 @@ a.row-link:hover {
   gap: 0.25rem 1rem;
   align-items: baseline;
   justify-content: space-between;
-  padding-inline: 0.125rem;
+}
+
+/* One surface per group. Each row draws the line above it, edge to edge. --row-inset is where the rows' text starts. */
+.row-group {
+  --row-inset: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+}
+
+.row-group > * + * {
+  position: relative;
+}
+
+.row-group > * + *::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
 }
 
 .rows {
@@ -252,16 +275,6 @@ a.row-link:hover {
 
 .row-end > form {
   display: contents;
-}
-
-/* A form laid out in a panel with its actions after the fields. */
-.form-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.25rem;
-  background: var(--panel);
-  border-radius: var(--radius-surface);
 }
 
 .form-actions {
@@ -360,6 +373,7 @@ a.row-link:hover {
 /* A cell whose secondary line wraps rather than ending in an ellipsis, for a description worth reading whole. */
 .cell-wrap .cell-main > .hint {
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Checkboxes ---------------------------------------------------------------------------------------------- */

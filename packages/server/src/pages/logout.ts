@@ -66,11 +66,8 @@ async function rpLogout(context: Context): Promise<Response> {
   );
   const app = ending.clientId === undefined ? undefined : await context.services.store.apps.find(ending.clientId);
   return page(context, {
-    title: t("logout.title"),
-    description:
-      app === undefined
-        ? t("logout.confirm", { instance: context.branding.name })
-        : t("logout.confirmFor", { app: app.name, instance: context.branding.name }),
+    title: t("logout.confirm", { instance: context.branding.name }),
+    description: app === undefined ? undefined : t("logout.confirmFor", { app: app.name }),
     lead: tile("ic-phosphor-sign-out", "neutral"),
     isFocused: true,
     hasSignOut: false,

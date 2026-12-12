@@ -205,8 +205,8 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@codenhub/styles':
-      specifier: ^0.16.0
-      version: 0.16.0
+      specifier: ^0.16.1
+      version: 0.16.1
     '@codenhub/validation':
       specifier: ^0.7.0
       version: 0.7.0
@@ -401,7 +401,7 @@ importers:
         version: 0.8.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
       '@codenhub/styles':
         specifier: 'catalog:'
-        version: 0.16.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))
+        version: 0.16.1(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.0
@@ -652,8 +652,8 @@ packages:
     peerDependencies:
       '@codenhub/jwt': ^0.1.0
 
-  '@codenhub/styles@0.16.0':
-    resolution: {integrity: sha512-llB6mTsQwrZXEpyYbpXIi3jBrvw/1oYA6YOkVSLGAJ2Xnx0z9aiMXofjMpss++Ivj3dGVJMBdPEL5ERf/8imGw==}
+  '@codenhub/styles@0.16.1':
+    resolution: {integrity: sha512-4Ym93mbpvM6pU9c9fmkrn2zOwh6M6fUmqfLf7ppZHqOsgTYk6ihS5SI6UXsYCK3RAt1R/6nZPtj7Yp0k+pr6OQ==}
     engines: {node: '>=24'}
     peerDependencies:
       frisket: ^0.3.0 || ^0.4.0 || ^0.5.1
@@ -2258,7 +2258,7 @@ snapshots:
     dependencies:
       '@codenhub/jwt': 0.1.0
 
-  '@codenhub/styles@0.16.0(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))':
+  '@codenhub/styles@0.16.1(frisket@0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)))':
     optionalDependencies:
       frisket: 0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2))
 

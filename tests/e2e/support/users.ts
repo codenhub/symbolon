@@ -24,7 +24,7 @@ export async function addUser(
   const user = { email, password: newPassword() };
   await page.goto(link);
   await page.getByLabel("New password").fill(user.password);
-  await page.getByLabel("Repeat the password").fill(user.password);
+  await page.getByLabel("Confirm password").fill(user.password);
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page.getByRole("heading", { name: "Password set" })).toBeVisible();
   await signIn(page, user);

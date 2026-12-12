@@ -242,7 +242,7 @@ function consentPage(context: Context, found: Found, app: App): Response {
         `
       }
       <div class="stack tight">
-        <p class="text-label">${t("authorize.wants", { app: app.name })}</p>
+        <p class="text-label">${t("authorize.wants")}</p>
         <ul class="scopes">
           ${scopes.map(
             ({ icon, text }) => html`
@@ -275,7 +275,8 @@ async function begin(context: Context): Promise<Response> {
   if (!result.ok) {
     // An error the app can be told goes to its redirect URI; one about the app or the URI itself cannot.
     return (
-      result.error.redirect ?? errorPage(context, 400, context.t("authorize.invalid"), context.t("error.linkTitle"))
+      result.error.redirect ??
+      errorPage(context, 400, context.t("authorize.invalid"), context.t("authorize.invalidTitle"))
     );
   }
   const interaction = result.value;

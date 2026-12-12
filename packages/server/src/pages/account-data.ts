@@ -145,8 +145,9 @@ function deletePage(context: Context, errors: FieldErrors = {}, status?: number,
     status,
     body: html`
       ${formAlert(alert ?? (Object.keys(errors).length > 0 ? t("common.problems") : undefined))}
-      <form class="form-panel" method="post" action="/account/delete" novalidate>
+      <form class="stack" method="post" action="/account/delete" novalidate>
         ${csrfField(context)}
+        <p class="hint">${t("deleteAccount.retention")}</p>
         ${field({
           name: "confirm",
           label: t("deleteAccount.confirm", { email: user.email }),
