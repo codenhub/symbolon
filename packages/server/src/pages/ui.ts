@@ -610,12 +610,6 @@ export interface ChoiceCard {
   readonly lockedReason?: string | undefined;
 }
 
-/** Rows of a {@link choiceList} under a heading, such as the permissions on one kind of record. */
-export interface ChoiceGroup {
-  readonly heading: string;
-  readonly choices: readonly ChoiceCard[];
-}
-
 function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, choice: ChoiceCard): Html {
   const isDisabled = choice.isDisabled === true || choice.lockedReason !== undefined;
   const described = [
@@ -685,21 +679,16 @@ function choiceRow(type: "checkbox" | "radio", name: string, inputId: string, ch
 /**
  * Checkboxes or radio buttons as the rows of one inset panel, divided by hairlines, each with its name above a line
  * that describes it. The whole row is the control's label; a checked row takes a tint of the accent, and a locked one
- * is dimmed, with a lock and the reason. The control stays at the default size at the end of the row. With
- * `groups`, headings divide the rows within the same panel.
+ * is dimmed, with a lock and the reason. The control stays at the default size at the end of the row.
  *
  * @param options - The group's legend, its name, the kind of input, and the rows, flat or grouped.
  * @returns The markup, a fieldset.
  *
  * @example
  * ```ts
- * choiceList({ name: "permissions", legend: t("roles.permissions"), type: "checkbox", groups: [
- *   { heading: t("permission.groupUsers"), choices: [
- *     { value: "users:read", label: t("permission.usersRead"), description: t("permission.usersReadHint"), isChosen: true },
- *   ] },
- *   { heading: t("permission.groupSettings"), choices: [
- *     { value: "settings:write", label: t("permission.settings"), lockedReason: t("roles.ownerOnly") },
- *   ] },
+ * choiceList({ name: "authMethod", legend: t("apps.typeLegend"), type: "radio", choices: [
+ *   { value: "none", label: "Single-page or mobile app", isChosen: true },
+ *   { value: "client_secret_basic", label: "Server app" },
  * ] });
  * ```
  */
@@ -707,10 +696,7 @@ export function choiceList(options: {
   readonly name: string;
   readonly legend: string;
   readonly type: "checkbox" | "radio";
-  /** The rows, in one panel. */
-  readonly choices?: readonly ChoiceCard[] | undefined;
-  /** The rows under headings, in place of `choices`. */
-  readonly groups?: readonly ChoiceGroup[] | undefined;
+  readonly choices: readonly ChoiceCard[];
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
 }): Html {
@@ -718,10 +704,6 @@ export function choiceList(options: {
   const described = [options.hint !== undefined && `${id}-hint`, options.error !== undefined && `${id}-error`]
     .filter(Boolean)
     .join(" ");
-  // Ids run on across the groups, so each input's stays unique.
-  let index = 0;
-  const rows = (choices: readonly ChoiceCard[]) =>
-    choices.map((choice) => choiceRow(options.type, options.name, `${id}-${index++}`, choice));
   return html`
     <fieldset
       class="choice-list"
@@ -740,19 +722,7 @@ export function choiceList(options: {
         `
       }
       <div class="row-group choice-cards">
-        ${
-          options.groups === undefined
-            ? rows(options.choices ?? [])
-            : options.groups.map((group, groupIndex) => {
-                const headingId = `${id}-group-${groupIndex}`;
-                return html`
-                  <div class="choice-group" role="group" aria-labelledby="${headingId}">
-                    <p class="choice-group-heading" id="${headingId}">${group.heading}</p>
-                    ${rows(group.choices)}
-                  </div>
-                `;
-              })
-        }
+        ${options.choices.map((choice, index) => choiceRow(options.type, options.name, `${id}-${index}`, choice))}
       </div>
       ${
         options.error !== undefined &&

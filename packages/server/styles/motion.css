@@ -329,20 +329,9 @@ button[popovertarget]:has(+ .menu:popover-open) {
   transition-duration: 80ms;
 }
 
-.tab {
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
-  transition:
-    background-color var(--motion-duration-fast),
-    color var(--motion-duration-fast);
-}
-
-.tab:hover {
-  background-color: var(--hover);
-}
-
-.tab:active {
-  background-color: var(--selected);
-  transition: none;
+.tab:active:not([aria-current]) {
+  scale: var(--full-motion, 0.97);
+  transition: scale 80ms;
 }
 
 .checkbox::after,
@@ -541,7 +530,7 @@ button[popovertarget]:has(+ .menu:popover-open) {
   animation-timing-function: var(--ease-out);
 }
 
-/* The pill and the tab's line morph from their old place to the new one. */
+/* The pill and the tab's thumb morph from their old place to the new one. */
 ::view-transition-group(nav-pill),
 ::view-transition-group(tab-indicator) {
   animation-duration: var(--motion-duration-normal);

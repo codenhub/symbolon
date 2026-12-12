@@ -256,16 +256,6 @@
   gap: 2rem;
 }
 
-.permission-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.member-list {
-  --row-inset: 3.5rem;
-}
-
 .member {
   display: flex;
   gap: 0.75rem;
@@ -309,8 +299,7 @@
 }
 
 .role-item,
-.session-item,
-.permission-item {
+.session-item {
   display: flex;
   gap: 0.75rem;
   align-items: center;
@@ -318,8 +307,7 @@
 }
 
 .role-item-text,
-.session-text,
-.permission-text {
+.session-text {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
@@ -327,8 +315,7 @@
 }
 
 .role-item-name,
-.session-device,
-.permission-name {
+.session-device {
   font-weight: 500;
 }
 
@@ -339,8 +326,7 @@
 }
 
 .role-item-description,
-.session-meta,
-.permission-description {
+.session-meta {
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -351,19 +337,101 @@
   gap: 0.375rem;
 }
 
-.permission-code {
-  flex: none;
-  margin-inline-start: auto;
+/* Permissions as a grid: an area per row, reading and managing it in two narrow columns of centered boxes. */
+.permission-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.permission-grid-wrap {
+  overflow: hidden;
+}
+
+.permission-grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.permission-grid th,
+.permission-grid td {
+  height: 3rem;
+  padding: 0 1rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.permission-grid thead th {
+  height: 2.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.permission-grid thead th + th,
+.permission-grid td {
+  width: 6.5rem;
+  text-align: center;
+}
+
+.permission-grid tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.permission-grid tbody th {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.permission-area {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+/* The whole cell toggles its box. */
+.permission-grid td {
+  padding: 0;
+}
+
+.permission-cell {
+  display: grid;
+  place-items: center;
+  height: 3rem;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease);
+}
+
+.permission-cell:has(> :enabled):hover {
+  background: var(--hover);
+}
+
+.permission-cell:has(> :disabled) {
+  cursor: not-allowed;
+}
+
+.permission-cell > .checkbox {
+  margin: 0;
+}
+
+.permission-granted {
+  --ic-size: 1.125rem;
+  color: var(--color-primary-strong);
+}
+
+.permission-denied {
+  color: var(--faint);
 }
 
 @media (width < 40rem) {
-  .permission-code {
-    display: none;
+  .permission-grid thead th + th,
+  .permission-grid td {
+    width: 4.5rem;
   }
-}
-
-.recent-list {
-  --row-inset: 2.75rem;
 }
 
 .recent-item {
@@ -543,34 +611,16 @@
   }
 }
 
-/* The address, then, for one not yet confirmed, a quiet mark: a state worth seeing, not an account restriction. */
+/* The address, then, for one not yet confirmed, its badge. */
 .user-email {
   display: flex;
   gap: 0.5rem;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
 }
 
 .user-email > .cell-truncate {
   min-width: 0;
-}
-
-.user-unconfirmed {
-  display: inline-flex;
-  flex: none;
-  gap: 0.25rem;
-  align-items: center;
-  font-size: 0.75rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.user-unconfirmed::before {
-  width: 0.375rem;
-  height: 0.375rem;
-  content: "";
-  background: light-dark(#d97706, #fbbf24);
-  border-radius: 50%;
 }
 
 /* The user just added: their row lights up in the accent, then fades, once. */

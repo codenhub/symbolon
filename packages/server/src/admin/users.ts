@@ -1222,7 +1222,7 @@ export const userRoutes: readonly AppRoute[] = [
                         ${
                           !user.isEmailVerified &&
                           html`
-                            <span class="user-unconfirmed">${t("users.unconfirmed")}</span>
+                            ${statusBadge({ tone: "pending", label: t("users.unconfirmed") })}
                           `
                         }
                       </span>

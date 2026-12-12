@@ -994,7 +994,7 @@ describe("dashboard presentation", () => {
     const list = await (await browser.get("/admin/users")).text();
 
     expect(list).not.toMatch(/>\s*Active\s*</);
-    expect(list).toMatch(/class="user-unconfirmed">\s*Not confirmed\s*</);
+    expect(list).toMatch(/status-badge-pending">(?:(?!<\/span>\s*<\/span>)[\s\S])*Not confirmed/);
     expect(list).toMatch(/class="user-status user-status-pending">\s*Pending\s*</);
     expect(list).toMatch(/class="user-status user-status-inactive">\s*Disabled\s*</);
     expect(list).toMatch(/<th[^>]*>\s*Status\s*</);

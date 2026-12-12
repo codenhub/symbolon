@@ -207,7 +207,7 @@ a.row-link:hover {
   justify-content: space-between;
 }
 
-/* One surface per group. Each row draws the line above it from the text inset. */
+/* One surface per group. Each row draws the line above it, edge to edge. --row-inset is where the rows' text starts. */
 .row-group {
   --row-inset: 1rem;
   margin: 0;
@@ -218,19 +218,15 @@ a.row-link:hover {
   border-radius: var(--radius-surface);
 }
 
-.row-group > * + *,
-.choice-group > .choice-card + .choice-card,
-.permission-item + .permission-item {
+.row-group > * + * {
   position: relative;
 }
 
-.row-group > * + *::before,
-.choice-group > .choice-card + .choice-card::before,
-.permission-item + .permission-item::before {
+.row-group > * + *::before {
   content: "";
   position: absolute;
   inset-block-start: 0;
-  inset-inline: var(--row-inset) 1rem;
+  inset-inline: 0;
   border-top: 1px solid var(--line);
   pointer-events: none;
 }

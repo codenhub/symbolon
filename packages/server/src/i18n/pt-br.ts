@@ -431,7 +431,8 @@ export const ptBR = {
     custom: "Personalizada",
     updated: "Atualizada em",
     permissionCount: "{count, plural, =0 {Nenhuma permissão} one {# permissão} other {# permissões}}",
-    lockedPermission: "Você não tem esta permissão.",
+    permissionArea: "Área",
+    access: { read: "Ver", write: "Gerenciar" },
     permissionGroups: {
       users: "Usuários",
       roles: "Funções",
@@ -479,7 +480,6 @@ export const ptBR = {
     noneText: "Registre um app para que ele faça as pessoas entrarem com esta instância.",
     settings: "Configurações",
     addresses: "Endereços",
-    permissions: "Permissões",
     created: "Criado",
     kind: {
       confidential: "App com servidor",
@@ -501,10 +501,6 @@ export const ptBR = {
       "Para onde o app pode mandar os usuários depois que eles saem. Uma por linha; pode ficar vazio.",
     scopes: "Escopos",
     openidRequired: "Obrigatório para o login",
-    optionalSettings: "Configurações opcionais",
-    registrationDefaults:
-      "Padrões: Todos podem entrar · Consentimento e PKCE obrigatórios · Identidade, perfil e e-mail",
-    logoutAddresses: "Endereços de saída",
     accessSaved: "Acesso ao app salvo.",
     scopesHint: "O que o app pode pedir. Os usuários precisam concordar, a menos que o app seja próprio.",
     backchannelLogoutUri: "URI de logout por back-channel",

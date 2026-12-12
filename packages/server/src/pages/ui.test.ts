@@ -170,28 +170,6 @@ describe("choiceList", () => {
     expect(markup).toContain("Only the owner can grant this.");
     expect(markup).toMatch(/value="settings:write"\s+disabled\s+aria-describedby="field-permissions-1-lock"/);
   });
-
-  it("shouldHeadEachGroupAndNumberItsChoicesAcrossGroups", () => {
-    const markup = compact(
-      choiceList({
-        name: "permissions",
-        legend: "Permissions",
-        type: "checkbox",
-        groups: [
-          { heading: "Users", choices: [{ value: "users:read", label: "Read users" }] },
-          { heading: "Roles", choices: [{ value: "roles:read", label: "Read roles" }] },
-        ],
-      }),
-    );
-
-    expect(markup).toContain(
-      '<div class="choice-group" role="group" aria-labelledby="field-permissions-group-0"><p class="choice-group-heading" id="field-permissions-group-0">Users</p>',
-    );
-    expect(markup).toContain('id="field-permissions-group-1">Roles</p>');
-    expect(markup).toContain('id="field-permissions-0"');
-    expect(markup).toContain('id="field-permissions-1"');
-    expect(markup.match(/class="row-group choice-cards"/g)).toHaveLength(1);
-  });
 });
 
 describe("copyField", () => {

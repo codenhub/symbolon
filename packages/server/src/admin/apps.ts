@@ -464,22 +464,16 @@ function appSections(
     hint: t("apps.redirectUrisHint"),
     rows: 3,
   });
-  // A new app asks only for its redirect URIs here, a field that names itself; an existing one adds its sign-out
-  // addresses under one heading.
-  const addresses = isNew
-    ? html`
-        <div class="page-group stack" id="${PART_IDS.addresses}">${redirectUris}</div>
-      `
-    : section({
-        id: PART_IDS.addresses,
-        title: t("apps.addresses"),
-        body: html`
-          <div class="stack">${redirectUris} ${logout}</div>
-        `,
-      });
+  const addresses = section({
+    id: PART_IDS.addresses,
+    title: t("apps.addresses"),
+    body: html`
+      <div class="stack">${redirectUris} ${logout}</div>
+    `,
+  });
   const permissions = section({
     id: PART_IDS.permissions,
-    title: isNew ? t("apps.permissions") : t("apps.signInSection"),
+    title: t("apps.signInSection"),
     body: html`
       <div class="stack">
         <div class="app-scopes">
@@ -607,59 +601,22 @@ function appSections(
   return { general, addresses, permissions, access, logout };
 }
 
-/** The form that registers an app: its kind first, then everything else, sent at once. */
+/**
+ * The form that registers an app: the sections of the app's own page, in the same order and with the same fields,
+ * sent at once. Its kind comes first, since it cannot change later; the defaults stand for anything left as it is.
+ */
 function newAppForm(
   context: Context,
   state: { readonly values: AppValues; readonly roles: readonly Role[]; readonly errors: FieldErrors },
 ): Html {
   const { t } = context;
   const parts = appSections(context, state);
-  const { values, errors } = state;
-  const showOptions =
-    values.postLogoutRedirectUris !== "" ||
-    values.backchannelLogoutUri !== "" ||
-    values.isFirstParty ||
-    (values.authMethod !== "none" && !values.requirePkce) ||
-    values.access !== "all" ||
-    TTL_NAMES.some((name) => values.ttl[name] !== "") ||
-    APP_SCOPES.some(
-      (scope) => scope !== "openid" && values.scopes.includes(scope) !== NEW_APP.scopes.includes(scope),
-    ) ||
-    Object.keys(errors).some((name) => name !== "name" && name !== "redirectUris");
   return html`
     <form class="app-form" method="post" action="/admin/apps/new" novalidate>
       ${csrfField(context)}
-      <fieldset class="app-form-sections app-form-new">
+      <fieldset class="app-form-sections">
         <legend class="visually-hidden">${t("apps.settings")}</legend>
-        ${parts.general} ${parts.addresses}
-        <details
-          class="app-optional"
-          ${
-            showOptions &&
-            html`
-              open
-            `
-          }
-        >
-          <summary class="app-lifetimes-summary">
-            <i class="ic-phosphor-sliders-horizontal" aria-hidden="true"></i>
-            <span class="app-optional-description">
-              <span>${t("apps.optionalSettings")}</span>
-              <span class="hint app-optional-defaults">${t("apps.registrationDefaults")}</span>
-            </span>
-            <i class="app-lifetimes-caret ic-phosphor-caret-right" aria-hidden="true"></i>
-          </summary>
-          <div class="app-optional-fields">
-            ${section({
-              id: "app-logout",
-              title: t("apps.logoutAddresses"),
-              body: html`
-                <div class="stack">${parts.logout}</div>
-              `,
-            })}
-            ${parts.permissions} ${parts.access}
-          </div>
-        </details>
+        ${parts.general} ${parts.addresses} ${parts.permissions} ${parts.access}
       </fieldset>
       <div class="form-actions app-form-actions">
         ${button({ label: t("apps.create"), icon: "ic-phosphor-plus", kind: "primary", type: "submit" })}

@@ -194,12 +194,6 @@
   border: 0;
 }
 
-/* Registering is one run of fields, not titled sections: one field gap throughout. */
-.app-form-new,
-.app-form-new > .page-group {
-  gap: 1.25rem;
-}
-
 /* The end of a settings form. Without the script, the form's Save in the flow, at its end. */
 .save-bar {
   display: flex;
@@ -425,14 +419,6 @@ html:has(.save-bar.is-dirty) {
   color: var(--muted);
 }
 
-/* Without the script, the tabs wrap so the current one stays in view; with it, they scroll like every other tab bar,
-   centered on the current tab. */
-@media (width < 48rem) {
-  .app-detail-tabs .tabs:not([data-scroll-tabs]) .tab-indicator {
-    bottom: 0;
-  }
-}
-
 @media (width < 40rem) {
   [aria-labelledby="app-consents"] .data-table {
     table-layout: fixed;
@@ -495,41 +481,12 @@ html:has(.save-bar.is-dirty) {
   transition: transform var(--motion-duration-fast) var(--motion-ease);
 }
 
-.app-lifetimes[open] > summary .app-lifetimes-caret,
-.app-optional[open] > summary .app-lifetimes-caret {
+.app-lifetimes[open] > summary .app-lifetimes-caret {
   transform: rotate(90deg);
 }
 
 .app-lifetimes > .stack {
   padding: 0 0.875rem 0.875rem;
-}
-
-.app-optional > summary {
-  align-items: start;
-  padding-block: 1rem;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-surface);
-}
-
-.app-optional > summary:hover {
-  background: var(--hover);
-}
-
-.app-optional-description {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.app-optional-defaults {
-  margin: 0;
-  font-weight: 400;
-}
-
-.app-optional-fields {
-  display: grid;
-  gap: 2rem;
-  padding-top: 2rem;
 }
 
 /* Only what the choices above use: PKCE is always on for a public app, and the roles and users apply only to

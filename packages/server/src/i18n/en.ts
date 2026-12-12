@@ -425,7 +425,8 @@ export const en = {
     custom: "Custom",
     updated: "Updated",
     permissionCount: "{count, plural, =0 {No permissions} one {# permission} other {# permissions}}",
-    lockedPermission: "You don't hold this permission.",
+    permissionArea: "Area",
+    access: { read: "Read", write: "Manage" },
     permissionGroups: {
       users: "Users",
       roles: "Roles",
@@ -473,7 +474,6 @@ export const en = {
     noneText: "Register an app to let it sign people in with this instance.",
     settings: "Settings",
     addresses: "Addresses",
-    permissions: "Permissions",
     created: "Created",
     kind: {
       confidential: "Server app",
@@ -494,9 +494,6 @@ export const en = {
     postLogoutRedirectUrisHint: "Where the app may send users after they sign out. One per line; may be empty.",
     scopes: "Scopes",
     openidRequired: "Required for sign-in",
-    optionalSettings: "Optional settings",
-    registrationDefaults: "Defaults: Everyone can sign in · Consent and PKCE required · Identity, profile and email",
-    logoutAddresses: "Sign-out addresses",
     accessSaved: "App access saved.",
     scopesHint: "What the app may ask for. Users are asked to agree unless the app is first-party.",
     backchannelLogoutUri: "Back-channel logout URI",

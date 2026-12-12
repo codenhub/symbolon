@@ -5,10 +5,10 @@ import { csrfField, field, fieldErrors, textarea, type FieldErrors } from "../pa
 import { emptyRoles } from "../pages/illustrations";
 import {
   button,
-  choiceList,
   dialog,
   emptyRow,
   emptyState,
+  hint,
   menu,
   recordDetails,
   section,
@@ -305,25 +305,114 @@ function roleDetails(context: Context, role: Role, members: number): Html {
   ]);
 }
 
+// The two kinds of access a permission gives on its area, as the grid's columns.
+const ACCESS = ["read", "write"] as const;
+
+/**
+ * The permissions as a grid: one row per area, such as Users, and a column for reading it and one for managing it,
+ * so what a role can do reads at a glance. With `held`, each cell is a checkbox posted as `permission`, disabled for
+ * a permission the signed-in user lacks; without it, a cell shows whether the role grants the permission.
+ */
+function permissionGrid(
+  context: Context,
+  options: { readonly chosen: ReadonlySet<string>; readonly held?: ReadonlySet<Permission> | undefined },
+): Html {
+  const { t } = context;
+  const held = options.held;
+  const rows = groupedPermissions(PERMISSIONS).map(({ group, permissions }) => {
+    const area = t(`roles.permissionGroups.${group}`);
+    const about = permissions
+      .map((permission) => permissionDescription(context, permission))
+      .filter((text) => text !== undefined)
+      .map((text) => `${text}.`)
+      .join(" ");
+    const cell = (access: (typeof ACCESS)[number]) => {
+      const permission = permissions.find((each) => each.endsWith(`:${access}`));
+      if (permission === undefined) {
+        return html`
+          <td></td>
+        `;
+      }
+      const name = t(`roles.permissionNames.${permission}`);
+      const isGranted = options.chosen.has(permission);
+      if (held === undefined) {
+        return html`
+          <td>
+            ${
+              isGranted
+                ? html`
+                    <i class="ic-phosphor-check permission-granted" role="img" aria-label="${name}"></i>
+                  `
+                : html`
+                    <span class="permission-denied" aria-hidden="true">–</span>
+                  `
+            }
+          </td>
+        `;
+      }
+      // No one grants a permission they do not hold.
+      return html`
+        <td>
+          <label class="permission-cell">
+            <input
+              class="checkbox"
+              type="checkbox"
+              name="permission"
+              value="${permission}"
+              aria-label="${name}"
+              ${
+                isGranted &&
+                html`
+                  checked
+                `
+              }
+              ${
+                !held.has(permission) &&
+                html`
+                  disabled aria-describedby="field-permission-hint"
+                `
+              }
+            />
+          </label>
+        </td>
+      `;
+    };
+    return html`
+      <tr>
+        <th scope="row">
+          <span class="permission-area">
+            ${area} ${about !== "" && hint(context, { id: `permission-about-${group}`, topic: area, text: about })}
+          </span>
+        </th>
+        ${ACCESS.map(cell)}
+      </tr>
+    `;
+  });
+  return html`
+    <div class="row-group permission-grid-wrap">
+      <table class="permission-grid${held === undefined ? "" : " is-editable"}">
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">${t("roles.permissionArea")}</span></th>
+            <th scope="col">${t("roles.access.read")}</th>
+            <th scope="col">${t("roles.access.write")}</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function permissionChoices(context: Context, chosen: ReadonlySet<string>, held: ReadonlySet<Permission>): Html {
   const { t } = context;
-  return choiceList({
-    name: "permission",
-    legend: t("roles.permissions"),
-    hint: t("roles.permissionsHint"),
-    type: "checkbox",
-    groups: groupedPermissions(PERMISSIONS).map(({ group, permissions }) => ({
-      heading: t(`roles.permissionGroups.${group}`),
-      choices: permissions.map((permission) => ({
-        value: permission,
-        label: t(`roles.permissionNames.${permission}`),
-        description: permissionDescription(context, permission),
-        isChosen: chosen.has(permission),
-        // No one grants a permission they do not hold.
-        lockedReason: held.has(permission) ? undefined : t("roles.lockedPermission"),
-      })),
-    })),
-  });
+  return html`
+    <fieldset class="permission-field" aria-describedby="field-permission-hint">
+      <legend class="visually-hidden">${t("roles.permissions")}</legend>
+      <p class="hint" id="field-permission-hint">${t("roles.permissionsHint")}</p>
+      ${permissionGrid(context, { chosen, held })}
+    </fieldset>
+  `;
 }
 
 async function roleFormPage(
@@ -463,37 +552,7 @@ async function roleView(context: Context, role: Role, members: number, canChange
         body:
           granted.length === 0
             ? emptyRow(t("roles.noPermissions"))
-            : html`
-                <div class="row-group permission-groups">
-                  ${groupedPermissions(granted).map(
-                    ({ group, permissions }) => html`
-                      <div class="choice-group">
-                        <p class="choice-group-heading">${t(`roles.permissionGroups.${group}`)}</p>
-                        <ul class="permission-list">
-                          ${permissions.map(
-                            (permission) => html`
-                              <li class="permission-item">
-                                <span class="permission-text">
-                                  <span class="permission-name">${t(`roles.permissionNames.${permission}`)}</span>
-                                  ${
-                                    permissionDescription(context, permission) !== undefined &&
-                                    html`
-                                      <span class="permission-description">
-                                        ${permissionDescription(context, permission)}
-                                      </span>
-                                    `
-                                  }
-                                </span>
-                                <code class="code permission-code">${permission}</code>
-                              </li>
-                            `,
-                          )}
-                        </ul>
-                      </div>
-                    `,
-                  )}
-                </div>
-              `,
+            : permissionGrid(context, { chosen: new Set(granted) }),
       })}
       ${roleDetails(context, role, members)}
     `,
