@@ -464,7 +464,13 @@
   transition: color var(--motion-duration-fast) var(--motion-ease);
 }
 
-.tab > [class*="ic-"] {
+.tab-content {
+  display: inline-flex;
+  gap: inherit;
+  align-items: center;
+}
+
+.tab-content > [class*="ic-"] {
   --ic-size: 1rem;
 }
 

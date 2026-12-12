@@ -572,19 +572,21 @@ export function tabs(options: { readonly label: string; readonly items: readonly
               `
             }
           >
-            ${
-              item.icon !== undefined &&
-              html`
-                <i class="${item.icon}" aria-hidden="true"></i>
-              `
-            }
-            <span>${item.label}</span>
-            ${
-              item.count !== undefined &&
-              html`
-                <span class="tab-count">${item.count}</span>
-              `
-            }
+            <span class="tab-content">
+              ${
+                item.icon !== undefined &&
+                html`
+                  <i class="${item.icon}" aria-hidden="true"></i>
+                `
+              }
+              <span>${item.label}</span>
+              ${
+                item.count !== undefined &&
+                html`
+                  <span class="tab-count">${item.count}</span>
+                `
+              }
+            </span>
             ${
               item.isCurrent &&
               html`

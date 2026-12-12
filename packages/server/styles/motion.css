@@ -505,6 +505,37 @@ button[popovertarget]:has(+ .menu:popover-open) {
 .tab-indicator {
   view-transition-name: var(--full-motion, tab-indicator);
 }
+
+/* Each tab's label is its own layer, so it stays above the thumb as the thumb slides under it; the thumb is opaque and
+   would otherwise cover the labels it passes. Names are unique per tab bar, by position. */
+.tab-content {
+  view-transition-class: tab-content;
+}
+
+.tab:nth-child(1) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-1);
+}
+.tab:nth-child(2) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-2);
+}
+.tab:nth-child(3) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-3);
+}
+.tab:nth-child(4) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-4);
+}
+.tab:nth-child(5) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-5);
+}
+.tab:nth-child(6) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-6);
+}
+.tab:nth-child(7) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-7);
+}
+.tab:nth-child(8) > .tab-content {
+  view-transition-name: var(--full-motion, tab-content-8);
+}
 :root {
   view-transition-name: var(--full-motion, root);
 }
@@ -545,6 +576,16 @@ button[popovertarget]:has(+ .menu:popover-open) {
 ::view-transition-new(nav-pill),
 ::view-transition-new(tab-indicator) {
   animation: none;
+}
+
+/* The labels show their new state at once, in place, over the sliding thumb. */
+::view-transition-group(*.tab-content),
+::view-transition-new(*.tab-content) {
+  animation: none;
+}
+
+::view-transition-old(*.tab-content) {
+  display: none;
 }
 
 ::view-transition-group(sidebar),
