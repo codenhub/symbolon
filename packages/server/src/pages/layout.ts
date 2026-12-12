@@ -299,14 +299,11 @@ function sidebar(context: Context, place: Place | undefined, sections: readonly 
           </button>
         </div>
         <nav class="nav" aria-label="${t("common.navigation")}">
-          <div class="nav-section" role="group" aria-labelledby="nav-admin">
-            <p class="nav-heading" id="nav-admin">${t("admin.nav")}</p>
-            <ul class="nav-group">
-              ${sections.map((section) =>
-                item(section.key, section.path, SECTION_ICONS[section.key], t(`admin.section.${section.key}`)),
-              )}
-            </ul>
-          </div>
+          <ul class="nav-group">
+            ${sections.map((section) =>
+              item(section.key, section.path, SECTION_ICONS[section.key], t(`admin.section.${section.key}`)),
+            )}
+          </ul>
         </nav>
         ${accountControls(context, place === "account", true)}
       </div>

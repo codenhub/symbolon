@@ -215,12 +215,6 @@
   gap: 1.25rem;
 }
 
-.nav-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
 .nav-group {
   display: flex;
   flex-direction: column;
@@ -228,14 +222,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.nav-heading {
-  padding: 0 0.5rem 0.125rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--faint);
 }
 
 .nav-item {

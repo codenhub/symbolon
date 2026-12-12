@@ -236,7 +236,6 @@ export const en = {
     newLink: "Send a new link",
   },
   admin: {
-    nav: "Administration",
     section: {
       users: "Users",
       roles: "Roles",
