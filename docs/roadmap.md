@@ -35,11 +35,11 @@ Released as `v0.1.0` on 2026-12-10: the image `ghcr.io/codenhub/symbolon:0.1.0`.
 
 ## After 0.1
 
-In this order, as [the scope](scope.md) decides; each gets an issue when its work starts:
+In this order, as [the scope](scope.md) decides, in the [0.2 milestone](https://github.com/codenhub/symbolon/milestone/1):
 
-1. **Several accounts in one browser**, as [the scope](scope.md#several-accounts-in-one-browser) describes: signing in to more than one account and choosing one each time an app asks.
-2. **Passkeys (WebAuthn)**, as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
-3. **The user-owned data store**, the data that travels with the user, next after 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
+1. **Several accounts in one browser** (#145), as [the scope](scope.md#several-accounts-in-one-browser) describes: signing in to more than one account and choosing one each time an app asks.
+2. **Passkeys (WebAuthn)** (#146), as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
+3. **The user-owned data store** (#147), the data that travels with the user, next after 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
 
 ## Decisions waiting on code
 
