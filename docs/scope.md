@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -86,7 +86,7 @@ symbolon/
   - Store the algorithm and its parameters with each hash so you can upgrade transparently on login.
   - Set a minimum length, and optionally check against a breached-password list (an open question for privacy and dependencies).
 - **MFA:** TOTP with recovery codes in 0.1. Admins can require MFA per role or instance-wide.
-- **Passkeys (WebAuthn):** the first thing after 0.1 (see [the open questions](#6-open-questions)). Design the authentication flow so additional factors and passwordless login slot in.
+- **Passkeys (WebAuthn):** right after 0.1, following [several accounts in one browser](#several-accounts-in-one-browser) (see [the open questions](#6-open-questions)). Design the authentication flow so additional factors and passwordless login slot in.
 - **Email flows** (verification, password reset, invites) go through a pluggable mail transport: SMTP on Node, and an HTTP mail API on Workers. Without mail configured, the instance still works: admins can set up users and generate reset links manually.
 - **Brute-force protection:** rate limits per account and per IP on login, MFA, reset, and the token endpoint, plus progressive delays. Any lockout must not let attackers lock out arbitrary users permanently.
 
@@ -194,7 +194,7 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 - **Rate limiting backing store** per runtime: an in-process limiter is fine for a single Node container, the database for multiple containers, and a Durable Object or D1 on Workers. What's the minimum honest implementation for 0.1? Decided: the database on every runtime ([architecture](architecture.md#brute-force-limits)).
 - **Multiple Node instances.** Is horizontal scaling a 0.1 goal, or is "one container, scale up" acceptable at first? This affects sessions, rate limits, and caches. Sessions and rate limits live in the database, so instances share them, and the one cache, the signing keys, is at most a minute stale ([architecture](architecture.md#several-instances)). Decided: several instances are supported with PostgreSQL ([operator guide](guides/operator.md#several-containers)).
 - **Roles in tokens:** the claim format, and whether apps can define their own app-scoped roles. Decided for the claim: the `roles` scope releases a `roles` claim, the names of the user's roles, to the apps an admin lets request it ([architecture](architecture.md#openid-connect)). App-scoped roles are still open.
-- **Passkeys in 0.1** or right after? Decided: right after. 0.1 already protects accounts with a password plus an authenticator app and recovery codes, which admins can require. Passkeys add their own enrollment, sign-in, recovery and dashboard pages on both runtimes, so they would hold up a release that is otherwise complete. Rejected: passkeys in 0.1, which delays it for a second strong factor when one already exists.
+- **Passkeys in 0.1** or right after? Decided: right after. 0.1 already protects accounts with a password plus an authenticator app and recovery codes, which admins can require. Passkeys add their own enrollment, sign-in, recovery and dashboard pages on both runtimes, so they would hold up a release that is otherwise complete. Rejected: passkeys in 0.1, which delays it for a second strong factor when one already exists. Several accounts in one browser come before them: a passkey sign-in starts a session, and several accounts change how a browser holds its sessions, so passkeys built first would be reworked. Rejected: passkeys first, as decided before several accounts were planned.
 - **Access token format** for the future data API. See section 4.
 - **Name collisions.** Check `symbolon` on npm, Docker Hub, and GitHub before settling on package scopes and the image name. Decided: the npm scope `@symbolon` and the package `symbolon` are reserved for the project, the repository is `codenhub/symbolon`, and the image is published as `ghcr.io/codenhub/symbolon`, next to the code it is built from. On Docker Hub and as a GitHub account, `symbolon` belongs to unrelated users, so neither carries the project's name; `codenhub/symbolon` is free on Docker Hub if a mirror is ever wanted.
 
@@ -236,3 +236,21 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 - Every invariant holds and has a test.
 - The OpenID conformance Basic and Config OP plans pass against a deployed instance, except `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`, which fails by decision: Symbolon refuses a code request with neither PKCE nor a `nonce` (see [PKCE and the nonce](guides/integration.md#pkce-and-the-nonce)). PKCE stops a stolen code from being redeemed by anyone but the browser that asked for it, and a `nonce` lets the app notice an injected code when it checks the ID token; without either, an app can be made to sign someone in with a code stolen from another sign-in. That leaves Symbolon without formal Basic OP certification. Rejected: accepting such a request from an app with a client secret, which passes the test but leaves that app's users protected only by its own `state` check, and needs an option in `@codenhub/oidc`.
 - The operator and integration guides are written.
+
+---
+
+## 8. After 0.1
+
+[The roadmap](roadmap.md) gives the order. This section holds what each item after 0.1 contains, as section 3 does for 0.1, and is a proposal until the work is built and [the architecture](architecture.md) records it.
+
+### Several accounts in one browser
+
+Someone with a personal and a work account on one instance, or an admin who keeps a separate account for the dashboard, signs in to both in the same browser and picks one each time an app sends them to sign in, as on Google or GitHub. Today a browser holds one session, and signing in as the other account ends the first one's session and signs it out of every app it used, so switching means signing out and in again each time.
+
+- **One account per sign-in.** An app's sign-in request ends with one account, since an ID token names one user. An app that wants two accounts sends two requests.
+- **Sessions.** Each account signed in keeps its own session, as today: its own row, `sid`, lifetimes, recent sign-in and sign-out. The session cookie holds the tokens of every account signed in, in the order they signed in, up to ten. Signing in to an eleventh is refused with a page asking to sign out of one first. Signing in again to an account already in the list renews its session, as today. "Use another account" adds a session and ends none. Rejected: one cookie per account, which multiplies the `__Host-` cookies every request carries. Rejected: dropping the least recently used account at the cap, which signs someone out of their apps without asking.
+- **Choosing an account for an app.** When two or more accounts are signed in, `/authorize/continue` shows a chooser listing them, with "Use another account", which leads to the login page. It skips the chooser when the app names the user: an `id_token_hint` or a `login_hint` matching one of the accounts picks it, and one matching none asks for a sign-in as that user. `prompt=select_account` shows the chooser even with one account. Under `prompt=none`, two or more accounts and no hint end the flow with `account_selection_required`. The flow records the session chosen, and every later step, the access rules, consent, `prompt=login` and `max_age`, applies to that account. Rejected: using the last account used unless the app sends `prompt=select_account`, which lets someone land in an app as the wrong person without noticing, since few apps send it.
+- **The account page and the dashboard.** A page acts as one account, named by its position in the cookie's list in the path: `/u/1/` for the second, and no prefix for the first, so every link from 0.1 keeps working. The header shows the account and a switcher listing the others. The position, not a stored "current account", picks it, so two tabs can show two accounts at once. A position names another account after one before it signs out, so the CSRF token of a form stays bound to the session it was made for, as it is today, and a form from a tab opened before the change is refused rather than applied to the other account. Rejected: a current account kept in the cookie, which switches every open tab at once, so an admin acts as the wrong account in a tab opened earlier.
+- **Signing out.** The header's sign-out ends the account the page acts as and keeps the others; the switcher also signs out of all of them. RP-initiated logout with an `id_token_hint` ends the session it names, and without one, the page that asks first signs out of every account, and says so. Each ended session tells its apps, as today.
+- **The remembered browser.** The device cookie that exempts a browser from the per-address sign-in limit holds one address today, so two accounts used in turn would each drop the other's exemption. It holds one entry per account signed in with, up to the same ten.
+- **What stays.** One account per person, the session lifetimes and limits, a second factor per account, and every invariant. The account page's list of sessions shows the user's own sessions only, never the other accounts in the browser.
