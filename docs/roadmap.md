@@ -1,7 +1,7 @@
 ---
 status: DRAFT
 last_updated: 2026-12-16
-scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what comes right after.
+scope: The order in which Symbolon is built, toward 0.0.1, 0.1, 0.2 and 0.3.
 ---
 
 # Roadmap
@@ -37,7 +37,7 @@ Released as `v0.1.0` on 2026-12-10: the image `ghcr.io/codenhub/symbolon:0.1.0`.
 
 ## After 0.1
 
-In this order, as [the scope](scope.md) decides, in the [0.2 milestone](https://github.com/codenhub/symbolon/milestone/1):
+In this order, as [the scope](scope.md#8-after-01) decides:
 
-1. **Passkeys (WebAuthn)** (#146), as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
-2. **The user-owned data store** (#147), the data that travels with the user, left out of 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
+1. **Passkeys (WebAuthn)** (#146), for the [0.2 milestone](https://github.com/codenhub/symbolon/milestone/1), after several accounts in one browser, which is in place: passkeys as [the scope](scope.md#passkeys) describes them, their own enrollment, sign-in, recovery and dashboard pages on both runtimes. 0.2 is released when they work.
+2. **The user-owned data store** (#147), for the [0.3 milestone](https://github.com/codenhub/symbolon/milestone/2): the data that travels with the user, left out of 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for. It needs its own design in [section 8 of the scope](scope.md#8-after-01) before work starts, its access token format among it ([open questions](scope.md#6-open-questions)). Rejected: holding 0.2 for it, which keeps several accounts and passkeys, both built or designed, waiting on the largest item and the least designed.

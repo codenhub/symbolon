@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -86,7 +86,7 @@ symbolon/
   - Store the algorithm and its parameters with each hash so you can upgrade transparently on login.
   - Set a minimum length, and optionally check against a breached-password list (an open question for privacy and dependencies).
 - **MFA:** TOTP with recovery codes in 0.1. Admins can require MFA per role or instance-wide.
-- **Passkeys (WebAuthn):** right after 0.1, following [several accounts in one browser](#several-accounts-in-one-browser) (see [the open questions](#6-open-questions)). Design the authentication flow so additional factors and passwordless login slot in.
+- **Passkeys (WebAuthn):** right after 0.1, following [several accounts in one browser](#several-accounts-in-one-browser) (see [the open questions](#6-open-questions)), as [passkeys](#passkeys) describes. Design the authentication flow so additional factors and passwordless login slot in.
 - **Email flows** (verification, password reset, invites) go through a pluggable mail transport: SMTP on Node, and an HTTP mail API on Workers. Without mail configured, the instance still works: admins can set up users and generate reset links manually.
 - **Brute-force protection:** rate limits per account and per IP on login, MFA, reset, and the token endpoint, plus progressive delays. Any lockout must not let attackers lock out arbitrary users permanently.
 
@@ -256,3 +256,19 @@ Someone with a personal and a work account on one instance, or an admin who keep
 - **Signing out.** The header's sign-out ends the account the page acts as and keeps the others; the switcher also signs out of all of them. RP-initiated logout with an `id_token_hint` naming a user and session signed in in this browser ends that session at once, as today. Without one, or with one naming a session this browser does not hold, the page that asks first signs out of every account, and says so, so an ID token alone cannot end a session from another browser. Each ended session tells its apps, as today.
 - **The remembered browser.** The device cookie that exempts a browser from the per-address sign-in limit holds one address today, so two accounts used in turn would each drop the other's exemption. It holds one entry per account signed in with, up to the same limit.
 - **What stays.** One account per person, the session lifetimes and limits, a second factor per account, and every invariant. The account page's list of sessions shows the user's own sessions only, never the other accounts in the browser.
+
+### Passkeys
+
+Planned for 0.2, after [several accounts in one browser](#several-accounts-in-one-browser).
+
+Someone signs in to the instance from their phone, laptop, or a security key by unlocking it with a fingerprint, a face, or the device's PIN, without typing a password or a code. In 0.1 every sign-in takes the password, and the code from an authenticator app when the user has one.
+
+- **What a passkey is here.** A WebAuthn credential for the instance's host, which the device keeps and the browser offers: discoverable, so it names its account and the user types no address, and checked by the device itself, so it proves both something the user has and something they are or know. Symbolon asks for no attestation and accepts any authenticator, synced passkeys included. A user has up to 20, each named, by default after the browser and the date, renamed on the account page. Rejected: attestation, which needs a list of trusted authenticator makers to keep current, and rejects the synced passkeys most people have, for an assurance an instance of this kind has not asked for.
+- **Signing in.** The login page offers "Sign in with a passkey", and the browser's autofill on the address field lists the passkeys it holds for the instance. Either signs in at once, as both factors: the session's `amr`, which the ID token reports, is `pop user mfa`. A second-factor requirement is met by it, and so is a recent sign-in the dashboard or the account page asks for. Everything after the sign-in works as for a password: [several accounts](#several-accounts-in-one-browser) adds the account to the browser's list, an authorization flow whose hint names another user refuses it, and a disabled user is refused. Rejected: a passkey only in place of the code, after the password, which keeps the password every sign-in and gives none of what passkeys are wanted for.
+- **The password stays.** Every account keeps its password, and every way to recover one works as in 0.1. A user signs in with the password, and a code or a passkey where a second factor is needed, when the device with the passkey is not at hand. A lost passkey is removed from the account page; resetting the password removes none. Rejected for 0.2: accounts without a password, which need a sign-up, a recovery and a deletion that take no password, roughly as much work again, for something nobody has asked for.
+- **A second factor.** After the password, a user with both a passkey and an authenticator chooses either; with a passkey only, the passkey is the second step. A user required to have a second factor sets up an authenticator or a passkey before the session starts, and cannot remove the last one they have. An admin with `users:write` who may change the user sees their passkeys on the user's page, with when each was added and last used, and removes them, as they remove an authenticator.
+- **Adding and removing.** The account page lists the passkeys with when each was added and last used, adds one, and renames or removes one; adding and removing need a recent sign-in. A passkey being added belongs to the browser that started it, as an authenticator does. Removing a passkey ends no session: the list of sessions does that, for a lost device. Each change is audited, as are sign-ins with a passkey.
+- **Failures.** A passkey cannot be guessed, but a failed check counts against the per-address sign-in limit and is audited. None counts against the account, so no one can lock a user out by sending bad answers for their passkeys. A passkey whose signature counter goes back, which means a copied security key, is refused and audited; synced passkeys keep the counter at zero and are not checked.
+- **Without JavaScript.** WebAuthn is a browser API, so the passkey button, the autofill, and adding a passkey need the page's script, whose controls stay hidden without it, as its other enhancements' do. The password form works as before.
+- **The verification code** belongs in a codenhub package, as [the building blocks](#building-blocks) expect: reading the authenticator's data and checking its signatures with Web Crypto, ES256, EdDSA and RS256, the same on Node.js and Workers. Rejected: a WebAuthn library from outside codenhub, and the code written in Symbolon, which leaves signature checks for an identity provider outside the packages built and tested for them.
+- **What stays.** One account per person, the password and its recovery, the authenticator app and recovery codes, the session lifetimes and limits, and every invariant. The account export lists the passkeys' names and dates, never their keys, and deleting the account removes them.
