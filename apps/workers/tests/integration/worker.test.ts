@@ -197,8 +197,8 @@ describe("the Worker", () => {
     const response = await mf.dispatchFetch("https://id.example.com/cdn-cgi/local/scheduled?cron=17+*+*+*+*");
 
     expect(response.status).toBe(200);
-    const left = await db.prepare("SELECT hash FROM flows ORDER BY hash").all();
-    expect(left.results.map(({ hash }: { hash: string }) => hash)).toEqual(["live"]);
+    const left = await db.prepare("SELECT hash FROM flows ORDER BY hash").all<{ hash: string }>();
+    expect(left.results.map(({ hash }) => hash)).toEqual(["live"]);
   });
 
   it("shouldRefuseToServeWithAnInvalidConfiguration", async () => {
