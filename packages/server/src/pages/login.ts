@@ -116,11 +116,15 @@ export function afterSignIn(next: string, authorizeFlow: string | undefined, pos
  * The page a sign-in gets when the browser already holds as many accounts as the instance allows.
  *
  * @param context - The request.
+ * @param state - Where the sign-in was going: `next`, and the app's flow if any, which the page keeps.
  * @returns The page, asking to sign out of one first.
  */
-export async function accountsFullPage(context: Context): Promise<Response> {
+export async function accountsFullPage(
+  context: Context,
+  state: { readonly next: string; readonly flow: LoginFlow },
+): Promise<Response> {
   return loginPage(context, {
-    next: "/",
+    ...state,
     alert: context.t("login.accountsFull", { limit: await accountLimit(context.services.store) }),
     status: 409,
   });
@@ -273,7 +277,7 @@ export const loginRoutes: readonly AppRoute[] = [
       const { email, password } = parsed.value;
       // Said before the password is checked, from what the browser holds: it reveals nothing about the account.
       if (!(await hasRoomFor(context, email))) {
-        return accountsFullPage(context);
+        return accountsFullPage(context, { next, flow });
       }
       // Refused before the password is checked, the same whether or not the address has an account (invariant 3).
       const attempt = await beginSignIn(context, email);
@@ -343,7 +347,9 @@ export const loginRoutes: readonly AppRoute[] = [
         return redirect(`/login/${stage === "verify" ? "code" : "setup"}?sign_in=${signIn}`);
       }
       const position = await signInAs(context, user, ["pwd"], flow?.id);
-      return position === "full" ? accountsFullPage(context) : redirect(afterSignIn(next, flow?.id, position));
+      return position === "full"
+        ? accountsFullPage(context, { next, flow })
+        : redirect(afterSignIn(next, flow?.id, position));
     },
   },
 ];

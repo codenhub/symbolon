@@ -949,7 +949,8 @@ export const en = {
     sessionInvalid: "Enter a whole number of minutes from {min} to {max}.",
     sessionShorterThanIdle: "Enter at least the inactivity limit.",
     accountLimit: "Accounts per browser",
-    accountLimitHint: "1–20 · Default 10. How many accounts one browser can be signed in to at once; 1 allows one.",
+    accountLimitHint:
+      "1–20 · Default 10. How many accounts one browser can be signed in to at once; 1 allows one. A lower limit applies at the next sign-in and signs no one out.",
     accountLimitInvalid: "Enter a whole number from 1 to {max}.",
     saved: {
       signIn: "Sign-in settings saved.",

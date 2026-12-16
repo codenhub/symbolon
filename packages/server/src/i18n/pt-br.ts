@@ -961,7 +961,7 @@ export const ptBR = {
     sessionShorterThanIdle: "Digite pelo menos o limite de inatividade.",
     accountLimit: "Contas por navegador",
     accountLimitHint:
-      "1–20 · Padrão: 10. Quantas contas um navegador pode ter conectadas ao mesmo tempo; 1 permite só uma.",
+      "1–20 · Padrão: 10. Quantas contas um navegador pode ter conectadas ao mesmo tempo; 1 permite só uma. Um limite menor vale a partir do próximo login e não desconecta ninguém.",
     accountLimitInvalid: "Digite um número inteiro de 1 a {max}.",
     saved: {
       signIn: "Configurações de login salvas.",

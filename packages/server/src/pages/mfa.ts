@@ -11,7 +11,7 @@ import { loginFlow } from "./authorize";
 import { copyButton, csrfField, field, formAlert } from "./forms";
 import { shieldCheck } from "./illustrations";
 import { errorPage, page } from "./layout";
-import { accountsFullPage, afterSignIn, signInAs } from "./login";
+import { accountsFullPage, afterSignIn, hasRoomFor, signInAs } from "./login";
 import { tile } from "./ui";
 
 /** The longest code accepted: a recovery code typed with spaces fits. */
@@ -355,7 +355,7 @@ export const mfaRoutes: readonly AppRoute[] = [
       await deleteFlow(context, signIn.id);
       const position = await signInAs(context, user, amr, flow.authorizeFlow);
       return position === "full"
-        ? accountsFullPage(context)
+        ? accountsFullPage(context, { next: flow.next, flow: await loginFlow(context, flow.authorizeFlow ?? null) })
         : redirect(afterSignIn(flow.next, flow.authorizeFlow, position));
     },
   },
@@ -383,6 +383,14 @@ export const mfaRoutes: readonly AppRoute[] = [
       if (flow.totpSecret === undefined) {
         return expired(context);
       }
+      // Checked before enrolling: the recovery codes show once, on the page a full browser would not get.
+      if (!(await hasRoomFor(context, user.email))) {
+        await deleteFlow(context, signIn.id);
+        return accountsFullPage(context, {
+          next: flow.next,
+          flow: await loginFlow(context, flow.authorizeFlow ?? null),
+        });
+      }
       const codes = await confirmTotp(context, {
         userId: user.id,
         sealed: flow.totpSecret,
@@ -407,7 +415,10 @@ export const mfaRoutes: readonly AppRoute[] = [
       await deleteFlow(context, signIn.id);
       const position = await signInAs(context, user, ["pwd", "otp", "mfa"], flow.authorizeFlow);
       if (position === "full") {
-        return accountsFullPage(context);
+        return accountsFullPage(context, {
+          next: flow.next,
+          flow: await loginFlow(context, flow.authorizeFlow ?? null),
+        });
       }
       const response = page(context, {
         title: t("mfa.recoveryTitle"),
