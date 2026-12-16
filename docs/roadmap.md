@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what comes right after.
 ---
 
@@ -23,6 +23,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what come
 - The OIDC endpoints through `@codenhub/oidc/provider`, with consent, and apps and client secrets managed from the dashboard.
 - MFA and recovery codes, roles and permissions, the audit log, the dashboard, email flows, brute-force limits, account export and deletion, branding, and English and Brazilian Portuguese.
 - The security suite, and the operator and integration guides.
+- Several accounts in one browser, each picked by its path, with a chooser when an app asks; [the architecture](architecture.md#several-accounts) records how.
 - The browser journeys in `tests/e2e`, on the Node.js build and the Worker: the owner sets up a fresh instance with the setup token, an admin registers an app, and a user signs in to it through OpenID Connect and out again, among the others [the tests specification](specs/tests.md#the-journeys) lists.
 
 ## Toward 0.0.1
@@ -37,9 +38,8 @@ Released as `v0.1.0` on 2026-12-10: the image `ghcr.io/codenhub/symbolon:0.1.0`.
 
 In this order, as [the scope](scope.md) decides, in the [0.2 milestone](https://github.com/codenhub/symbolon/milestone/1):
 
-1. **Several accounts in one browser** (#145), as [the scope](scope.md#several-accounts-in-one-browser) describes: signing in to more than one account and choosing one each time an app asks.
-2. **Passkeys (WebAuthn)** (#146), as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
-3. **The user-owned data store** (#147), the data that travels with the user, left out of 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
+1. **Passkeys (WebAuthn)** (#146), as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
+2. **The user-owned data store** (#147), the data that travels with the user, left out of 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
 
 ## Decisions waiting on code
 

@@ -12,6 +12,7 @@ import {
   type Store,
 } from "@symbolon/core";
 
+import { keepAccount, sessionTokens, setAccounts, splitAccountPath, type Account } from "./accounts";
 import { readAppearance } from "./appearance";
 import { DEFAULT_BRANDING, MAX_LOGO_BYTES, readBranding } from "./branding";
 import { createTranslator, parseAcceptLanguage } from "./i18n";
@@ -22,13 +23,13 @@ import { BodyTooLargeError, readBody } from "./read-body";
 import { issuerUrl } from "./request-url";
 import { ROUTES } from "./routes";
 import { withSecurityHeaders } from "./security-headers";
-import { findSession, RECENT_AUTH_SECONDS, type SignedIn } from "./sessions";
+import { findSession, RECENT_AUTH_SECONDS } from "./sessions";
 import { createSigningKeys } from "./signing-keys";
 import type { AppRoute, Context, Services } from "./web/context";
-import { cookieHeader, CSRF_COOKIE, readCookie, SESSION_COOKIE } from "./web/cookies";
+import { cookieHeader, CSRF_COOKIE, readCookie } from "./web/cookies";
 import { checkCsrfToken, CSRF_FIELD, csrfToken, isCrossOrigin } from "./web/csrf";
 import { redirect } from "./web/responses";
-import { matchRoute } from "./web/router";
+import { matchRoute, type RouteMatch } from "./web/router";
 import { STYLES } from "./web/styles.generated";
 
 /** What {@link createHandler} needs from the runtime. */
@@ -153,6 +154,32 @@ function pageOf(pathname: string): string {
   return "/";
 }
 
+// The pages of an app's sign-in act as the account its flow chose, and RP-initiated logout as the one its ID token
+// names, whatever the path: they have no `/u/<n>` form.
+const FLOW_PATHS: ReadonlySet<string> = new Set([
+  "/authorize",
+  "/authorize/continue",
+  "/authorize/choose",
+  "/consent",
+  "/logout",
+]);
+
+function actsAsAccount(match: RouteMatch<Context>, path: string): boolean {
+  return (
+    match !== undefined &&
+    "route" in match &&
+    match.route.access !== "client" &&
+    match.route.isPlain !== true &&
+    !FLOW_PATHS.has(path)
+  );
+}
+
+// Whether a local path is of a page that acts as an account, for the links of a page that acts as one.
+function isAccountPage(path: string): boolean {
+  // A path only posted to, such as /signout, matches GET as a method not allowed, so each method is asked.
+  return path === "/" || ["GET", "POST"].some((method) => actsAsAccount(matchRoute(ROUTES, method, path), path));
+}
+
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
@@ -218,12 +245,19 @@ export function createHandler(options: HandlerOptions): Handler {
 
   const route = async (received: Request, client: ClientInfo | undefined): Promise<Response> => {
     const url = issuerUrl(received, issuer.origin);
+    // A page acting as another account than the first has its position before its path: `/u/1/account`.
+    // Handlers see the path without it.
+    const split = splitAccountPath(url.pathname);
+    const position = split?.position ?? 0;
+    url.pathname = split?.path ?? url.pathname;
     // Handlers, and the provider, see the request on the issuer's URL, whichever host it arrived on.
     const request = new Request(url, received);
     const shared = await (services ??= makeServices());
     const at = shared.now();
     const translator = await createTranslator(parseAcceptLanguage(request.headers.get("Accept-Language")));
-    const match = matchRoute(ROUTES, request.method, url.pathname);
+    const matched = split === undefined ? undefined : matchRoute(ROUTES, request.method, url.pathname);
+    // A prefix only goes before a page that acts as an account.
+    const match = position === 0 || actsAsAccount(matched, url.pathname) ? matched : undefined;
     // Only pages show the branding and appearance settings.
     const isPage =
       match === undefined || !("route" in match) || (match.route.access !== "client" && match.route.isPlain !== true);
@@ -239,6 +273,8 @@ export function createHandler(options: HandlerOptions): Handler {
       ip: client?.ip,
       ...translator,
       signedIn: undefined,
+      accounts: [],
+      position,
       permissions: new Set<Permission>(),
       csrfToken: "",
       browser: "",
@@ -261,11 +297,22 @@ export function createHandler(options: HandlerOptions): Handler {
       return match.route.handle({ ...base, params: match.params });
     }
 
-    const sessionToken = readCookie(request, SESSION_COOKIE);
-    const signedIn: SignedIn | undefined =
-      sessionToken === undefined ? undefined : await findSession(shared.store, sessionToken, at);
+    const tokens = sessionTokens(request);
+    const found = await Promise.all(tokens.map((token) => findSession(shared.store, token, at)));
+    const accounts: Account[] = found.flatMap((each, index) =>
+      each === undefined ? [] : [{ ...each, token: tokens[index] ?? "" }],
+    );
+    const signedIn = accounts[position];
     if (match === undefined) {
-      return errorPage({ ...base, signedIn }, 404, translator.t("error.notFound"));
+      return keepAccount(
+        errorPage({ ...base, signedIn, accounts }, 404, translator.t("error.notFound")),
+        position,
+        isAccountPage,
+      );
+    }
+    if (position > 0 && signedIn === undefined && request.method !== "POST") {
+      // No account there any more: the same page as the first.
+      return redirect(`${url.pathname}${url.search}`);
     }
     const cookies: string[] = [];
     let csrfCookie = readCookie(request, CSRF_COOKIE);
@@ -273,9 +320,10 @@ export function createHandler(options: HandlerOptions): Handler {
       csrfCookie = randomToken();
       cookies.push(cookieHeader(CSRF_COOKIE, csrfCookie, CSRF_COOKIE_SECONDS));
     }
-    if (sessionToken !== undefined && signedIn === undefined) {
-      // The session ended or never existed: the browser need not send its cookie again.
-      cookies.push(cookieHeader(SESSION_COOKIE, "", 0));
+    if (accounts.length < tokens.length) {
+      // A session ended or never existed: the browser need not send its token again. The accounts after it move up
+      // a position, which a form made before refuses through its CSRF token.
+      setAccounts({ ...base, cookies }, accounts);
     }
     const permissions =
       signedIn === undefined
@@ -286,6 +334,7 @@ export function createHandler(options: HandlerOptions): Handler {
       ...base,
       params: match.params,
       signedIn,
+      accounts,
       permissions,
       csrfToken: expectedToken,
       browser: csrfCookie,
@@ -318,6 +367,8 @@ export function createHandler(options: HandlerOptions): Handler {
       }
       response = error.response;
     }
+    // A page acting as an account links to the pages of that account, whatever the handler wrote.
+    response = await keepAccount(response, position, isAccountPage);
     if (cookies.length === 0) {
       return response;
     }

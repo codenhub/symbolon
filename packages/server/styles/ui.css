@@ -421,6 +421,37 @@
   padding: 0.5rem;
 }
 
+/* An account in the switcher: its avatar, name and address, and a check on the one the page acts as. */
+.menu-item.menu-account {
+  min-height: 2.5rem;
+}
+
+.menu-account-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1rem;
+}
+
+.menu-account-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-account-name {
+  font-weight: 500;
+  color: var(--color-text-strong);
+}
+
+.menu-account-detail {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.menu-account > .ic-phosphor-check {
+  color: var(--color-primary);
+}
+
 .menu-trigger {
   --ic-size: 1.125rem;
 }

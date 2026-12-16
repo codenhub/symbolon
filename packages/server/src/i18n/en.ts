@@ -4,6 +4,9 @@ export const en = {
     details: "Details",
     skipToContent: "Skip to content",
     signOut: "Sign out",
+    signOutAll: "Sign out of all accounts",
+    switchAccount: "Switch account",
+    useAnotherAccount: "Use another account",
     email: "Email",
     password: "Password",
     name: "Name",
@@ -60,6 +63,8 @@ export const en = {
     forgot: "Forgot your password?",
     register: "Create an account",
     signedOut: "You’re signed out.",
+    accountsFull:
+      "This browser is signed in to {limit, plural, one {# account} other {# accounts}}, the most it can hold. Sign out of one first.",
   },
   register: {
     title: "Create an account",
@@ -205,6 +210,8 @@ export const en = {
     back: "Back to {app}",
     loginFor: "Sign in to continue to {app}.",
     notYou: "Not you?",
+    chooseTitle: "Choose an account",
+    chooseFor: "To continue to {app}.",
   },
   scope: {
     openid: "Know who you are",
@@ -219,6 +226,7 @@ export const en = {
   logout: {
     confirm: "Sign out of {instance}?",
     confirmFor: "{app} asked to sign you out.",
+    confirmAll: "You’ll be signed out of every account in this browser.",
     signedOut: "You can close this page.",
     signedOutTitle: "Signed out",
     stay: "Stay signed in",
@@ -940,6 +948,10 @@ export const en = {
     sessionAbsoluteHint: "60–129,600 minutes · Default 43,200 (30 days). Must be at least the inactivity limit.",
     sessionInvalid: "Enter a whole number of minutes from {min} to {max}.",
     sessionShorterThanIdle: "Enter at least the inactivity limit.",
+    accountLimit: "Accounts per browser",
+    accountLimitHint:
+      "1–20 · Default 10. How many accounts one browser can be signed in to at once; 1 allows one. A lower limit applies at the next sign-in and signs no one out.",
+    accountLimitInvalid: "Enter a whole number from 1 to {max}.",
     saved: {
       signIn: "Sign-in settings saved.",
       branding: "Branding saved.",
