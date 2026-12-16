@@ -724,6 +724,7 @@ describe("several accounts", () => {
     const elsewhere = new Browser(app.handler);
     await signIn(elsewhere, "other@example.com");
     const [theirs] = await app.store.sessions.listForUser(stranger.id);
+    expect(theirs).toBeDefined();
 
     const chooser = await follow(browser, await browser.get((await request({ prompt: "select_account" })).url));
     const response = await choose(browser, chooser, theirs?.id ?? "");

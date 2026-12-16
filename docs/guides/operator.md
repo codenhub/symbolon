@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-11
+last_updated: 2026-12-15
 scope: Running Symbolon: configuration, Docker, Cloudflare Workers, and backups.
 ---
 
@@ -161,7 +161,7 @@ A session ends after 7 days without use or 30 days after sign-in, whichever come
 
 A shorter time applies at once: every open session already past it ends at its next request, so after an incident it cuts off old sessions without waiting. To end one user's sessions, choose **End every session** on their page under **Users**. A longer total length applies only from the next sign-in.
 
-A browser can be signed in to up to 10 accounts at once, each with its own session, and users switch between them from the account menu. **Settings → Sessions** sets the limit from 1 to 20; 1 keeps one account per browser. A lower limit applies at the next sign-in: a browser already past it keeps its accounts until they sign out.
+By default, a browser can be signed in to up to 10 accounts at once, each with its own session, and users switch between them from the account menu. **Settings → Sessions** sets the limit from 1 to 20; 1 keeps one account per browser. A lower limit applies at the next sign-in: a browser already past it keeps its accounts until they sign out.
 
 ## Brute-force limits
 

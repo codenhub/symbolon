@@ -262,7 +262,8 @@ export const accountDataRoutes: readonly AppRoute[] = [
         }
         return deletePage(context, {}, 409, t("users.lastOwner"));
       }
-      // The other accounts signed in in this browser stay.
+      // The other accounts signed in in this browser stay, and move up a position, so the sign-in link names none
+      // (`/u/0` loses its prefix).
       forgetAccounts(context, [context.signedIn?.session.id ?? ""]);
       return page(
         { ...context, signedIn: undefined, accounts: [] },
@@ -271,7 +272,7 @@ export const accountDataRoutes: readonly AppRoute[] = [
           illustration: signedOut(),
           body: html`
             <p class="text-body">${t("deleteAccount.done")}</p>
-            <div class="form-actions fill"><a class="btn secondary" href="/login">${t("login.submit")}</a></div>
+            <div class="form-actions fill"><a class="btn secondary" href="/u/0/login">${t("login.submit")}</a></div>
           `,
         },
       );

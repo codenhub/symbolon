@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "../i18n";
 import type { Context } from "../web/context";
-import type { Html } from "../web/html";
+import { html, type Html } from "../web/html";
 import { formAlert } from "./forms";
 import * as illustrations from "./illustrations";
 import {
@@ -126,6 +126,34 @@ describe("menu", () => {
     expect(markup).toContain('<form class="menu-form" method="post" action="/disable">');
     expect(markup).toContain('value="token-for-tests"');
     expect(markup).toContain('<button class="menu-item menu-item-destructive" type="submit">');
+  });
+
+  it("shouldMarkOnlyTheCurrentAccountAndShowADetailOnlyWhenGiven", async () => {
+    const markup = compact(
+      menu(await english(), {
+        id: "accounts",
+        label: "Account menu",
+        items: [
+          {
+            kind: "account",
+            href: "/",
+            avatar: html``,
+            label: "Member",
+            detail: "member@example.com",
+            isCurrent: true,
+          },
+          { kind: "account", href: "/u/1/", avatar: html``, label: "other@example.com", isCurrent: false },
+        ],
+      }),
+    );
+    const [current, other] = markup.split('class="menu-item menu-account"').slice(1);
+
+    expect(current).toContain('aria-current="page"');
+    expect(current).toContain('<span class="menu-account-detail">member@example.com</span>');
+    expect(current).toContain("ic-phosphor-check");
+    expect(other).not.toContain("aria-current");
+    expect(other).not.toContain("menu-account-detail");
+    expect(other).not.toContain("ic-phosphor-check");
   });
 });
 
