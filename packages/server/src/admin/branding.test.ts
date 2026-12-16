@@ -89,7 +89,7 @@ describe("branding", () => {
     expect([...(svg?.[2] ?? "").matchAll(/ d="([^"]+)"/g)].map((match) => match[1])).toEqual([LOGO.mark, LOGO.letters]);
     expect(/id="sidebar-menu"[^>]*>[\s\S]*?class="brand-logotype"[\s\S]*?<nav class="nav"/.test(dashboard)).toBe(true);
     expect(
-      /<\/nav>\s*<div class="account-controls">[\s\S]*?class="account-link"\s+href="\/"[\s\S]*?action="\/signout"[\s\S]*?aria-label="Sign out"/.test(
+      /<\/nav>\s*<div class="account-controls">[\s\S]*?class="account-link"[\s\S]*?popovertarget="account-menu"[\s\S]*?href="\/"[\s\S]*?action="\/signout"[\s\S]*?Sign out/.test(
         dashboard,
       ),
     ).toBe(true);

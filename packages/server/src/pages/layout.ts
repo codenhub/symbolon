@@ -198,30 +198,33 @@ const SECTION_ICONS: Readonly<Record<Section["key"], string>> = {
   settings: "ic-phosphor-gear-six",
 };
 
-/**
- * The account switcher: every account signed in in this browser, each opening this page as that account, then a way
- * to sign in to one more, and, with two or more, to sign out of all of them.
- */
-function accountSwitcher(context: Context): Html {
-  const { t, accounts, position, request, url } = context;
+function accountControls(context: Context, isCurrent: boolean, hasNav: boolean): Html {
+  const { t, signedIn, accounts, position, request, url } = context;
+  if (signedIn === undefined) {
+    return html``;
+  }
+  const { user } = signedIn;
   // The same page as another account; a form's result has no page of its own to open, so the account's home.
   const here = request.method === "GET" ? `${url.pathname}${url.search}` : "/";
-  const items: MenuItem[] = accounts.map(({ user }, index) => ({
+  const items: MenuItem[] = accounts.map((account, index) => ({
     kind: "account",
     href: accountPath(index, here),
-    avatar: avatar(user.id, user.name || user.email, "xs"),
-    label: user.name || user.email,
-    detail: user.name === "" ? undefined : user.email,
+    avatar: avatar(account.user.id, account.user.name || account.user.email, "xs"),
+    label: account.user.name || account.user.email,
+    detail: account.user.name === "" ? undefined : account.user.email,
     isCurrent: index === position,
   }));
   items.push(
     { kind: "separator" },
+    { kind: "link", href: "/", label: t("account.title"), icon: "ic-phosphor-user-circle" },
     {
       kind: "link",
       href: `/login?add=1&next=${encodeURIComponent(here)}`,
       label: t("common.useAnotherAccount"),
       icon: "ic-phosphor-user-plus",
     },
+    { kind: "separator" },
+    { kind: "post", action: "/signout", label: t("common.signOut"), icon: "ic-phosphor-sign-out" },
   );
   if (accounts.length > 1) {
     items.push({
@@ -232,69 +235,37 @@ function accountSwitcher(context: Context): Html {
       icon: "ic-phosphor-sign-out",
     });
   }
-  return menu(context, {
-    id: "account-switcher",
-    label: t("common.switchAccount"),
-    triggerClass: "btn secondary ghost icon account-switch",
-    trigger: html`
-      <i class="ic-phosphor-caret-up-down" aria-hidden="true"></i>
-      <span class="visually-hidden">${t("common.switchAccount")}</span>
-    `,
-    align: "start",
-    items,
-  });
-}
-
-function accountControls(context: Context, isCurrent: boolean, hasNav: boolean): Html {
-  const { t, signedIn } = context;
-  if (signedIn === undefined) {
-    return html``;
-  }
-  const { user } = signedIn;
+  // The whole row opens the menu, so the name keeps the sidebar's width; the account page is one of its items.
   return html`
     <div class="account-controls">
-      <a
-        class="account-link"
-        href="/"
-        title="${t("account.title")}"
-        ${
-          isCurrent &&
-          html`
-            aria-current="page"
-          `
-        }
-      >
-        ${
-          hasNav &&
-          isCurrent &&
-          html`
-            <span class="nav-pill" aria-hidden="true"></span>
-          `
-        }
-        <span class="visually-hidden">${t("account.title")}</span>
-        ${avatar(user.id, user.name || user.email)}
-        <span class="account-identity">
-          <span class="account-name">${user.name || user.email}</span>
+      ${menu(context, {
+        id: "account-menu",
+        label: t("common.accountMenu"),
+        triggerClass: "account-link",
+        trigger: html`
           ${
-            user.name !== "" &&
+            hasNav &&
+            isCurrent &&
             html`
-              <span class="account-email">${user.email}</span>
+              <span class="nav-pill" aria-hidden="true"></span>
             `
           }
-        </span>
-      </a>
-      ${accountSwitcher(context)}
-      <form method="post" action="/signout">
-        ${csrfField(context)}
-        <button
-          class="btn secondary ghost icon account-signout"
-          type="submit"
-          aria-label="${t("common.signOut")}"
-          title="${t("common.signOut")}"
-        >
-          <i class="ic-phosphor-sign-out" aria-hidden="true"></i>
-        </button>
-      </form>
+          <span class="visually-hidden">${t("common.accountMenu")}</span>
+          ${avatar(user.id, user.name || user.email)}
+          <span class="account-identity">
+            <span class="account-name">${user.name || user.email}</span>
+            ${
+              user.name !== "" &&
+              html`
+                <span class="account-email">${user.email}</span>
+              `
+            }
+          </span>
+          <i class="account-caret ic-phosphor-caret-up-down" aria-hidden="true"></i>
+        `,
+        align: "start",
+        items,
+      })}
     </div>
   `;
 }

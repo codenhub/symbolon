@@ -92,10 +92,10 @@ describe("dashboard access", () => {
     expect(list).toMatch(/href="\/admin\/users"\s+aria-current="page"/);
     // The form belongs to the section, but the link opens the list, so it is not the current page.
     expect(form).toMatch(/href="\/admin\/users"\s+aria-current="true"/);
-    // No link is the current page but the switcher's, which opens this page as the same account; only the
+    // No link is the current page but the account menu's, which opens this page as the same account; only the
     // breadcrumb's last step, which is not a link, says so.
-    const outsideSwitcher = form.replace(/<div class="menu[^"]*" id="account-switcher"[\s\S]*?<\/div>/, "");
-    expect(outsideSwitcher).not.toMatch(/href="[^"]*"\s+aria-current="page"/);
+    const outsideAccountMenu = form.replace(/<div class="menu[^"]*" id="account-menu"[\s\S]*?<\/div>/, "");
+    expect(outsideAccountMenu).not.toMatch(/href="[^"]*"\s+aria-current="page"/);
     expect(form).toContain('<span aria-current="page">');
   });
 
