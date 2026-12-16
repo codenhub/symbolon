@@ -5,7 +5,7 @@ export const en = {
     skipToContent: "Skip to content",
     signOut: "Sign out",
     signOutAll: "Sign out of all accounts",
-    switchAccount: "Switch account",
+    accountMenu: "Account menu",
     useAnotherAccount: "Use another account",
     email: "Email",
     password: "Password",

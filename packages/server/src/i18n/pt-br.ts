@@ -7,7 +7,7 @@ export const ptBR = {
     skipToContent: "Pular para o conteúdo",
     signOut: "Sair",
     signOutAll: "Sair de todas as contas",
-    switchAccount: "Trocar de conta",
+    accountMenu: "Menu da conta",
     useAnotherAccount: "Usar outra conta",
     email: "E-mail",
     password: "Senha",

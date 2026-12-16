@@ -247,7 +247,7 @@ describe("sessions", () => {
     const response = await browser.submit("/", {}, "/signout");
 
     expect(
-      /<header class="topbar compact">[\s\S]*?class="account-controls"[\s\S]*?action="\/signout"[\s\S]*?aria-label="Sign out"[\s\S]*?<\/header>/.test(
+      /<header class="topbar compact">[\s\S]*?class="account-controls"[\s\S]*?popovertarget="account-menu"[\s\S]*?action="\/signout"[\s\S]*?Sign out[\s\S]*?<\/header>/.test(
         account,
       ),
     ).toBe(true);

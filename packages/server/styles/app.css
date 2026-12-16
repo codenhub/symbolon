@@ -179,13 +179,25 @@
   min-width: 0;
   min-block-size: 2.75rem;
   padding: 0.375rem 0.5rem;
+  font: inherit;
   color: var(--color-text-strong);
+  text-align: start;
   text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: 0;
   border-radius: 0.375rem;
 }
 
-.account-link:hover {
+.account-link:hover,
+.account-link:has(+ .menu:popover-open) {
   background: var(--hover);
+}
+
+.account-caret {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
 }
 
 .account-identity {
@@ -206,9 +218,7 @@
   font-weight: 500;
 }
 
-.account-email,
-.account-signout,
-.account-switch {
+.account-email {
   color: var(--muted);
 }
 

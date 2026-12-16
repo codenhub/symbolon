@@ -97,8 +97,9 @@ export async function signIn(page: Page, account: Account): Promise<void> {
   await submit(page, "Sign in");
 }
 
-/** Signs out with the signed-in layout's Sign out button. */
+/** Signs out from the signed-in layout's account menu. */
 export async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Account menu/ }).click();
   await submit(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 }

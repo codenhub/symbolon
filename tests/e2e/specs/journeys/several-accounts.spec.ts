@@ -21,9 +21,9 @@ eachRuntime(() => {
       await app.register("@codenhub/oidc", instance.origin, clientId, secret);
       const { user } = await addUser(page, browser, instance, "user@example.com");
 
-      // The owner signs in to the user's account too, from the account switcher, and keeps their own.
+      // The owner signs in to the user's account too, from the account menu, and keeps their own.
       await page.goto("/");
-      await page.getByRole("button", { name: "Switch account" }).click();
+      await page.getByRole("button", { name: /^Account menu/ }).click();
       await page.getByRole("link", { name: "Use another account" }).click();
       await page.getByLabel("Email").fill(user.email);
       await page.getByLabel("Password", { exact: true }).fill(user.password);
