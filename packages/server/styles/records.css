@@ -239,7 +239,8 @@
   }
 }
 
-html:has(.save-bar.is-dirty) {
+/* The frame, not the document, scrolls in the app, so it keeps a focused field clear of the bar. */
+.frame:has(.save-bar.is-dirty) {
   scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom));
 }
 

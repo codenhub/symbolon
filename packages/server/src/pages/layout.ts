@@ -533,7 +533,7 @@ export function page(context: Context, options: PageOptions): Response {
     : html`
         <div class="shell ${hasNav ? "" : "shell-solo"}">
           ${topbar(context, hasNav, options.place)} ${hasNav && sidebar(context, options.place, sections)}
-          <main id="main" class="frame">
+          <main id="main" class="frame" tabindex="-1">
             <div class="frame-content frame-${options.width ?? "narrow"}">${content}</div>
           </main>
         </div>
