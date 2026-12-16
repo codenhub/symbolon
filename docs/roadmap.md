@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what comes right after.
 ---
 
@@ -23,6 +23,7 @@ scope: The order in which Symbolon is built, toward 0.0.1 and 0.1, and what come
 - The OIDC endpoints through `@codenhub/oidc/provider`, with consent, and apps and client secrets managed from the dashboard.
 - MFA and recovery codes, roles and permissions, the audit log, the dashboard, email flows, brute-force limits, account export and deletion, branding, and English and Brazilian Portuguese.
 - The security suite, and the operator and integration guides.
+- The decisions the scope left to the code, recorded in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), [password hashing](architecture.md#users-and-sessions), whose CPU time on Workers was measured during [the conformance run](conformance.md#last-run), [rate limits in the database](architecture.md#brute-force-limits), and [several instances](architecture.md#several-instances), supported with PostgreSQL as [the operator guide](guides/operator.md#several-containers) says.
 - Several accounts in one browser, each picked by its path, with a chooser when an app asks; [the architecture](architecture.md#several-accounts) records how.
 - The browser journeys in `tests/e2e`, on the Node.js build and the Worker: the owner sets up a fresh instance with the setup token, an admin registers an app, and a user signs in to it through OpenID Connect and out again, among the others [the tests specification](specs/tests.md#the-journeys) lists.
 
@@ -40,11 +41,3 @@ In this order, as [the scope](scope.md) decides, in the [0.2 milestone](https://
 
 1. **Passkeys (WebAuthn)** (#146), as [the open questions](scope.md#6-open-questions) decide: their own enrollment, sign-in, recovery and dashboard pages on both runtimes.
 2. **The user-owned data store** (#147), the data that travels with the user, left out of 0.1 per [what is out of scope](scope.md#out-of-scope-for-01). [Section 4 of the scope](scope.md#4-leaving-room-for-user-owned-data) lists what 0.1 already leaves room for, and its access token format is still [an open question](scope.md#6-open-questions).
-
-## Decisions waiting on code
-
-These open questions from the scope are decided when the code that needs them is written, and recorded in [the architecture](architecture.md):
-
-- Whether 0.1 supports several Node.js instances: sessions, rate limits and every other request state are shared through the database, and the one cache, the signing keys, is at most a minute stale ([architecture](architecture.md#several-instances)). Decided: supported with PostgreSQL, as [the operator guide](guides/operator.md#several-containers) says.
-
-Decided so far, in the architecture: [the internal router](architecture.md#http), [every page server-rendered](architecture.md#pages), and [password hashing](architecture.md#users-and-sessions), and [rate limits in the database](architecture.md#brute-force-limits). Its CPU time on Workers was measured by `@codenhub/crypto` on a deployed Worker, and on Symbolon's own Worker on a paid plan during [the conformance run](conformance.md#last-run), as [the architecture](architecture.md#users-and-sessions) records.
