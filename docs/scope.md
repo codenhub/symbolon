@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 scope: The product scope of Symbolon 0.1 and what comes after it.
 ---
 
@@ -247,7 +247,7 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 
 Built for 0.2; [the architecture](architecture.md#several-accounts) records how.
 
-Someone with a personal and a work account on one instance, or an admin who keeps a separate account for the dashboard, signs in to both in the same browser and picks one each time an app sends them to sign in, as on Google or GitHub. Today a browser holds one session, and signing in as the other account ends the first one's session and signs it out of every app it used, so switching means signing out and in again each time.
+Someone with a personal and a work account on one instance, or an admin who keeps a separate account for the dashboard, signs in to both in the same browser and picks one each time an app sends them to sign in, as on Google or GitHub. In 0.1 a browser held one session, and signing in as the other account ended the first one's session and signed it out of every app it used, so switching meant signing out and in again each time.
 
 - **One account per sign-in.** An app's sign-in request ends with one account, since an ID token names one user. An app that wants two accounts sends two requests.
 - **Sessions.** Each account signed in keeps its own session, as today: its own row, `sid`, lifetimes, recent sign-in and sign-out. The session cookie holds the tokens of every account signed in, in the order they signed in, up to a limit an admin with `settings:write` sets on the settings page, next to the session lifetimes: 10 by default, from 1 to 20. A limit of 1 keeps one account per browser, as in 0.1, for an instance that wants it. Signing in past the limit is refused with a page asking to sign out of one first. A lower limit applies at the next sign-in: a browser already past it keeps its accounts until they sign out, as a new second-factor requirement leaves open sessions alone. Twenty tokens keep the cookie well under the 4 KB browsers allow. Signing in again to an account already in the list renews its session, as today. "Use another account" adds a session and ends none. Rejected: one cookie per account, which multiplies the `__Host-` cookies every request carries. Rejected: dropping the least recently used account at the cap, which signs someone out of their apps without asking.

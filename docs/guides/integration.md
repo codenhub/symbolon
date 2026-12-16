@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-03
+last_updated: 2026-12-15
 scope: Signing users in to an app with Symbolon, with `@codenhub/oidc/client` or any standard OpenID Connect library.
 ---
 
@@ -223,7 +223,7 @@ session.destroy();
 return Response.redirect(logoutUrl, 302);
 ```
 
-With a valid `id_token_hint` for a session the browser holds, Symbolon signs that account out at once and keeps any other account the browser is signed in to. Without one, it asks the user to confirm, and signs out of every account. `post_logout_redirect_uri` must be one of the app's **Post-logout redirect URIs**.
+With a valid `id_token_hint` for a session the browser holds, Symbolon signs that account out at once and keeps any other account the browser is signed in to. Without one, or with one for a session the browser does not hold, it asks the user to confirm, and signs out of every account. `post_logout_redirect_uri` must be one of the app's **Post-logout redirect URIs**.
 
 ## Back-channel logout
 

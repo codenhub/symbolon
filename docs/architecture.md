@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-11
+last_updated: 2026-12-15
 scope: Workspace layout, dependency direction, the runtime boundary, and the structural decisions behind them.
 ---
 

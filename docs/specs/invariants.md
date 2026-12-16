@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-11
+last_updated: 2026-12-15
 scope: The security and design commitments every change to Symbolon keeps.
 ---
 
