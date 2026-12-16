@@ -11,7 +11,8 @@ export interface AuthorizeFlow {
   readonly signedInSession?: string | undefined;
   /**
    * The session of the account the flow goes on as, of those signed in in the browser: chosen on the account
-   * chooser, picked by a hint, or started by a sign-in during the flow. Every later step applies to it.
+   * chooser, picked by a hint, the only one signed in, or started by a sign-in during the flow. Every later step
+   * applies to it.
    */
   readonly chosenSession?: string | undefined;
   /** Whether the user answered the consent page during this flow, which satisfies `prompt=consent`. */

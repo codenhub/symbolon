@@ -69,7 +69,7 @@ export function readCookieList(request: Request, name: string, max: number): str
  * `SameSite=Lax` (docs/guidelines/security.md, "Sessions and state changes").
  *
  * @param name - The cookie's name.
- * @param value - Its value, a base64url token; empty to delete the cookie.
+ * @param value - Its value, a base64url token or a list of them separated by `.`; empty to delete the cookie.
  * @param maxAge - How long the browser keeps it, in seconds; 0 deletes it.
  * @returns The header value.
  */
