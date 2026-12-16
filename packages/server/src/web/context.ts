@@ -11,9 +11,9 @@ import type {
   Store,
 } from "@symbolon/core";
 
+import type { Account } from "../accounts";
 import type { Branding } from "../branding";
 import type { Locale, Translate } from "../i18n";
-import type { SignedIn } from "../sessions";
 import type { SigningKeys } from "../signing-keys";
 import type { Route } from "./router";
 
@@ -70,8 +70,15 @@ export interface Context {
   readonly locale: Locale;
   readonly direction: "ltr" | "rtl";
   readonly t: Translate;
-  /** The session and user, when the request carries a valid full session. */
-  readonly signedIn: SignedIn | undefined;
+  /**
+   * The account the request acts as, the one at {@link Context.position} in {@link Context.accounts}, when the
+   * browser holds one there.
+   */
+  readonly signedIn: Account | undefined;
+  /** Every account signed in in this browser, in the order they signed in; empty when signed out. */
+  readonly accounts: readonly Account[];
+  /** The position, in {@link Context.accounts}, of the account the request acts as: the path's `/u/<n>`, or 0. */
+  readonly position: number;
   /** What the user's roles grant; empty when signed out. */
   readonly permissions: ReadonlySet<Permission>;
   /** The token every form on the page carries. */

@@ -1,13 +1,13 @@
 import { object, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, type AuditEntry, type User } from "@symbolon/core";
 
+import { forgetAccounts } from "../accounts";
 import { storeError } from "../admin/layout";
 import { beginSignIn } from "../limits";
 import { endingEverySession } from "../oidc/logout";
 import { pendingInvitations, type Invitation } from "../registration";
 import type { SignedIn } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
-import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
 import { signedOut } from "./illustrations";
@@ -262,9 +262,10 @@ export const accountDataRoutes: readonly AppRoute[] = [
         }
         return deletePage(context, {}, 409, t("users.lastOwner"));
       }
-      context.cookies.push(cookieHeader(SESSION_COOKIE, "", 0));
+      // The other accounts signed in in this browser stay.
+      forgetAccounts(context, [context.signedIn?.session.id ?? ""]);
       return page(
-        { ...context, signedIn: undefined },
+        { ...context, signedIn: undefined, accounts: [] },
         {
           title: t("deleteAccount.doneTitle"),
           illustration: signedOut(),

@@ -8,10 +8,10 @@ import {
   type User,
 } from "@symbolon/core";
 
+import { setAccounts } from "../accounts";
 import { startSession } from "../sessions";
 import { ensureSetupToken, setupTokenNotice } from "../setup-token";
 import type { AppRoute, Context } from "../web/context";
-import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { redirect } from "../web/responses";
 import { csrfField, field, fieldErrors, formAlert, type FieldErrors } from "./forms";
@@ -208,7 +208,8 @@ export const setupRoutes: readonly AppRoute[] = [
         { ip: context.ip, userAgent: context.request.headers.get("User-Agent") },
         { action: "user.signed_in" },
       );
-      context.cookies.push(cookieHeader(SESSION_COOKIE, cookie, session.expiresAt - context.now));
+      // The instance has no other account yet, so the browser holds this one alone.
+      setAccounts(context, [{ token: cookie, session }]);
       return redirect("/");
     },
   },

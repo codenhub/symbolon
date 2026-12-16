@@ -6,6 +6,9 @@ export const ptBR = {
     details: "Detalhes",
     skipToContent: "Pular para o conteúdo",
     signOut: "Sair",
+    signOutAll: "Sair de todas as contas",
+    switchAccount: "Trocar de conta",
+    useAnotherAccount: "Usar outra conta",
     email: "E-mail",
     password: "Senha",
     name: "Nome",
@@ -62,6 +65,8 @@ export const ptBR = {
     forgot: "Esqueceu sua senha?",
     register: "Criar uma conta",
     signedOut: "Você saiu da sua conta.",
+    accountsFull:
+      "Este navegador já está conectado a {limit, plural, one {# conta} other {# contas}}, o máximo permitido. Saia de uma antes.",
   },
   register: {
     title: "Criar uma conta",
@@ -208,6 +213,8 @@ export const ptBR = {
     back: "Voltar para {app}",
     loginFor: "Entre para continuar em {app}.",
     notYou: "Não é você?",
+    chooseTitle: "Escolha uma conta",
+    chooseFor: "Para continuar em {app}.",
   },
   scope: {
     openid: "Saber quem você é",
@@ -222,6 +229,7 @@ export const ptBR = {
   logout: {
     confirm: "Sair de {instance}?",
     confirmFor: "{app} pediu para você sair.",
+    confirmAll: "Você vai sair de todas as contas deste navegador.",
     signedOut: "Você já pode fechar esta página.",
     signedOutTitle: "Você saiu",
     stay: "Continuar conectado",
@@ -951,6 +959,10 @@ export const ptBR = {
       "60–129.600 minutos · Padrão: 43.200 (30 dias). Precisa ser pelo menos o limite de inatividade.",
     sessionInvalid: "Digite um número inteiro de minutos de {min} a {max}.",
     sessionShorterThanIdle: "Digite pelo menos o limite de inatividade.",
+    accountLimit: "Contas por navegador",
+    accountLimitHint:
+      "1–20 · Padrão: 10. Quantas contas um navegador pode ter conectadas ao mesmo tempo; 1 permite só uma.",
+    accountLimitInvalid: "Digite um número inteiro de 1 a {max}.",
     saved: {
       signIn: "Configurações de login salvas.",
       branding: "Identidade visual salva.",

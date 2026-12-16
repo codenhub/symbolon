@@ -36,6 +36,35 @@ export function readCookie(request: Request, name: string): string | undefined {
 }
 
 /**
+ * Reads one of Symbolon's cookies that holds a list of tokens separated by `.`, such as the session cookie.
+ *
+ * @param request - The request.
+ * @param name - The cookie's name.
+ * @param max - The most entries read; any after them are ignored.
+ * @returns The entries that are tokens Symbolon could have set, in order; empty when the cookie is missing.
+ */
+export function readCookieList(request: Request, name: string, max: number): string[] {
+  const header = request.headers.get("Cookie");
+  if (header === null || header.length > MAX_COOKIE_HEADER) {
+    return [];
+  }
+  for (const pair of header.split(";")) {
+    const separator = pair.indexOf("=");
+    if (separator !== -1 && pair.slice(0, separator).trim() === name) {
+      return pair
+        .slice(separator + 1)
+        .trim()
+        .split(".", max)
+        .flatMap((entry) => {
+          const result = cookieValue(entry);
+          return result.ok ? [result.value] : [];
+        });
+    }
+  }
+  return [];
+}
+
+/**
  * A `Set-Cookie` value for one of Symbolon's cookies: host-only, on every path, `Secure`, `HttpOnly` and
  * `SameSite=Lax` (docs/guidelines/security.md, "Sessions and state changes").
  *

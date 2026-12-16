@@ -245,6 +245,8 @@ The invariants moved to [the invariants specification](specs/invariants.md), whi
 
 ### Several accounts in one browser
 
+Built for 0.2; [the architecture](architecture.md#several-accounts) records how.
+
 Someone with a personal and a work account on one instance, or an admin who keeps a separate account for the dashboard, signs in to both in the same browser and picks one each time an app sends them to sign in, as on Google or GitHub. Today a browser holds one session, and signing in as the other account ends the first one's session and signs it out of every app it used, so switching means signing out and in again each time.
 
 - **One account per sign-in.** An app's sign-in request ends with one account, since an ID token names one user. An app that wants two accounts sends two requests.

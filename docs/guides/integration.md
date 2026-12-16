@@ -139,6 +139,17 @@ Check that the library, or your code with it:
 - Keeps the PKCE verifier and the `nonce` on the server, or in an encrypted, `HttpOnly` cookie.
 - Reads profile claims from userinfo, since the ID token carries none.
 
+## Several accounts
+
+A browser can be signed in to several accounts at once, such as a personal and a work account. When two or more are, Symbolon asks the user which one signs in to the app, unless the request names the user:
+
+- `id_token_hint`, an ID token the app received before, picks the account it names.
+- `login_hint`, an email address, picks the account with that address, whatever its case.
+
+A hint that matches no account signed in asks the user to sign in as that account. `prompt=select_account` shows the choice even with one account, or with a hint, for an app that lets its users switch. Under `prompt=none`, two or more accounts and no hint end the sign-in with `account_selection_required`: send the request again without `prompt=none` so the user can choose.
+
+The ID token names one user, and its `sid` that account's session, so an app that wants two accounts sends two requests.
+
 ## PKCE and the nonce
 
 PKCE ties the code to the browser that started the sign-in, so a code stolen on the way cannot be redeemed elsewhere. Symbolon requires it from every app by default, and always from a public app.
@@ -212,7 +223,7 @@ session.destroy();
 return Response.redirect(logoutUrl, 302);
 ```
 
-With a valid `id_token_hint`, Symbolon signs the user out at once. Without one, it asks the user to confirm. `post_logout_redirect_uri` must be one of the app's **Post-logout redirect URIs**.
+With a valid `id_token_hint` for a session the browser holds, Symbolon signs that account out at once and keeps any other account the browser is signed in to. Without one, it asks the user to confirm, and signs out of every account. `post_logout_redirect_uri` must be one of the app's **Post-logout redirect URIs**.
 
 ## Back-channel logout
 
@@ -241,12 +252,13 @@ Answer within 5 seconds. Symbolon sends each notice once, and does not retry an 
 
 Symbolon reports a refused sign-in to the redirect URI with an OAuth `error`:
 
-| `error`            | When                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| `access_denied`    | The user declined consent, or has no access to a restricted app.                                      |
-| `invalid_scope`    | The app asked for a scope it was not registered for.                                                  |
-| `invalid_request`  | A parameter is missing or wrong, such as no PKCE challenge and no `nonce`.                            |
-| `login_required`   | The user signed in is not the one `id_token_hint` names, or, with `prompt=none`, no one is signed in. |
-| `consent_required` | With `prompt=none`, the user has not agreed to the scopes asked for.                                  |
+| `error`                      | When                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `access_denied`              | The user declined consent, or has no access to a restricted app.                                                                     |
+| `invalid_scope`              | The app asked for a scope it was not registered for.                                                                                 |
+| `invalid_request`            | A parameter is missing or wrong, such as no PKCE challenge and no `nonce`.                                                           |
+| `login_required`             | The user who signed in is not the one `id_token_hint` names, or, with `prompt=none`, no account signed in is the one the hint names. |
+| `account_selection_required` | With `prompt=none`, two or more accounts are signed in and no hint names one of them.                                                |
+| `consent_required`           | With `prompt=none`, the user has not agreed to the scopes asked for.                                                                 |
 
 A missing or unknown `client_id`, a disabled app, or a redirect URI the app was not registered with is never reported to that URI: Symbolon shows its own error page instead, so a request cannot use it to send users elsewhere.

@@ -174,8 +174,8 @@ describe("mail settings", () => {
   });
 });
 
-async function saveLifetimes(browser: Browser, idle: string, absolute: string): Promise<Response> {
-  return browser.submit("/admin/settings", { idle, absolute }, "/admin/settings/sessions");
+async function saveLifetimes(browser: Browser, idle: string, absolute: string, accounts = "10"): Promise<Response> {
+  return browser.submit("/admin/settings", { idle, absolute, accounts }, "/admin/settings/sessions");
 }
 
 /** An owner signed in now, in a browser of their own. */
@@ -193,11 +193,10 @@ describe("session lifetimes", () => {
     const response = await saveLifetimes(browser, "60", "1440");
 
     expect(response.headers.get("Location")).toBe("/admin/settings/sessions?done=sessionsSaved#settings-sessions");
-    expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 3600, absoluteSeconds: 86_400 });
+    const saved = { idleSeconds: 3600, absoluteSeconds: 86_400, accountLimit: 10 };
+    expect(await app.store.settings.get(SESSION_SETTING)).toEqual(saved);
     const entries = await app.store.audit.list({ action: "settings.updated", limit: 10, offset: 0 });
-    expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([
-      [SESSION_SETTING, { idleSeconds: 3600, absoluteSeconds: 86_400 }],
-    ]);
+    expect(entries.items.map((entry) => [entry.targetId, entry.details])).toEqual([[SESSION_SETTING, saved]]);
     const page = await (await browser.get("/admin/settings/sessions")).text();
     expect(page).toMatch(/id="field-idle"[^>]*value="60"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="1440"/);
@@ -211,6 +210,7 @@ describe("session lifetimes", () => {
 
     expect(page).toMatch(/id="field-idle"[^>]*value="10080"/);
     expect(page).toMatch(/id="field-absolute"[^>]*value="43200"/);
+    expect(page).toMatch(/id="field-accounts"[^>]*value="10"/);
   });
 
   it("shouldRefuseATimeOutsideItsBoundsOrATotalShorterThanTheTimeWithoutUse", async () => {
@@ -228,11 +228,20 @@ describe("session lifetimes", () => {
         ["", "1440"],
       ].map(async ([idle = "", absolute = ""]) => (await saveLifetimes(browser, idle, absolute)).status),
     );
-    const edges = await saveLifetimes(browser, "15", "60");
+
+    const limits = await Promise.all(
+      ["0", "21", "1.5", ""].map(async (accounts) => (await saveLifetimes(browser, "60", "1440", accounts)).status),
+    );
+    const edges = await saveLifetimes(browser, "15", "60", "20");
 
     expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    expect(limits).toEqual([400, 400, 400, 400]);
     expect(edges.status).toBe(303);
-    expect(await app.store.settings.get(SESSION_SETTING)).toEqual({ idleSeconds: 900, absoluteSeconds: 3600 });
+    expect(await app.store.settings.get(SESSION_SETTING)).toEqual({
+      idleSeconds: 900,
+      absoluteSeconds: 3600,
+      accountLimit: 20,
+    });
   });
 
   it("shouldEndOpenSessionsAtTheirNextRequestWhenTheTotalIsShortened", async () => {

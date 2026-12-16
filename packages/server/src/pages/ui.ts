@@ -422,6 +422,16 @@ export type MenuItem =
       readonly icon?: string | undefined;
       readonly isDestructive?: boolean | undefined;
     }
+  | {
+      /** One of the browser's accounts, in the account switcher: its avatar, name and address. */
+      readonly kind: "account";
+      readonly href: string;
+      readonly avatar: Html;
+      readonly label: string;
+      readonly detail?: string | undefined;
+      /** Whether the page acts as this account. */
+      readonly isCurrent: boolean;
+    }
   | { readonly kind: "separator" }
   | { readonly kind: "header"; readonly body: Html };
 
@@ -434,6 +444,37 @@ function menuItem(context: Context, item: MenuItem): Html {
   if (item.kind === "header") {
     return html`
       <div class="menu-header">${item.body}</div>
+    `;
+  }
+  if (item.kind === "account") {
+    return html`
+      <a
+        class="menu-item menu-account"
+        href="${item.href}"
+        ${
+          item.isCurrent &&
+          html`
+            aria-current="page"
+          `
+        }
+      >
+        ${item.avatar}
+        <span class="menu-account-text">
+          <span class="menu-account-name">${item.label}</span>
+          ${
+            item.detail !== undefined &&
+            html`
+              <span class="menu-account-detail">${item.detail}</span>
+            `
+          }
+        </span>
+        ${
+          item.isCurrent &&
+          html`
+            <i class="ic-phosphor-check" aria-hidden="true"></i>
+          `
+        }
+      </a>
     `;
   }
   const classes = item.isDestructive === true ? "menu-item menu-item-destructive" : "menu-item";

@@ -1,6 +1,7 @@
 import { email, pipe, string } from "@codenhub/validation";
 import { sha256, toBase64Url, type SmtpSecurity } from "@symbolon/core";
 
+import { accountLimit, MAX_ACCOUNTS } from "../accounts";
 import { APPEARANCE_FIELDS, APPEARANCE_SETTING, instanceAppearanceForm } from "../appearance";
 import {
   BRANDING_SETTING,
@@ -80,21 +81,31 @@ async function saveBranding(context: Context, saved: Branding, branding: Brandin
 interface SessionsForm {
   readonly idle: string;
   readonly absolute: string;
+  readonly accounts: string;
+}
+
+/** What the sessions form saves: the lifetimes, and how many accounts a browser may hold. */
+interface SessionSettings extends SessionLifetimes {
+  readonly accountLimit: number;
 }
 
 const minutes = (seconds: number): string => String(seconds / 60);
 
-/** Reads the session form: whole minutes, each within its bounds, the total no shorter than the idle time. */
+/**
+ * Reads the session form: whole minutes, each within its bounds, the total no shorter than the idle time, and a
+ * whole number of accounts from 1 to {@link MAX_ACCOUNTS}.
+ */
 function readSessionsForm(
   context: Context,
-): { readonly lifetimes: SessionLifetimes } | { readonly form: SessionsForm; readonly errors: FieldErrors } {
+): { readonly settings: SessionSettings } | { readonly form: SessionsForm; readonly errors: FieldErrors } {
   const { t } = context;
   const form = {
     idle: (context.form.get("idle") ?? "").trim().slice(0, 9),
     absolute: (context.form.get("absolute") ?? "").trim().slice(0, 9),
+    accounts: (context.form.get("accounts") ?? "").trim().slice(0, 9),
   };
   const errors: Record<string, string> = {};
-  const seconds = (name: keyof SessionsForm): number => {
+  const seconds = (name: "idle" | "absolute"): number => {
     const { min, max } = SESSION_LIFETIME_BOUNDS[name];
     const value = /^\d{1,9}$/.test(form[name]) ? Number(form[name]) * 60 : Number.NaN;
     if (!(value >= min && value <= max)) {
@@ -107,7 +118,13 @@ function readSessionsForm(
   if (errors["idle"] === undefined && errors["absolute"] === undefined && absoluteSeconds < idleSeconds) {
     errors["absolute"] = t("settings.sessionShorterThanIdle");
   }
-  return Object.keys(errors).length > 0 ? { form, errors } : { lifetimes: { idleSeconds, absoluteSeconds } };
+  const accountLimit = /^\d{1,2}$/.test(form.accounts) ? Number(form.accounts) : Number.NaN;
+  if (!(accountLimit >= 1 && accountLimit <= MAX_ACCOUNTS)) {
+    errors["accounts"] = t("settings.accountLimitInvalid", { max: MAX_ACCOUNTS });
+  }
+  return Object.keys(errors).length > 0
+    ? { form, errors }
+    : { settings: { idleSeconds, absoluteSeconds, accountLimit } };
 }
 
 /** What the mail form shows: the saved settings, or what was sent back with its errors. */
@@ -415,6 +432,7 @@ async function sessionsArea(context: Context, state: PageState): Promise<Html> {
   const sessions = state.sessions ?? {
     idle: minutes(lifetimes.idleSeconds),
     absolute: minutes(lifetimes.absoluteSeconds),
+    accounts: String(await accountLimit(context.services.store)),
   };
   return html`
     <form class="settings-form" method="post" action="/admin/settings/sessions" novalidate>
@@ -444,6 +462,16 @@ async function sessionsArea(context: Context, state: PageState): Promise<Html> {
               hint: t("settings.sessionAbsoluteHint"),
               error: errors["absolute"],
               maxLength: 9,
+            })}
+            ${field({
+              name: "accounts",
+              label: t("settings.accountLimit"),
+              type: "number",
+              autocomplete: "off",
+              value: sessions.accounts,
+              hint: t("settings.accountLimitHint"),
+              error: errors["accounts"],
+              maxLength: 2,
             })}
           </div>
         `,
@@ -921,14 +949,19 @@ export const settingsRoutes: readonly AppRoute[] = [
           status: 400,
         });
       }
-      const { lifetimes } = read;
-      const saved = await sessionLifetimes(store);
-      if (saved.idleSeconds !== lifetimes.idleSeconds || saved.absoluteSeconds !== lifetimes.absoluteSeconds) {
-        // A shorter lifetime ends the open sessions past it at their next request: see `isSessionLive`.
+      const { settings } = read;
+      const saved = { ...(await sessionLifetimes(store)), accountLimit: await accountLimit(store) };
+      if (
+        saved.idleSeconds !== settings.idleSeconds ||
+        saved.absoluteSeconds !== settings.absoluteSeconds ||
+        saved.accountLimit !== settings.accountLimit
+      ) {
+        // A shorter lifetime ends the open sessions past it at their next request: see `isSessionLive`. A lower
+        // limit applies at the next sign-in: a browser past it keeps its accounts until they sign out.
         await store.settings.set(
           SESSION_SETTING,
-          lifetimes,
-          auditBy(context, "settings.updated", { type: "settings", id: SESSION_SETTING }, { ...lifetimes }),
+          settings,
+          auditBy(context, "settings.updated", { type: "settings", id: SESSION_SETTING }, { ...settings }),
         );
       }
       return redirect("/admin/settings/sessions?done=sessionsSaved#settings-sessions");

@@ -1,3 +1,4 @@
+import { accountPath } from "../accounts";
 import { SECTIONS, type Section } from "../admin/sections";
 import { DEFAULT_NAME } from "../branding";
 import { contentSecurityPolicy } from "../security-headers";
@@ -9,6 +10,7 @@ import { FAVICON_PATH } from "../web/styles.generated";
 import { accentPath, logoPath } from "./branding";
 import { csrfField } from "./forms";
 import { error as errorIllustration, expired, forbidden, notFound } from "./illustrations";
+import { menu, type MenuItem } from "./ui";
 
 /** Where a page sits in the sidebar: the account, or a dashboard section. */
 export type Place = "account" | Section["key"];
@@ -196,6 +198,53 @@ const SECTION_ICONS: Readonly<Record<Section["key"], string>> = {
   settings: "ic-phosphor-gear-six",
 };
 
+/**
+ * The account switcher: every account signed in in this browser, each opening this page as that account, then a way
+ * to sign in to one more, and, with two or more, to sign out of all of them.
+ */
+function accountSwitcher(context: Context): Html {
+  const { t, accounts, position, request, url } = context;
+  // The same page as another account; a form's result has no page of its own to open, so the account's home.
+  const here = request.method === "GET" ? `${url.pathname}${url.search}` : "/";
+  const items: MenuItem[] = accounts.map(({ user }, index) => ({
+    kind: "account",
+    href: accountPath(index, here),
+    avatar: avatar(user.id, user.name || user.email, "xs"),
+    label: user.name || user.email,
+    detail: user.name === "" ? undefined : user.email,
+    isCurrent: index === position,
+  }));
+  items.push(
+    { kind: "separator" },
+    {
+      kind: "link",
+      href: `/login?add=1&next=${encodeURIComponent(here)}`,
+      label: t("common.useAnotherAccount"),
+      icon: "ic-phosphor-user-plus",
+    },
+  );
+  if (accounts.length > 1) {
+    items.push({
+      kind: "post",
+      action: "/signout",
+      fields: { all: "1" },
+      label: t("common.signOutAll"),
+      icon: "ic-phosphor-sign-out",
+    });
+  }
+  return menu(context, {
+    id: "account-switcher",
+    label: t("common.switchAccount"),
+    triggerClass: "btn secondary ghost icon account-switch",
+    trigger: html`
+      <i class="ic-phosphor-caret-up-down" aria-hidden="true"></i>
+      <span class="visually-hidden">${t("common.switchAccount")}</span>
+    `,
+    align: "start",
+    items,
+  });
+}
+
 function accountControls(context: Context, isCurrent: boolean, hasNav: boolean): Html {
   const { t, signedIn } = context;
   if (signedIn === undefined) {
@@ -234,6 +283,7 @@ function accountControls(context: Context, isCurrent: boolean, hasNav: boolean):
           }
         </span>
       </a>
+      ${accountSwitcher(context)}
       <form method="post" action="/signout">
         ${csrfField(context)}
         <button

@@ -2,6 +2,7 @@ import type { AuthorizationDenial, AuthorizationGrant } from "@codenhub/oidc/pro
 import { object, searchParams, string } from "@codenhub/validation";
 import { randomId, type App } from "@symbolon/core";
 
+import type { Account } from "../accounts";
 import type { Translate } from "../i18n";
 import { createFlow, deleteFlow, findFlow, FLOW_SECONDS, saveFlow, type AuthorizeFlow } from "../oidc/flows";
 import { mayUseApp } from "../oidc/provider";
@@ -20,6 +21,13 @@ const consentForm = searchParams(
   object({
     flow: string({ max: 128 }),
     decision: string({ max: 16 }),
+  }),
+);
+
+const chooseForm = searchParams(
+  object({
+    flow: string({ max: 128 }),
+    session: string({ max: 128 }),
   }),
 );
 
@@ -67,8 +75,47 @@ async function finish(
   return result.ok ? result.value : expired(context);
 }
 
+/** The account the flow goes on as, a choice still to make, or a sign-in still to happen. */
+type AccountPick = { readonly account: Account } | "choose" | "sign_in";
+
 /**
- * Takes a flow as far as it can go: to the login page, the consent page, or the app.
+ * Which of the browser's accounts a flow goes on as (docs/architecture.md, "Several accounts"): the one it already
+ * chose, unless the app asks the user to choose; the one a hint names; or the only one. A hint naming none asks
+ * for a sign-in as that user, and two or more accounts with no hint ask the user to choose.
+ */
+function pickAccount(context: Context, flow: AuthorizeFlow): AccountPick {
+  const { accounts } = context;
+  const { interaction } = flow;
+  const chosen = accounts.find(({ session }) => session.id === flow.chosenSession);
+  if (chosen !== undefined) {
+    return { account: chosen };
+  }
+  if (interaction.prompt.includes("select_account")) {
+    return accounts.length === 0 ? "sign_in" : "choose";
+  }
+  const subject = interaction.idTokenHint?.subject;
+  const email = interaction.loginHint?.trim().toLowerCase();
+  if (subject !== undefined || (email !== undefined && email !== "")) {
+    const hinted = accounts.find(({ user }) => user.id === subject || user.email === email);
+    return hinted === undefined ? "sign_in" : { account: hinted };
+  }
+  const [only, second] = accounts;
+  return only === undefined ? "sign_in" : second === undefined ? { account: only } : "choose";
+}
+
+/**
+ * The account a flow chose, for the pages after the choice.
+ *
+ * @param context - The request.
+ * @param flow - The flow.
+ * @returns The account, while the browser still holds it.
+ */
+function chosenAccount(context: Context, flow: AuthorizeFlow): Account | undefined {
+  return context.accounts.find(({ session }) => session.id === flow.chosenSession);
+}
+
+/**
+ * Takes a flow as far as it can go: to the login page, the account chooser, the consent page, or the app.
  *
  * @param context - The request.
  * @param found - The flow.
@@ -77,8 +124,19 @@ async function finish(
 async function proceed(context: Context, found: Found): Promise<Response> {
   const { flow } = found;
   const { interaction } = flow;
-  const { signedIn } = context;
   const silent = isSilent(flow);
+  const picked = pickAccount(context, flow);
+  if (picked === "choose") {
+    // OpenID Connect Core §3.1.2.6: the user must choose, which `prompt=none` forbids.
+    return silent
+      ? finish(context, found, { error: "account_selection_required" })
+      : redirect(`/authorize/choose?flow=${found.id}`);
+  }
+  const signedIn = picked === "sign_in" ? undefined : picked.account;
+  if (signedIn !== undefined && flow.chosenSession !== signedIn.session.id) {
+    // Every later step, and the pages it shows, go on as this account.
+    await saveFlow(context, found.id, { ...flow, chosenSession: signedIn.session.id }, found.expiresAt);
+  }
 
   // OpenID Connect Core §3.1.2.1: `prompt=login` and `max_age` ask for a sign-in during this request, or a recent one.
   // A sign-in during this flow satisfies both, whatever the clock of the instance that recorded it said.
@@ -126,6 +184,56 @@ async function proceed(context: Context, found: Found): Promise<Response> {
     scopes: interaction.scopes,
     ...(session.amr.length > 0 ? { amr: session.amr } : {}),
     sessionId: session.id,
+  });
+}
+
+/** The account chooser, shown when two or more accounts are signed in, or when the app asked the user to choose. */
+async function choosePage(context: Context, found: Found): Promise<Response> {
+  const { t } = context;
+  const app = await context.services.store.apps.find(found.flow.interaction.clientId);
+  return page(context, {
+    title: t("authorize.chooseTitle"),
+    description: t("authorize.chooseFor", { app: app?.name ?? found.flow.interaction.clientId }),
+    lead: tile("ic-phosphor-users", "accent"),
+    isFocused: true,
+    hasSignOut: false,
+    formTargets: [found.flow.interaction.redirectUri],
+    body: html`
+      <ul class="account-choices">
+        ${context.accounts.map(
+          ({ session, user }) => html`
+            <li>
+              <form method="post" action="/authorize/choose">
+                ${csrfField(context)}
+                <input type="hidden" name="flow" value="${found.id}" />
+                <input type="hidden" name="session" value="${session.id}" />
+                <button class="account-choice" type="submit">
+                  ${avatar(user.id, user.name || user.email)}
+                  <span class="consent-account-text">
+                    ${
+                      user.name !== "" &&
+                      html`
+                        <span class="consent-account-name">${user.name}</span>
+                      `
+                    }
+                    <span class="consent-account-email">${user.email}</span>
+                  </span>
+                  <i class="ic-phosphor-caret-right" aria-hidden="true"></i>
+                </button>
+              </form>
+            </li>
+          `,
+        )}
+        <li>
+          <a class="account-choice" href="${`/login?flow=${found.id}&add=1`}">
+            <span class="avatar account-choice-add" aria-hidden="true"><i class="ic-phosphor-plus"></i></span>
+            <span class="consent-account-text">
+              <span class="consent-account-name">${t("common.useAnotherAccount")}</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    `,
   });
 }
 
@@ -198,12 +306,10 @@ export function describeScope(context: Context, scope: string): { readonly icon:
     : { icon: SCOPE_ICONS[known], text: context.t(`scope.${known}`) };
 }
 
-function consentPage(context: Context, found: Found, app: App): Response {
+function consentPage(context: Context, found: Found, app: App, user: Account["user"]): Response {
   const { t } = context;
   const { interaction } = found.flow;
   const scopes = interaction.scopes.map((scope) => describeScope(context, scope));
-  // `consentPage` is reached only signed in.
-  const user = context.signedIn?.user;
   return page(context, {
     title: t("authorize.title", { app: app.name }),
     // The app, a link drawing itself between, and the instance whose account it asks for.
@@ -223,24 +329,19 @@ function consentPage(context: Context, found: Found, app: App): Response {
     hasSignOut: false,
     formTargets: [interaction.redirectUri],
     body: html`
-      ${
-        user !== undefined &&
-        html`
-          <div class="consent-account">
-            ${avatar(user.id, user.name || user.email)}
-            <span class="consent-account-text">
-              ${
-                user.name !== "" &&
-                html`
-                  <span class="consent-account-name">${user.name}</span>
-                `
-              }
-              <span class="consent-account-email">${user.email}</span>
-            </span>
-            <a class="consent-account-switch" href="/login?flow=${found.id}">${t("authorize.notYou")}</a>
-          </div>
-        `
-      }
+      <div class="consent-account">
+        ${avatar(user.id, user.name || user.email)}
+        <span class="consent-account-text">
+          ${
+            user.name !== "" &&
+            html`
+              <span class="consent-account-name">${user.name}</span>
+            `
+          }
+          <span class="consent-account-email">${user.email}</span>
+        </span>
+        <a class="consent-account-switch" href="/authorize/choose?flow=${found.id}">${t("authorize.notYou")}</a>
+      </div>
       <div class="stack tight">
         <p class="text-label">${t("authorize.wants")}</p>
         <ul class="scopes">
@@ -306,7 +407,8 @@ export async function loginFlow(
 }
 
 /**
- * Records that a sign-in happened during a flow, which satisfies its `prompt=login`.
+ * Records that a sign-in happened during a flow, which satisfies its `prompt=login`, and that the flow goes on as
+ * the account that signed in.
  *
  * @param context - The request.
  * @param id - The flow.
@@ -315,7 +417,12 @@ export async function loginFlow(
 export async function signedInDuringFlow(context: Context, id: string, sessionId: string): Promise<void> {
   const found = await findAuthorizeFlow(context, id);
   if (found !== undefined) {
-    await saveFlow(context, id, { ...found.flow, signedInSession: sessionId }, found.expiresAt);
+    await saveFlow(
+      context,
+      id,
+      { ...found.flow, signedInSession: sessionId, chosenSession: sessionId },
+      found.expiresAt,
+    );
   }
 }
 
@@ -341,11 +448,43 @@ export const authorizeRoutes: readonly AppRoute[] = [
   },
   {
     method: "GET",
+    path: "/authorize/choose",
+    access: "public",
+    async handle(context) {
+      const found = await findAuthorizeFlow(context, context.url.searchParams.get("flow"));
+      if (found === undefined) {
+        return expired(context);
+      }
+      return context.accounts.length === 0 ? redirect(`/login?flow=${found.id}`) : choosePage(context, found);
+    },
+  },
+  {
+    method: "POST",
+    path: "/authorize/choose",
+    access: "public",
+    async handle(context) {
+      const parsed = chooseForm(context.form);
+      const found = parsed.ok ? await findAuthorizeFlow(context, parsed.value.flow) : undefined;
+      // Only an account this browser holds: a session id from elsewhere chooses nothing.
+      const account = context.accounts.find(({ session }) => parsed.ok && session.id === parsed.value.session);
+      if (found === undefined) {
+        return expired(context);
+      }
+      if (account === undefined) {
+        return choosePage(context, found);
+      }
+      const flow: AuthorizeFlow = { ...found.flow, chosenSession: account.session.id };
+      await saveFlow(context, found.id, flow, found.expiresAt);
+      return proceed(context, { ...found, flow });
+    },
+  },
+  {
+    method: "GET",
     path: "/consent",
     access: "signed-in",
     async handle(context) {
       const found = await findAuthorizeFlow(context, context.url.searchParams.get("flow"));
-      const user = context.signedIn?.user;
+      const user = found === undefined ? undefined : chosenAccount(context, found.flow)?.user;
       if (found === undefined || user === undefined) {
         return expired(context);
       }
@@ -353,7 +492,7 @@ export const authorizeRoutes: readonly AppRoute[] = [
       if (app === undefined) {
         return finish(context, found, { error: "access_denied" });
       }
-      return consentPage(context, found, app);
+      return consentPage(context, found, app, user);
     },
   },
   {
@@ -363,7 +502,7 @@ export const authorizeRoutes: readonly AppRoute[] = [
     async handle(context) {
       const parsed = consentForm(context.form);
       const found = parsed.ok ? await findAuthorizeFlow(context, parsed.value.flow) : undefined;
-      const user = context.signedIn?.user;
+      const user = found === undefined ? undefined : chosenAccount(context, found.flow)?.user;
       if (!parsed.ok || found === undefined || user === undefined) {
         return expired(context);
       }

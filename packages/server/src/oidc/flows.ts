@@ -9,6 +9,11 @@ export interface AuthorizeFlow {
   readonly interaction: AuthorizationInteraction;
   /** The session a sign-in during this flow started or renewed, which satisfies `prompt=login`. */
   readonly signedInSession?: string | undefined;
+  /**
+   * The session of the account the flow goes on as, of those signed in in the browser: chosen on the account
+   * chooser, picked by a hint, or started by a sign-in during the flow. Every later step applies to it.
+   */
+  readonly chosenSession?: string | undefined;
   /** Whether the user answered the consent page during this flow, which satisfies `prompt=consent`. */
   readonly hasConsented?: boolean | undefined;
 }

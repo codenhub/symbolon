@@ -109,6 +109,20 @@ async function logIn(browser: Browser, page: Response, email = "member@example.c
   );
 }
 
+/** Signs one more account in to a browser that holds some, through "Use another account". */
+async function addAccount(browser: Browser, email: string): Promise<void> {
+  const form = await browser.get("/login?add=1");
+  const response = await browser.post("/login", { csrf: csrfOf(await form.text()), email, password: PASSWORD });
+  expect(response.status).toBe(303);
+}
+
+/** Chooses an account on the chooser, by its session. */
+async function choose(browser: Browser, page: Response, session: string): Promise<Response> {
+  const text = await page.text();
+  const flow = /name="flow" value="([^"]+)"/.exec(text)?.[1] ?? "";
+  return follow(browser, await browser.post("/authorize/choose", { csrf: csrfOf(text), flow, session }));
+}
+
 /** Answers a consent page. */
 async function answer(browser: Browser, page: Response, decision: "allow" | "deny"): Promise<Response> {
   const text = await page.text();
@@ -213,8 +227,8 @@ describe("authorization", () => {
     expect(consentText).toContain("Allow Notes to use your account?");
     expect(consentText).toContain("See your email address");
     expect(consentText).toContain("notes.example");
-    // "Not you?" signs in again within the same flow, as someone else.
-    expect(consentText).toMatch(/href="\/login\?flow=[\w-]+">Not you\?<\/a>/);
+    // "Not you?" chooses another account, or signs in to one more, within the same flow.
+    expect(consentText).toMatch(/href="\/authorize\/choose\?flow=[\w-]+">Not you\?<\/a>/);
     expect(consent.headers.get("Content-Security-Policy")).toContain("form-action 'self' https://notes.example;");
     const params = atApp(await answer(browser, consent, "allow"));
 
@@ -383,7 +397,7 @@ describe("authorization", () => {
     expect(atApp(tooOldSilent).get("error")).toBe("login_required");
   });
 
-  it("shouldRefuseAnIdTokenHintForAnotherUser", async () => {
+  it("shouldAskForASignInAsTheUserAnIdTokenHintNamesAndRefuseAnotherOne", async () => {
     const app = await instance();
     await addUser(app);
     await addUser(app, { email: "other@example.com" });
@@ -397,8 +411,28 @@ describe("authorization", () => {
     const forOther = await follow(other, await other.get((await request({ id_token_hint: memberToken })).url));
     const forMember = await follow(member, await member.get((await request({ id_token_hint: memberToken })).url));
 
-    expect(atApp(forOther).get("error")).toBe("login_required");
+    // The browser holds no account the hint names, so it is asked to sign in, and a sign-in as someone else is
+    // refused.
+    expect(await forOther.clone().text()).toContain('action="/login"');
+    expect(atApp(await logIn(other, forOther, "other@example.com")).get("error")).toBe("login_required");
     expect(atApp(forMember).get("code")).not.toBeNull();
+  });
+
+  it("shouldGoOnAsTheAccountAnIdTokenHintNamesAmongSeveral", async () => {
+    const app = await instance();
+    const member = await addUser(app);
+    await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    const memberToken = (await signInToApp(app, browser)).id_token;
+    await addAccount(browser, "other@example.com");
+
+    const { url, verifier } = await request({ id_token_hint: memberToken });
+    const params = atApp(await follow(browser, await browser.get(url)));
+
+    const tokens = (await (await exchange(app, params.get("code") ?? "", verifier)).json()) as Tokens;
+    expect((await verifyIdToken(app, tokens.id_token))["sub"]).toBe(member.id);
   });
 
   it("shouldReportWhenTheUserSignedInNotWhenTheAppAsked", async () => {
@@ -613,6 +647,105 @@ describe("authorization", () => {
     const expiries = saved.mock.calls.map(([, record]) => record.expiresAt);
     expect(expiries).toHaveLength(3);
     expect(expiries[2]).toBe(expiries[0]);
+  });
+});
+
+describe("several accounts", () => {
+  it("shouldAskWhichAccountWithTwoAndSignInToTheAppAsTheOneChosen", async () => {
+    const app = await instance();
+    const first = await addUser(app);
+    const second = await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    await addAccount(browser, "other@example.com");
+
+    const { url, verifier } = await request();
+    const chooser = await follow(browser, await browser.get(url));
+    const text = await chooser.clone().text();
+
+    expect(text).toContain("Choose an account");
+    expect(text).toContain("member@example.com");
+    expect(text).toContain("other@example.com");
+    expect(text).toMatch(/href="\/login\?flow=[\w-]+&amp;add=1"/);
+    const sessions = await app.store.sessions.listForUser(second.id);
+    const params = atApp(await choose(browser, chooser, sessions[0]?.id ?? ""));
+    const tokens = (await (await exchange(app, params.get("code") ?? "", verifier)).json()) as Tokens;
+    const idToken = await verifyIdToken(app, tokens.id_token);
+    expect(idToken["sub"]).toBe(second.id);
+    expect(idToken["sid"]).toBe(sessions[0]?.id);
+    // Both accounts stay signed in.
+    expect(await app.store.sessions.listForUser(first.id)).toHaveLength(1);
+  });
+
+  it("shouldAnswerPromptNoneWithAccountSelectionRequiredForTwoAccountsAndNoHint", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    await addAccount(browser, "other@example.com");
+
+    const silent = await follow(browser, await browser.get((await request({ prompt: "none" })).url));
+    const hinted = await follow(
+      browser,
+      await browser.get((await request({ prompt: "none", login_hint: "Other@Example.com" })).url),
+    );
+    const unknown = await follow(
+      browser,
+      await browser.get((await request({ prompt: "none", login_hint: "nobody@example.com" })).url),
+    );
+
+    expect(atApp(silent).get("error")).toBe("account_selection_required");
+    expect(atApp(hinted).get("code")).not.toBeNull();
+    expect(atApp(unknown).get("error")).toBe("login_required");
+  });
+
+  it("shouldShowTheChooserForSelectAccountEvenWithOneAccount", async () => {
+    const app = await instance();
+    await addUser(app);
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+
+    const chooser = await follow(browser, await browser.get((await request({ prompt: "select_account" })).url));
+
+    expect(await chooser.text()).toContain("Choose an account");
+  });
+
+  it("shouldRefuseToChooseAnAccountTheBrowserDoesNotHold", async () => {
+    const app = await instance();
+    await addUser(app);
+    const stranger = await addUser(app, { email: "other@example.com" });
+    await addApp(app, { isFirstParty: true });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    const elsewhere = new Browser(app.handler);
+    await signIn(elsewhere, "other@example.com");
+    const [theirs] = await app.store.sessions.listForUser(stranger.id);
+
+    const chooser = await follow(browser, await browser.get((await request({ prompt: "select_account" })).url));
+    const response = await choose(browser, chooser, theirs?.id ?? "");
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Choose an account");
+  });
+
+  it("shouldSignOutTheAccountThePageActsAsAndKeepTheOther", async () => {
+    const app = await instance();
+    const first = await addUser(app);
+    const second = await addUser(app, { email: "other@example.com" });
+    const browser = new Browser(app.handler);
+    await signIn(browser, "member@example.com");
+    await addAccount(browser, "other@example.com");
+
+    const response = await browser.submit("/u/1/", {}, "/u/1/signout");
+
+    expect(response.headers.get("Location")).toBe("/");
+    expect(await app.store.sessions.listForUser(second.id)).toHaveLength(0);
+    expect(await app.store.sessions.listForUser(first.id)).toHaveLength(1);
+    expect(await (await browser.get("/")).text()).toContain("member@example.com");
   });
 });
 

@@ -1,16 +1,15 @@
 import { object, optional, searchParams, string } from "@codenhub/validation";
 import { MAX_PASSWORD_LENGTH, randomId, sha256, type User } from "@symbolon/core";
 
+import { accountLimit, accountPath, setAccounts } from "../accounts";
 import { rememberBrowser } from "../devices";
 import { beginSignIn } from "../limits";
 import { mailSettings } from "../mail";
 import { isMfaLocked, isMfaRequired } from "../mfa";
 import { createFlow } from "../oidc/flows";
-import { endSession } from "../oidc/logout";
 import { registrationMode } from "../registration";
 import { renewSession, startSession } from "../sessions";
 import type { AppRoute, Context } from "../web/context";
-import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { localPath, redirect } from "../web/responses";
 import { loginFlow, signedInDuringFlow } from "./authorize";
@@ -36,30 +35,51 @@ type LoginFlow = Awaited<ReturnType<typeof loginFlow>>;
 export const SIGN_IN_SECONDS = 600;
 
 /**
- * Signs a user in once every factor is proved: renews the session when it is already theirs, so the apps holding
- * its id keep it, or ends another user's session and starts one, under a fresh cookie value either way.
+ * Whether this browser can take one more account: it is under the instance's limit, or already holds the account
+ * that signs in, whose session a sign-in renews.
+ *
+ * @param context - The request.
+ * @param email - The address signing in.
+ * @returns Whether the sign-in may go on.
+ */
+export async function hasRoomFor(context: Context, email: string): Promise<boolean> {
+  return (
+    context.accounts.some((account) => account.user.email === email) ||
+    context.accounts.length < (await accountLimit(context.services.store))
+  );
+}
+
+/**
+ * Signs a user in once every factor is proved, alongside the accounts already signed in in this browser: renews
+ * the user's session when the browser holds one, so the apps holding its id keep it, or starts one at the end of
+ * the list, under a fresh cookie value either way. Ends no other account's session.
  *
  * @param context - The request.
  * @param user - Who proved who they are.
  * @param amr - How, as RFC 8176 values.
  * @param authorizeFlow - The authorization flow the sign-in is for, if any.
+ * @returns The account's position in the browser, or `"full"` when the browser holds as many accounts as the
+ *   instance allows and this is not one of them.
  */
 export async function signInAs(
   context: Context,
   user: User,
   amr: readonly string[],
   authorizeFlow: string | undefined,
-): Promise<void> {
+): Promise<number | "full"> {
   const { store } = context.services;
-  // Every sign-in gets a fresh cookie value, so a value planted before it is worth nothing after. The same
-  // user keeps their session, and the `sid` apps hold; another user's session ends, and its apps are told.
-  const { signedIn } = context;
+  // Every sign-in gets a fresh cookie value, so a value planted before it is worth nothing after. The same user
+  // keeps their session, and the `sid` apps hold.
+  const accounts = [...context.accounts];
+  let position = accounts.findIndex((account) => account.user.id === user.id);
+  const existing = accounts[position];
   let started;
-  if (signedIn !== undefined && signedIn.user.id === user.id) {
-    started = await renewSession(store, signedIn.session, amr, context.now, context.ip);
+  if (existing !== undefined) {
+    started = await renewSession(store, existing.session, amr, context.now, context.ip);
+    accounts[position] = { ...existing, ...started };
   } else {
-    if (signedIn !== undefined) {
-      await endSession(context, signedIn, "user.signed_out");
+    if (accounts.length >= (await accountLimit(store))) {
+      return "full";
     }
     started = await startSession(
       store,
@@ -69,24 +89,41 @@ export async function signInAs(
       { ip: context.ip, userAgent: context.request.headers.get("User-Agent") },
       { action: "user.signed_in" },
     );
+    position = accounts.push({ ...started, user }) - 1;
   }
-  const { session, token } = started;
-  context.cookies.push(cookieHeader(SESSION_COOKIE, token, session.expiresAt - context.now));
+  setAccounts(context, accounts);
   await rememberBrowser(context, user.email);
   if (authorizeFlow !== undefined) {
-    await signedInDuringFlow(context, authorizeFlow, session.id);
+    await signedInDuringFlow(context, authorizeFlow, started.session.id);
   }
+  return position;
 }
 
 /**
- * Where a sign-in goes once done: back to the authorization flow it is for, or to `next`.
+ * Where a sign-in goes once done: back to the authorization flow it is for, or to `next` as the account that
+ * signed in.
  *
  * @param next - A local path.
  * @param authorizeFlow - The authorization flow, if any.
+ * @param position - The account's position in the browser.
  * @returns The path.
  */
-export function afterSignIn(next: string, authorizeFlow: string | undefined): string {
-  return authorizeFlow === undefined ? next : `/authorize/continue?flow=${authorizeFlow}`;
+export function afterSignIn(next: string, authorizeFlow: string | undefined, position: number): string {
+  return authorizeFlow === undefined ? accountPath(position, next) : `/authorize/continue?flow=${authorizeFlow}`;
+}
+
+/**
+ * The page a sign-in gets when the browser already holds as many accounts as the instance allows.
+ *
+ * @param context - The request.
+ * @returns The page, asking to sign out of one first.
+ */
+export async function accountsFullPage(context: Context): Promise<Response> {
+  return loginPage(context, {
+    next: "/",
+    alert: context.t("login.accountsFull", { limit: await accountLimit(context.services.store) }),
+    status: 409,
+  });
 }
 
 async function loginPage(
@@ -199,7 +236,8 @@ export const loginRoutes: readonly AppRoute[] = [
       const flow = await loginFlow(context, context.url.searchParams.get("flow"));
       if (flow === undefined) {
         const { signedIn } = context;
-        if (signedIn === undefined) {
+        // "Use another account" signs in one more, whoever is signed in.
+        if (signedIn === undefined || context.url.searchParams.get("add") === "1") {
           return loginPage(context, { next, isSignedOut: context.url.searchParams.get("done") === "signedOut" });
         }
         // A page that needs a recent sign-in sent the user here to confirm their password.
@@ -207,10 +245,14 @@ export const loginRoutes: readonly AppRoute[] = [
           ? loginPage(context, { email: signedIn.user.email, next, isReauth: true })
           : redirect(next);
       }
-      // A flow sends a signed-in user here to sign in again, as the same user unless they choose otherwise.
+      // A flow sends a signed-in user here to sign in again, as the account it chose unless they choose otherwise;
+      // "Use another account" signs in one more.
       const hint = flow.flow.interaction.loginHint;
+      const chosen = context.accounts.find(({ session }) => session.id === flow.flow.chosenSession);
       const email =
-        context.signedIn?.user.email ?? (hint !== undefined && hint.length <= MAX_EMAIL_LENGTH ? hint : undefined);
+        context.url.searchParams.get("add") === "1"
+          ? undefined
+          : (chosen?.user.email ?? (hint !== undefined && hint.length <= MAX_EMAIL_LENGTH ? hint : undefined));
       return loginPage(context, { email, next, flow });
     },
   },
@@ -229,6 +271,10 @@ export const loginRoutes: readonly AppRoute[] = [
         return loginPage(context, { next, flow, alert: t("login.failed"), status: 400 });
       }
       const { email, password } = parsed.value;
+      // Said before the password is checked, from what the browser holds: it reveals nothing about the account.
+      if (!(await hasRoomFor(context, email))) {
+        return accountsFullPage(context);
+      }
       // Refused before the password is checked, the same whether or not the address has an account (invariant 3).
       const attempt = await beginSignIn(context, email);
       if (attempt === undefined) {
@@ -296,8 +342,8 @@ export const loginRoutes: readonly AppRoute[] = [
         );
         return redirect(`/login/${stage === "verify" ? "code" : "setup"}?sign_in=${signIn}`);
       }
-      await signInAs(context, user, ["pwd"], flow?.id);
-      return redirect(afterSignIn(next, flow?.id));
+      const position = await signInAs(context, user, ["pwd"], flow?.id);
+      return position === "full" ? accountsFullPage(context) : redirect(afterSignIn(next, flow?.id, position));
     },
   },
 ];

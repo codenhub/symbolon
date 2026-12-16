@@ -1,7 +1,7 @@
+import { forgetAccounts, type Account } from "../accounts";
 import { createFlow, deleteFlow, findFlow, FLOW_SECONDS } from "../oidc/flows";
 import { endSession } from "../oidc/logout";
 import type { AppRoute, Context } from "../web/context";
-import { cookieHeader, SESSION_COOKIE } from "../web/cookies";
 import { html } from "../web/html";
 import { redirect, repeatAsGet } from "../web/responses";
 import { csrfField } from "./forms";
@@ -12,7 +12,7 @@ import { tile } from "./ui";
 function signedOutPage(context: Context): Response {
   const { t } = context;
   return page(
-    { ...context, signedIn: undefined },
+    { ...context, signedIn: undefined, accounts: [] },
     {
       title: t("logout.signedOutTitle"),
       illustration: signedOut(),
@@ -29,12 +29,13 @@ function signedOutPage(context: Context): Response {
   );
 }
 
-/** Ends the request's session, if any, and has the browser forget its cookie. */
-async function signOut(context: Context): Promise<void> {
-  if (context.signedIn !== undefined) {
-    await endSession(context, context.signedIn, "user.signed_out");
-  }
-  context.cookies.push(cookieHeader(SESSION_COOKIE, "", 0));
+/** Ends some of the browser's accounts' sessions, telling their apps, and has the browser forget them. */
+async function signOut(context: Context, accounts: readonly Account[]): Promise<void> {
+  await Promise.all(accounts.map((account) => endSession(context, account, "user.signed_out")));
+  forgetAccounts(
+    context,
+    accounts.map(({ session }) => session.id),
+  );
 }
 
 /** Answers an app's logout request (RP-Initiated Logout 1.0). */
@@ -46,17 +47,20 @@ async function rpLogout(context: Context): Promise<Response> {
     return errorPage(context, 400, t("logout.invalid"), t("error.linkTitle"));
   }
   const ending = result.value;
-  const { signedIn } = context;
-  if (signedIn === undefined) {
+  const { accounts } = context;
+  if (accounts.length === 0) {
     return ending.redirect ?? signedOutPage(context);
   }
-  // An ID token of this user and session, which the app holds, shows the request comes from an app the user
-  // signed in to. Without one, any site could sign the user out, so the user confirms.
-  const isHinted =
-    ending.subject === signedIn.user.id && (ending.sessionId === undefined || ending.sessionId === signedIn.session.id);
-  if (isHinted) {
-    await signOut(context);
-    return ending.redirect ?? signedOutPage(context);
+  // An ID token of a user and session signed in here, which the app holds, shows the request comes from an app
+  // that user signed in to: that account alone signs out. Without one, any site could sign the user out, so the
+  // user confirms, for every account, since the request names none of them.
+  const hinted = accounts.find(
+    ({ session, user }) =>
+      ending.subject === user.id && (ending.sessionId === undefined || ending.sessionId === session.id),
+  );
+  if (hinted !== undefined) {
+    await signOut(context, [hinted]);
+    return ending.redirect ?? (accounts.length > 1 ? redirect("/u/0/") : signedOutPage(context));
   }
   const location = ending.redirect?.headers.get("Location") ?? undefined;
   const id = await createFlow(
@@ -73,18 +77,30 @@ async function rpLogout(context: Context): Promise<Response> {
     hasSignOut: false,
     formTargets: location === undefined ? undefined : [location],
     body: html`
-      <div class="consent-account">
-        ${avatar(signedIn.user.id, signedIn.user.name || signedIn.user.email)}
-        <span class="consent-account-text">
-          ${
-            signedIn.user.name !== "" &&
-            html`
-              <span class="consent-account-name">${signedIn.user.name}</span>
-            `
-          }
-          <span class="consent-account-email">${signedIn.user.email}</span>
-        </span>
-      </div>
+      ${
+        accounts.length > 1 &&
+        html`
+          <p class="text-body">${t("logout.confirmAll")}</p>
+        `
+      }
+      <ul class="account-choices">
+        ${accounts.map(
+          ({ user }) => html`
+            <li class="consent-account">
+              ${avatar(user.id, user.name || user.email)}
+              <span class="consent-account-text">
+                ${
+                  user.name !== "" &&
+                  html`
+                    <span class="consent-account-name">${user.name}</span>
+                  `
+                }
+                <span class="consent-account-email">${user.email}</span>
+              </span>
+            </li>
+          `,
+        )}
+      </ul>
       <form class="form-actions fill" method="post" action="/signout">
         ${csrfField(context)}
         <input type="hidden" name="flow" value="${id}" />
@@ -117,11 +133,16 @@ export const logoutRoutes: readonly AppRoute[] = [
       if (id !== null && found !== undefined) {
         await deleteFlow(context, id);
       }
-      await signOut(context);
+      // An app's logout the user confirmed, and the switcher's "sign out of all", end every account; the
+      // header's button ends the one its page acts as.
+      const isAll = found?.flow.kind === "logout" || context.form.get("all") === "1";
+      const { accounts, signedIn } = context;
+      const ending = isAll ? accounts : signedIn === undefined ? [] : [signedIn];
+      await signOut(context, ending);
       const location = found?.flow.kind === "logout" ? found.flow.location : undefined;
       if (location === undefined) {
-        // The sign-in page says the sign-out happened, which is all the flag does.
-        return redirect("/login?done=signedOut");
+        // The first account left, or the sign-in page, which says the sign-out happened: all the flag does.
+        return redirect(accounts.length > ending.length ? "/u/0/" : "/u/0/login?done=signedOut");
       }
       // The app's registered `post_logout_redirect_uri`, which the provider checked.
       return new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });
