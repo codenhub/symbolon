@@ -1,0 +1,9 @@
+{
+  // The Worker runs on workerd: no DOM and no Node.js, so reaching for `node:*` fails the typecheck.
+  "extends": "../../tsconfig.runtime-agnostic.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.worker.tsbuildinfo"
+  },
+  "include": ["worker/**/*.ts"],
+  "exclude": ["worker/**/*.test.ts"]
+}

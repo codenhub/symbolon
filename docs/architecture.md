@@ -20,7 +20,7 @@ This document records how the repository is put together and why; [the scope](sc
 | `packages/store-d1`       | `@symbolon/store-d1`       | The Cloudflare D1 adapter.                                                                                                       | any (D1 binding) |
 | `apps/node`               | `@symbolon/node`           | The Node.js entrypoint, the `node:http` bridge, and the Docker image.                                                            | Node.js          |
 | `apps/workers`            | `@symbolon/workers`        | The Workers entrypoint and the wrangler template.                                                                                | Workers          |
-| `apps/www`                | `@symbolon/www`            | The public website, as static files ([website](specs/website.md)).                                                               | browser          |
+| `apps/www`                | `@symbolon/www`            | The public website, as static files and a Worker for missing paths ([website](specs/website.md)).                                | browser, Workers |
 | `tests/e2e`               | `@symbolon/e2e`            | Playwright suites against a running instance.                                                                                    | Node.js          |
 | `deploy/`                 | —                          | Compose examples for operators.                                                                                                  | —                |
 | `assets/`, `scripts/`     | —                          | The brand files and the script that generates them ([brand](guidelines/brand.md#files)).                                         | Node.js          |
