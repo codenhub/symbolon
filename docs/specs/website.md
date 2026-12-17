@@ -38,7 +38,7 @@ The public website presents Symbolon to the people who choose an identity provid
 ## Delivery
 
 - **Static files.** Astro builds the pages to `apps/www/dist`; no code runs on a server. Cloudflare serves them as a Worker's static assets (`apps/www/wrangler.jsonc`), with each language's 404 page for a missing path. `pnpm --filter @symbolon/www run deploy` builds and deploys.
-- **Domain.** Not decided. `astro.config.ts` names `https://symbolon.coden.dev` for canonical and alternate links, and `wrangler.jsonc` has no route until the domain is chosen.
+- **Domain.** `https://symbolon.id`, which `astro.config.ts` names for canonical and alternate links and `wrangler.jsonc` binds as the Worker's custom domain. Documentation, when it exists, goes under `/docs` on the same domain.
 - **Without JavaScript.** Every page works without it. One script turns the sections that show one picture at a time into tabs, and another makes the footer's language select open the language chosen. Without them, every picture shows, one after the other, and the footer links to the other language.
 - **Accessibility.** A skip link, landmarks, the ARIA tabs pattern with arrow keys, alternative text for every screenshot in the page's language, and no motion when the device asks for less.
 

@@ -18,7 +18,7 @@ interface Props {
 
 const { locale, title, description, path } = Astro.props;
 const messages = messagesFor(locale);
-const site = Astro.site ?? new URL("https://symbolon.coden.dev");
+const site = Astro.site ?? new URL("https://symbolon.id");
 const canonical = path === undefined ? undefined : new URL(localizePath(path, locale), site).href;
 ---
 
