@@ -1,0 +1,16 @@
+---
+// The brand's graphic element: a run of meander steps, the squared S's right-angled turn repeated as one thin
+// line (docs/guidelines/brand.md, "Graphic element"). At most one per page, never behind text.
+const STEP = 24;
+const RISE = 8;
+const STEPS = 40;
+let path = `M0 ${RISE}`;
+for (let step = 0; step < STEPS; step++) {
+  const x = step * STEP;
+  path += ` H${x + STEP / 2} V0 H${x + STEP} V${RISE}`;
+}
+---
+
+<svg class="meander" viewBox={`0 -1 ${STEP * STEPS} ${RISE + 2}`} preserveAspectRatio="xMinYMid slice" aria-hidden="true">
+  <path d={path} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+</svg>

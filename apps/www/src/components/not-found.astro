@@ -1,0 +1,28 @@
+---
+// The page for an address the site does not have, in one language. The host serves it with status 404
+// (wrangler.jsonc, `not_found_handling`).
+import { messagesFor } from "../i18n";
+import { localizePath, type Locale } from "../i18n/locales";
+import Page from "../layouts/page.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const messages = messagesFor(locale);
+const t = messages.notFound;
+---
+
+<Page locale={locale} title={`${t.title} | Symbolon`} description={messages.meta.description}>
+  <section class="not-found">
+    <div class="container not-found-inner">
+      <p class="eyebrow">404</p>
+      <h1 class="display">{t.title}</h1>
+      <p class="lead">{t.text}</p>
+      <div class="actions">
+        <a class="button button-primary" href={localizePath("/", locale)}>{t.home}</a>
+      </div>
+    </div>
+  </section>
+</Page>

@@ -1,0 +1,64 @@
+---
+// The shell every page shares: the head, with each language's address, the header and the footer.
+import "../styles/site.css";
+
+import favicon from "../../../../assets/favicon/favicon.svg";
+import SiteFooter from "../components/site-footer.astro";
+import SiteHeader from "../components/site-header.astro";
+import { messagesFor } from "../i18n";
+import { DEFAULT_LOCALE, LOCALES, localizePath, type Locale } from "../i18n/locales";
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description: string;
+  /** The English page's path, such as `/`, for a page in every language. A 404 page has none. */
+  path?: string;
+}
+
+const { locale, title, description, path } = Astro.props;
+const messages = messagesFor(locale);
+const site = Astro.site ?? new URL("https://symbolon.id");
+const canonical = path === undefined ? undefined : new URL(localizePath(path, locale), site).href;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {path === undefined && <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href={favicon.src} type="image/svg+xml" />
+    {canonical !== undefined && <link rel="canonical" href={canonical} />}
+    {
+      path !== undefined &&
+        LOCALES.map((target) => (
+          <link rel="alternate" hreflang={target} href={new URL(localizePath(path, target), site).href} />
+        ))
+    }
+    {
+      path !== undefined && (
+        <link rel="alternate" hreflang="x-default" href={new URL(localizePath(path, DEFAULT_LOCALE), site).href} />
+      )
+    }
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Symbolon" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonical !== undefined && <meta property="og:url" content={canonical} />}
+    <meta property="og:locale" content={locale.replace("-", "_")} />
+  </head>
+  <body>
+    <a class="skip-link" href="#content">{messages.shell.skip}</a>
+    <SiteHeader locale={locale} />
+    <main id="content" tabindex="-1">
+      <slot />
+    </main>
+    <SiteFooter locale={locale} />
+  </body>
+</html>

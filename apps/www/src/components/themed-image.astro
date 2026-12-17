@@ -1,0 +1,22 @@
+---
+// One of the brand's SVG files, in its version for a light page, or for a dark one when the device asks for
+// dark. The files are the repository's own (assets/), never copies (docs/guidelines/brand.md, "Files").
+interface Props {
+  /** The artwork for a light page, which the brand's files call `-dark`. */
+  onLight: ImageMetadata;
+  /** The artwork for a dark page, `-light`. */
+  onDark: ImageMetadata;
+  alt: string;
+  width: number;
+  class?: string;
+  eager?: boolean;
+}
+
+const { onLight, onDark, alt, width, class: className, eager = true } = Astro.props;
+const height = Math.round((width * onLight.height) / onLight.width);
+---
+
+<picture class={className}>
+  <source srcset={onDark.src} media="(prefers-color-scheme: dark)" />
+  <img src={onLight.src} width={width} height={height} alt={alt} loading={eager ? "eager" : "lazy"} />
+</picture>

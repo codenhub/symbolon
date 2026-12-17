@@ -1,0 +1,127 @@
+---
+import logoOnDark from "../../../../assets/logo/logo-light.svg";
+import logoOnLight from "../../../../assets/logo/logo-dark.svg";
+import { messagesFor } from "../i18n";
+import { LOCALE_NAMES, LOCALES, localizePath, type Locale } from "../i18n/locales";
+import { LINKS } from "../lib/links";
+import ThemedImage from "./themed-image.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const messages = messagesFor(locale);
+const t = messages.footer;
+const home = localizePath("/", locale);
+const columns = [
+  {
+    title: t.product,
+    links: [
+      { href: `${home}#product`, label: messages.shell.product },
+      { href: `${home}#self-host`, label: messages.shell.selfHost },
+      { href: `${home}#developers`, label: messages.shell.developers },
+      { href: LINKS.roadmap, label: t.roadmap },
+    ],
+  },
+  {
+    title: t.docs,
+    links: [
+      { href: LINKS.operatorGuide, label: t.operatorGuide },
+      { href: LINKS.integrationGuide, label: t.integrationGuide },
+      { href: LINKS.conformance, label: t.conformance },
+      { href: LINKS.security, label: t.security },
+    ],
+  },
+  {
+    title: t.project,
+    links: [
+      { href: LINKS.repository, label: messages.shell.github },
+      { href: LINKS.releases, label: t.releases },
+      { href: LINKS.contributing, label: t.contributing },
+      { href: LINKS.license, label: t.license },
+    ],
+  },
+];
+---
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <ThemedImage onLight={logoOnLight} onDark={logoOnDark} alt="Symbolon" width={128} eager={false} />
+      <p class="footer-tagline">{t.tagline}</p>
+    </div>
+    {
+      columns.map((column) => (
+        <nav class="footer-column" aria-label={column.title}>
+          <h2 class="footer-heading">{column.title}</h2>
+          <ul>
+            {column.links.map((link) => (
+              <li>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))
+    }
+  </div>
+  <div class="container footer-legal">
+    <div class="footer-row">
+      <p>{t.legal}</p>
+      <div class="language">
+        <i class="ic-phosphor-globe" aria-hidden="true"></i>
+        <select aria-label={messages.shell.language} data-language-select>
+          {
+            LOCALES.map((other) => (
+              <option value={localizePath("/", other)} lang={other} selected={other === locale}>
+                {LOCALE_NAMES[other]}
+              </option>
+            ))
+          }
+        </select>
+        <noscript>
+          {
+            LOCALES.filter((other) => other !== locale).map((other) => (
+              <a href={localizePath("/", other)} hreflang={other} lang={other}>
+                {LOCALE_NAMES[other]}
+              </a>
+            ))
+          }
+        </noscript>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Choosing a language opens the home page in it, as far down as the visitor was: both languages have the
+  // same sections, so the same share of the way down lands on the same place. The select sits in the
+  // footer, so without this every switch would land at the top.
+  const SCROLL_KEY = "language-scroll";
+
+  const scrollable = (): number => document.documentElement.scrollHeight - innerHeight;
+
+  for (const select of document.querySelectorAll<HTMLSelectElement>("[data-language-select]")) {
+    select.addEventListener("change", () => {
+      try {
+        const share = scrollable() > 0 ? scrollY / scrollable() : 0;
+        const path = new URL(select.value, location.href).pathname;
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path, share }));
+      } catch {
+        // Without storage, the page opens at the top.
+      }
+      location.assign(select.value);
+    });
+  }
+
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? "null") as { path?: unknown; share?: unknown } | null;
+    sessionStorage.removeItem(SCROLL_KEY);
+    if (saved?.path === location.pathname && typeof saved.share === "number" && !location.hash) {
+      scrollTo({ top: saved.share * scrollable(), behavior: "instant" });
+    }
+  } catch {
+    // An unreadable entry is dropped; the page stays at the top.
+  }
+</script>

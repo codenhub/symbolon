@@ -13,6 +13,7 @@
     { "path": "./packages/store-sqlite" },
     { "path": "./apps/node" },
     { "path": "./apps/workers" },
+    { "path": "./apps/www" },
     { "path": "./tests/e2e" }
   ]
 }

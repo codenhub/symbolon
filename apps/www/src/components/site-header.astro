@@ -1,0 +1,36 @@
+---
+import logoOnDark from "../../../../assets/logo/logo-light.svg";
+import logoOnLight from "../../../../assets/logo/logo-dark.svg";
+import { messagesFor } from "../i18n";
+import { localizePath, type Locale } from "../i18n/locales";
+import { LINKS } from "../lib/links";
+import ThemedImage from "./themed-image.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = messagesFor(locale).shell;
+const home = localizePath("/", locale);
+---
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="header-logo" href={home} aria-label={t.home}>
+      <ThemedImage onLight={logoOnLight} onDark={logoOnDark} alt="" width={128} />
+    </a>
+    <nav class="header-nav" aria-label={t.nav}>
+      <a href={`${home}#product`}>{t.product}</a>
+      <a href={`${home}#self-host`}>{t.selfHost}</a>
+      <a href={`${home}#developers`}>{t.developers}</a>
+      <a href={LINKS.operatorGuide}>{t.docs}</a>
+    </nav>
+    <div class="header-actions">
+      <a class="button button-primary button-small" href={LINKS.repository}>
+        <i class="ic-simple-icons-github" aria-hidden="true" />
+        {t.github}
+      </a>
+    </div>
+  </div>
+</header>

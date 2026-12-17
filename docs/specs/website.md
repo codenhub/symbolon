@@ -1,0 +1,49 @@
+---
+status: IMPLEMENTED
+last_updated: 2026-12-17
+scope: The public website in apps/www, its pages, languages, claims, screenshots, delivery and security headers.
+---
+
+# Website
+
+The public website presents Symbolon to the people who choose an identity provider: someone who runs apps for an organization, and the developer who connects them. It says what Symbolon is for, shows the product as it is, and sends readers to the repository and the guides. It lives in `apps/www` (`@symbolon/www`).
+
+## Pages
+
+| Path      | Page                                                                     |
+| --------- | ------------------------------------------------------------------------ |
+| `/`       | The home page, in English.                                               |
+| `/pt-BR/` | The home page, in Portuguese.                                            |
+| any other | The 404 page of the path's language: `/pt-BR/…` gets the Portuguese one. |
+
+- **Languages.** English, the default, at the root, and Brazilian Portuguese under `/pt-BR/`, the two languages the product ships. A language select in the footer opens the other language's page as far down as the visitor was, and every page lists both languages as `hreflang` alternates. Nothing redirects by `Accept-Language`: a link always opens the page it names, and the pages stay plain static files. Every language has every text the English one has, which a test checks.
+- **Theme.** The light or the dark theme, as the visitor's device asks, as the product does. No toggle.
+- **The home page** holds, in order: the tagline and the one-sentence message, with the product's Users page and sign-in card; the three pillars; the pages people see (sign-in, consent, account); the dashboard (users, apps, roles, audit log); branding; the security facts; running it (Docker, Workers); connecting an app; free and staying free; the story of the name; and a last call to deploy.
+- **Docs.** Links to the documentation go to the guides on GitHub until a documentation site exists.
+
+## Claims
+
+- **Only what ships.** Every claim describes the latest release, never a planned one: passkeys and the data store are not on the page until a release has them. The eyebrow names the release, so a release that changes what the page says updates it in the same change.
+- **Each claim has a source.** The pillars and their proofs come from [the brand's messaging](../guidelines/brand.md#messaging); the security facts from [the invariants](invariants.md) and [the architecture](../architecture.md); running it from [the operator guide](../guides/operator.md); connecting an app from [the integration guide](../guides/integration.md); conformance from [the conformance run](../conformance.md), which says "not certified" and so does the page.
+- **Code samples** are the guides' own commands and calls, shortened: a test checks that every shell command on the page is in the operator guide, and that the client sample's calls are in the integration guide.
+- **Voice.** [The brand's voice](../guidelines/brand.md#voice): plain, calm, exact. Portuguese is written for Brazil, not translated word for word.
+
+## Screenshots
+
+- **Real, not drawn.** Every picture of the product is a screenshot of a running instance, in each language and theme, taken by `pnpm --filter @symbolon/e2e run screenshots` (`tests/e2e/screenshots/`). It builds the Node.js app, starts a fresh instance, fills it with a fictional organization, Acme, its people, roles and apps, and a partner app, Northwind Portal, that signs a user in through consent, then writes WebP files to `apps/www/src/assets/screenshots/{locale}/{theme}/`. A test checks that every shot the page uses exists in every language and theme.
+- **Staged, and only on the surface.** The script changes what a fresh local instance cannot show and a real one would: client addresses become documentation addresses (RFC 5737) instead of `::1`, the two devices get real browsers' user agents, and the partner app's first redirect URI is a public-looking one. It changes no behavior and draws nothing in.
+- **Retaken** when a change to a page the site shows changes how it looks, in the same change.
+- **Committed.** The files are about 2 MB in all, and change only when they are retaken.
+
+## Delivery
+
+- **Static files.** Astro builds the pages to `apps/www/dist`; no code runs on a server. Cloudflare serves them as a Worker's static assets (`apps/www/wrangler.jsonc`), with each language's 404 page for a missing path. `pnpm --filter @symbolon/www run deploy` builds and deploys.
+- **Domain.** `https://symbolon.id`, which `astro.config.ts` names for canonical and alternate links and `wrangler.jsonc` binds as the Worker's custom domain. Documentation, when it exists, goes under `/docs` on the same domain.
+- **Without JavaScript.** Every page works without it. One script turns the sections that show one picture at a time into tabs, and another makes the footer's language select open the language chosen. Without them, every picture shows, one after the other, and the footer links to the other language.
+- **Accessibility.** A skip link, landmarks, the ARIA tabs pattern with arrow keys, alternative text for every screenshot in the page's language, and no motion when the device asks for less.
+
+## Security headers
+
+`public/_headers` gives every response a content security policy that allows only the site's own scripts, styles, images and fonts (`default-src 'none'`, each kind `'self'`), no framing, no forms, no `<base>`, and sends `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that turns off what the site does not use. So the build inlines nothing: no inline script or style, no `style` attribute, no `data:` URL. The code highlighter writes classes, not styles, for the same reason.
+
+- **No third parties.** Fonts are self-hosted, and the site loads nothing from another origin: no analytics, no cookies, no embeds. "No telemetry" holds for the site as for the product.

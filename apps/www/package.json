@@ -1,0 +1,24 @@
+{
+  "name": "@symbolon/www",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The public website: the page that presents Symbolon, in English and Brazilian Portuguese, as static files.",
+  "type": "module",
+  "scripts": {
+    "build": "astro build",
+    "deploy": "astro build && wrangler deploy",
+    "deploy:check": "astro build && wrangler deploy --dry-run",
+    "dev": "astro dev",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "@codenhub/icons": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/newsreader": "catalog:",
+    "@types/node": "catalog:",
+    "astro": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

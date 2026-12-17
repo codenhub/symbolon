@@ -1,0 +1,17 @@
+---
+import { highlight, type CodeLanguage } from "../lib/highlight";
+
+interface Props {
+  code: string;
+  language: CodeLanguage;
+  /** The file or command the block holds, shown above it. */
+  title?: string;
+}
+
+const { code, language, title } = Astro.props;
+---
+
+<figure class="code">
+  {title !== undefined && <figcaption class="code-title">{title}</figcaption>}
+  <pre tabindex="0"><code set:html={highlight(code, language)} /></pre>
+</figure>
