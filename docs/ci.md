@@ -1,7 +1,7 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-03
-scope: The CI workflow, the shared setup action, action pinning, releases, the Claude review, dependency updates, and branch protection.
+last_updated: 2026-12-17
+scope: The CI workflow, the shared setup action, action pinning, releases, website deploys, the Claude review, dependency updates, and branch protection.
 ---
 
 # Continuous integration
@@ -70,6 +70,25 @@ Once the image is published, the workflow opens a draft GitHub Release for the t
 A package GitHub creates on the first push to the registry is private, so nobody outside the organization can pull the image until the maintainer makes it public in the package's settings, once. No workflow can do that with its token.
 
 The Workers template is not published: an operator deploys it from a checkout of the tag, as [the operator guide](guides/operator.md#cloudflare-workers) describes.
+
+## Website deploys: `.github/workflows/deploy-www.yml`
+
+The workflow deploys `symbolon.id`, the `symbolon-www` Worker [the website spec](specs/website.md#delivery) describes, when a maintainer runs it, from the Actions tab or with `gh workflow run deploy-www.yml`. Nothing deploys on a merge: `main` is where finished work collects, and putting it in front of visitors is a decision of its own, such as waiting for the release a page describes. The run first checks that CI passed on `main` for the commit, as a release does, then builds the site and uploads it with `wrangler deploy`. It does not run `pnpm verify` again: CI already ran it on that commit, and on CI its PostgreSQL tests need the service `ci.yml` starts. A run started before CI finishes fails, and re-running it once CI has passed deploys. The Worker version is tagged with the commit's first 12 characters and its message links the run, so `wrangler deployments list` and the dashboard say what each deploy shipped.
+
+The job runs in the `production` environment, which accepts runs from `main` only: a run started from another branch fails before it can read the token. The environment holds two values:
+
+| Name                    | Kind     | Value                                                                                          |
+| ----------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | A Cloudflare API token with Account, Workers Scripts, Edit, for the account that owns the site |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable | That account's ID, from `wrangler whoami`                                                      |
+
+Anyone with write access to the repository can start a deploy. Replace the token at once if a run's log ever shows it, and revoke it in Cloudflare when the workflow is removed.
+
+`wrangler deploy --strict` refuses to upload when a Worker setting was changed in the Cloudflare dashboard since the last deploy, rather than overwriting it. The fix is to move that setting into `apps/www/wrangler.jsonc` and run the deploy again, so the configuration lives in one place. The zone settings the spec lists as outside this repository, the `www` redirect rule and "Always Use HTTPS", are not Worker settings, and a deploy leaves them alone.
+
+Deploys run one at a time, and a running one is never cancelled. To roll back, re-run the jobs of an earlier successful run: a re-run deploys the commit that run was started on. `wrangler rollback` in `apps/www` does the same from a terminal, without a build. `pnpm --filter @symbolon/www run deploy` still deploys from a checkout, for when the workflow cannot run; its version carries no commit.
+
+Rejected: deploying on every merge, which would ship a page before the release it describes; and Cloudflare Workers Builds, which `codenhub/codenhub` deploys with through a deploy hook. A hook always builds the head of `main`, so a deploy cannot check CI first or ship a chosen commit, and the build runs on settings in the Cloudflare dashboard rather than in this repository.
 
 ## Dependency updates
 

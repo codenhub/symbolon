@@ -1,0 +1,83 @@
+name: Deploy the website
+
+# Deploys symbolon.id, the `symbolon-www` Worker, when a maintainer runs this workflow from the Actions tab or with
+# `gh workflow run deploy-www.yml`. A merge to `main` deploys nothing: shipping the site is a decision of its own.
+# `docs/ci.md`, "Website deploys", describes the environment, the token, and how to roll back.
+on:
+  workflow_dispatch:
+
+# One deploy at a time, and a running one is never cancelled: a Worker left half uploaded is worse than a late one.
+# A group holds one pending run, so a third run started while one waits replaces the waiting one; the newest
+# request is the one that deploys.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Invariant 11 holds for the toolchain too: wrangler reports usage unless told not to.
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Read CI's runs, for the check below.
+      actions: read
+    # The environment only accepts runs from `main`, so a run started from another branch fails here, before it
+    # can read the token.
+    environment:
+      name: production
+      url: https://symbolon.id
+    steps:
+      # The commit must have passed the whole of CI on `main`, as a release must. `pnpm verify` is not run again
+      # here: on CI its PostgreSQL tests need the service `ci.yml` starts, and repeating the gate would only repeat
+      # a passed check. A run started before CI finishes fails here; re-run it once CI has passed.
+      - name: Check CI passed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=0
+          for event in push merge_group; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=$event&status=success" --jq '.total_count')"
+            passed=$((passed + count))
+          done
+          if [ "$passed" = "0" ]; then
+            echo "::error::CI has not passed on main for $GITHUB_SHA. Wait for it, then re-run this job."
+            exit 1
+          fi
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Build the site
+        working-directory: apps/www
+        run: pnpm run build
+
+      # `--strict` refuses to overwrite a Worker setting changed in the Cloudflare dashboard since the last deploy,
+      # so the change is moved into wrangler.jsonc instead of being undone without notice. The version carries the
+      # commit, so the dashboard and `wrangler deployments list` say what each deploy shipped.
+      - name: Upload and deploy the Worker
+        working-directory: apps/www
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The production environment needs the CLOUDFLARE_API_TOKEN secret and the CLOUDFLARE_ACCOUNT_ID variable; docs/ci.md says how to create them."
+            exit 1
+          fi
+          pnpm exec wrangler deploy --strict --tag "${SHA:0:12}" --message "${SHA:0:12} from $RUN_URL"
