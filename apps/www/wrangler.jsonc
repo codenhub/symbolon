@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   // Serves the built site at symbolon.id (docs/specs/website.md#delivery). A request for a built file is answered
-  // from `dist` without running `main`; the code runs only for a path with no file, and Workers Logs records it.
+  // from `dist` without running `main`; the code runs only for a path with no file, and logs a line for it.
   "name": "symbolon-www",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
@@ -14,7 +14,9 @@
     { "pattern": "symbolon.id", "custom_domain": true },
     { "pattern": "www.symbolon.id", "custom_domain": true },
   ],
-  "observability": { "enabled": true },
+  // Workers Logs keeps what the code logs: the method, path and status. Its own per-request entries are off,
+  // because they keep the whole URL, query string included, where a misdirected authorization code would land.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
