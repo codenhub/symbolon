@@ -1,0 +1,11 @@
+---
+import Home from "../../components/home.astro";
+import { messagesFor } from "../../i18n";
+import Page from "../../layouts/page.astro";
+
+const { meta } = messagesFor("pt-BR");
+---
+
+<Page locale="pt-BR" title={meta.title} description={meta.description} path="/">
+  <Home locale="pt-BR" />
+</Page>

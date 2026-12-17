@@ -9,6 +9,7 @@ node_modules
 # Build output and caches
 dist
 .wrangler
+.astro
 coverage
 *.tsbuildinfo
 test-results

@@ -3,5 +3,11 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo"
   },
-  "include": ["specs/**/*", "support/**/*", "playwright.config.ts"]
+  "include": [
+    "specs/**/*",
+    "screenshots/**/*",
+    "support/**/*",
+    "playwright.config.ts",
+    "playwright.screenshots.config.ts"
+  ]
 }

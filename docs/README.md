@@ -40,11 +40,12 @@ Every other document in `docs/` is listed here. Adding, moving, or deleting one 
 
 ## Specifications
 
-| Document                            | Contains                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| [Invariants](specs/invariants.md)   | The security and design commitments every change keeps, and what enforces each. |
-| [Tests](specs/tests.md)             | Test categories, conformance suites, the security suite, and coverage.          |
-| [Stack tests](specs/stack-tests.md) | The runners, file names, configuration, scripts, and commands of the stack.     |
+| Document                            | Contains                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| [Invariants](specs/invariants.md)   | The security and design commitments every change keeps, and what enforces each.   |
+| [Tests](specs/tests.md)             | Test categories, conformance suites, the security suite, and coverage.            |
+| [Stack tests](specs/stack-tests.md) | The runners, file names, configuration, scripts, and commands of the stack.       |
+| [Website](specs/website.md)         | The public website's pages, languages, claims, screenshots, delivery and headers. |
 
 ## Guides
 

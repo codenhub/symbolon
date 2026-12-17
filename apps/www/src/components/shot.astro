@@ -1,0 +1,32 @@
+---
+// A product screenshot in the page's language, in the light theme, or the dark one when the visitor's device
+// asks for dark, as the product itself follows the device.
+import type { Locale } from "../i18n/locales";
+import { screenshot, type ShotName } from "../lib/screenshots";
+
+interface Props {
+  name: ShotName;
+  locale: Locale;
+  alt: string;
+  /** The first view's image loads at once; every other one waits until it nears the screen. */
+  eager?: boolean;
+  class?: string;
+}
+
+const { name, locale, alt, eager = false, class: className } = Astro.props;
+const light = screenshot(name, locale, "light");
+const dark = screenshot(name, locale, "dark");
+---
+
+<picture class:list={["shot", className]}>
+  <source srcset={dark.src} media="(prefers-color-scheme: dark)" width={dark.width / 2} height={dark.height / 2} />
+  <img
+    src={light.src}
+    width={light.width / 2}
+    height={light.height / 2}
+    alt={alt}
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+    fetchpriority={eager ? "high" : undefined}
+  />
+</picture>

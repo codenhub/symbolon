@@ -1,0 +1,61 @@
+---
+// Tabs that degrade to every panel in turn without JavaScript (scripts/tabs.ts). Each tab's panel goes in the
+// slot named after its id.
+interface Props {
+  /** Names the tab list for assistive technology. */
+  label: string;
+  /** Prefixes the tabs' and panels' ids, unique on the page. */
+  id: string;
+  tabs: readonly { id: string; label: string; number?: number; text?: string }[];
+  /** The list's direction: a row above the panels, or a column beside them. */
+  orientation?: "horizontal" | "vertical";
+  class?: string;
+}
+
+const { label, id, tabs, orientation = "horizontal", class: className } = Astro.props;
+const panels = await Promise.all(tabs.map((tab) => Astro.slots.render(tab.id)));
+---
+
+<div class:list={["tabs", `tabs-${orientation}`, className]} data-tabs>
+  <div class="tab-list" role="tablist" aria-label={label} aria-orientation={orientation}>
+    {
+      tabs.map((tab, index) => (
+        <button
+          class="tab"
+          type="button"
+          role="tab"
+          id={`${id}-tab-${tab.id}`}
+          aria-controls={`${id}-panel-${tab.id}`}
+          aria-selected={index === 0 ? "true" : "false"}
+          tabindex={index === 0 ? 0 : -1}
+        >
+          {tab.number !== undefined && <span class="tab-number">{tab.number}</span>}
+          <span class="tab-text">
+            <span class="tab-label">{tab.label}</span>
+            {tab.text !== undefined && <span class="tab-description">{tab.text}</span>}
+          </span>
+        </button>
+      ))
+    }
+  </div>
+  <div class="tab-panels">
+    {
+      tabs.map((tab, index) => (
+        <div
+          class="tab-panel"
+          role="tabpanel"
+          id={`${id}-panel-${tab.id}`}
+          aria-labelledby={`${id}-tab-${tab.id}`}
+          tabindex="0"
+          set:html={panels[index]}
+        />
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import { setUpTabs } from "../scripts/tabs";
+
+  setUpTabs(document);
+</script>

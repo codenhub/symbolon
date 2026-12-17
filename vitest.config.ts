@@ -8,6 +8,7 @@ export default defineConfig({
       "packages/*",
       "apps/node",
       "apps/workers",
+      "apps/www",
       // The brand generator's check that the committed logo files are up to date.
       { test: { name: "scripts", include: ["scripts/**/*.test.ts"] } },
     ],

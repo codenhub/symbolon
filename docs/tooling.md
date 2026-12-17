@@ -27,21 +27,21 @@ Setup needs pnpm on the `PATH`, installed apart from Node.js, with the standalon
 
 ## Scripts
 
-| Script               | Runs                                                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`           | The Node.js server, rebuilt and restarted on every change (`pnpm --filter @symbolon/node run dev`). Reads `apps/node/.env`. |
-| `pnpm format:check`  | `oxfmt --check`, then `prettier --check` over `**/*.md`.                                                                    |
-| `pnpm format:fix`    | The same two formatters, rewriting files.                                                                                   |
-| `pnpm lint:check`    | `oxlint --deny-warnings`: a warning fails it, like an error.                                                                |
-| `pnpm lint:fix`      | `oxlint --fix`.                                                                                                             |
-| `pnpm typecheck`     | `tsc -b` over the solution in `tsconfig.json`: the root config files and every package, app and suite it references.        |
-| `pnpm test`          | `vitest run`: every package's and app's Vitest project, in one run. No browser.                                             |
-| `pnpm test:watch`    | `vitest`, in watch mode.                                                                                                    |
-| `pnpm test:coverage` | `vitest run --coverage`, with a V8 coverage report in `coverage/`.                                                          |
-| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against freshly built Node.js and Worker instances over HTTPS. Needs `openssl`.       |
-| `pnpm build`         | `pnpm -r --if-present run build`: the Node.js bundle and the Worker dry run. A package without a `build` script is skipped. |
-| `pnpm verify`        | The checks above in the order [Workspace](workspace.md#root-scripts) gives. Not `test:e2e`.                                 |
-| `pnpm prepare`       | `git config core.hooksPath .githooks`, reporting rather than failing when git cannot.                                       |
+| Script               | Runs                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`           | The Node.js server, rebuilt and restarted on every change (`pnpm --filter @symbolon/node run dev`). Reads `apps/node/.env`.              |
+| `pnpm format:check`  | `oxfmt --check`, then `prettier --check` over `**/*.md`.                                                                                 |
+| `pnpm format:fix`    | The same two formatters, rewriting files.                                                                                                |
+| `pnpm lint:check`    | `oxlint --deny-warnings`: a warning fails it, like an error.                                                                             |
+| `pnpm lint:fix`      | `oxlint --fix`.                                                                                                                          |
+| `pnpm typecheck`     | `tsc -b` over the solution in `tsconfig.json`: the root config files and every package, app and suite it references.                     |
+| `pnpm test`          | `vitest run`: every package's and app's Vitest project, in one run. No browser.                                                          |
+| `pnpm test:watch`    | `vitest`, in watch mode.                                                                                                                 |
+| `pnpm test:coverage` | `vitest run --coverage`, with a V8 coverage report in `coverage/`.                                                                       |
+| `pnpm test:e2e`      | The Playwright suites in `tests/e2e`, against freshly built Node.js and Worker instances over HTTPS. Needs `openssl`.                    |
+| `pnpm build`         | `pnpm -r --if-present run build`: the Node.js bundle, the Worker dry run and the website. A package without a `build` script is skipped. |
+| `pnpm verify`        | The checks above in the order [Workspace](workspace.md#root-scripts) gives. Not `test:e2e`.                                              |
+| `pnpm prepare`       | `git config core.hooksPath .githooks`, reporting rather than failing when git cannot.                                                    |
 
 `pnpm verify` is what CI runs, plus the PostgreSQL tests, the browser suites and the Docker image ([CI](ci.md)).
 
@@ -107,6 +107,18 @@ pnpm dev
 It listens on `http://localhost:3000`, prints the setup token at start-up, and is claimed at `/setup`, with a SQLite database in `apps/node/data/`, which is git-ignored. To run it on PostgreSQL instead, set `SYMBOLON_DATABASE` to a `postgres://` URL. Apps can sign in against it at that `http://` issuer, which dev mode allows on a loopback host only. Its cookies are `Secure`, which Chromium and Firefox send to `http://localhost` by exception; Safari and other WebKit browsers do not, so every form there answers 403. Use the Worker for those.
 
 Pages are served by both of those. After changing a class in `packages/server/src/pages`, `packages/server/src/admin` or `packages/server/styles`, regenerate the stylesheet with `pnpm --filter @symbolon/server styles`; a test fails until you do.
+
+### The website
+
+The website builds and serves on its own, with no instance:
+
+```sh
+pnpm --filter @symbolon/www run dev        # Astro's dev server, reloaded on every change
+pnpm --filter @symbolon/www run build      # the static files, in apps/www/dist
+pnpm --filter @symbolon/e2e run screenshots # retakes the product screenshots it shows
+```
+
+`astro dev` does not send the headers in `apps/www/public/_headers`; to check a page under its content security policy, build it and serve `dist` with `pnpm --filter @symbolon/www exec wrangler dev`. The screenshots script builds the Node.js app and starts its own instances, as the browser suites do ([website](specs/website.md#screenshots)).
 
 ### PostgreSQL tests
 

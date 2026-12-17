@@ -20,6 +20,7 @@ This document records how the repository is put together and why; [the scope](sc
 | `packages/store-d1`       | `@symbolon/store-d1`       | The Cloudflare D1 adapter.                                                                                                       | any (D1 binding) |
 | `apps/node`               | `@symbolon/node`           | The Node.js entrypoint, the `node:http` bridge, and the Docker image.                                                            | Node.js          |
 | `apps/workers`            | `@symbolon/workers`        | The Workers entrypoint and the wrangler template.                                                                                | Workers          |
+| `apps/www`                | `@symbolon/www`            | The public website, as static files ([website](specs/website.md)).                                                               | browser          |
 | `tests/e2e`               | `@symbolon/e2e`            | Playwright suites against a running instance.                                                                                    | Node.js          |
 | `deploy/`                 | —                          | Compose examples for operators.                                                                                                  | —                |
 | `assets/`, `scripts/`     | —                          | The brand files and the script that generates them ([brand](guidelines/brand.md#files)).                                         | Node.js          |
@@ -65,6 +66,8 @@ The generated sources are the stylesheet and the enhancement script. `pnpm --fil
 Rejected: a `tsdown` build per package, as codenhub has. codenhub publishes its packages, so `dist/` is what consumers get; here nothing consumes a package's `dist/`, and a per-package build would only add a build-order dependency to every test run.
 
 `apps/node` bundles into a single `dist/main.js`, so the Docker image holds that file and Node.js, and no `node_modules`.
+
+`apps/www`, the public website, is built by Astro into static pages, and depends on no Symbolon package: it shows the product through screenshots, never by importing it. Astro is its one framework dependency, chosen because the site is two languages of one page made of shared parts, with images that need their sizes and hashed names, and Astro builds exactly that to plain HTML with no client runtime; Vista's site uses it too. Its other dependencies are the brand's typefaces, Inter and Newsreader, self-hosted from `@fontsource-variable`, and `@codenhub/icons`, which inlines the Phosphor icons at build time. Rejected: hand-written HTML, which would repeat every section in both languages; and serving the site from `server`, whose pages are an instance's, under its operator's brand and domain.
 
 ## HTTP
 
