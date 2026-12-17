@@ -2,7 +2,7 @@
   "name": "@symbolon/www",
   "version": "0.0.0",
   "private": true,
-  "description": "The public website: the page that presents Symbolon, in English and Brazilian Portuguese, as static files.",
+  "description": "The public website: the page that presents Symbolon, in English and Brazilian Portuguese, as static files served by a Worker.",
   "type": "module",
   "scripts": {
     "build": "astro build",

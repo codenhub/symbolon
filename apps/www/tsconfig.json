@@ -1,11 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    // Astro's client types declare `import.meta.glob` and image imports.
-    "types": ["node", "astro/client"],
-    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo"
-  },
-  // The `.astro` files are checked by the build, which fails on a template error; `tsc` checks the rest.
-  "include": ["astro.config.ts", "vitest.config.ts", "src/**/*.ts"]
+  "files": [],
+  "references": [{ "path": "./tsconfig.site.json" }, { "path": "./tsconfig.worker.json" }]
 }
