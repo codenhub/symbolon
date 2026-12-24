@@ -340,6 +340,9 @@ importers:
       '@codenhub/crypto':
         specifier: 'catalog:'
         version: 0.1.0
+      '@codenhub/webauthn':
+        specifier: file:../../../webauthn-pack/codenhub-webauthn-0.0.1.tgz
+        version: file:../webauthn-pack/codenhub-webauthn-0.0.1.tgz
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -637,6 +640,11 @@ packages:
 
   '@codenhub/validation@0.7.0':
     resolution: {integrity: sha512-uUAy6nhQ3qT3TmxCO+pXvIxX61lRs2MEGScZq0qBQV/t5xEXlHectXslZ0CUck06jzOKl+oO9k+1LaS9A4ybxA==}
+    engines: {node: '>=26'}
+
+  '@codenhub/webauthn@file:../webauthn-pack/codenhub-webauthn-0.0.1.tgz':
+    resolution: {integrity: sha512-3vpSYrPEq3CaF/Y4PAbzI6Z6jGw+iKBzcGx67CcPtncznTt5hSkGToryd+HcchcXpZ90M3AotC+rTsL4KgJyeQ==, tarball: file:../webauthn-pack/codenhub-webauthn-0.0.1.tgz}
+    version: 0.0.1
     engines: {node: '>=26'}
 
   '@cspotcode/source-map-support@0.8.1':
@@ -2195,6 +2203,8 @@ snapshots:
       frisket: 0.5.2(postcss@8.5.33)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2))
 
   '@codenhub/validation@0.7.0': {}
+
+  '@codenhub/webauthn@file:../webauthn-pack/codenhub-webauthn-0.0.1.tgz': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:

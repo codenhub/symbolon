@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@codenhub/crypto": "catalog:",
+    "@codenhub/webauthn": "file:../../../webauthn-pack/codenhub-webauthn-0.0.1.tgz",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
     "miniflare": "catalog:",
