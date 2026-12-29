@@ -196,8 +196,8 @@ catalogs:
       specifier: ^0.7.0
       version: 0.7.0
     '@codenhub/icons':
-      specifier: ^0.8.0
-      version: 0.8.0
+      specifier: ^0.9.0
+      version: 0.9.0
     '@codenhub/jwt':
       specifier: ^0.1.0
       version: 0.1.0
@@ -205,11 +205,11 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@codenhub/styles':
-      specifier: ^0.16.1
-      version: 0.16.1
+      specifier: ^0.17.0
+      version: 0.17.0
     '@codenhub/validation':
-      specifier: ^0.7.0
-      version: 0.7.0
+      specifier: ^0.7.1
+      version: 0.7.1
     '@fontsource-variable/inter':
       specifier: ^5.3.1
       version: 5.3.1
@@ -301,7 +301,7 @@ importers:
     dependencies:
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.7.0
+        version: 0.7.1
       '@symbolon/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -366,7 +366,7 @@ importers:
     devDependencies:
       '@codenhub/icons':
         specifier: 'catalog:'
-        version: 0.8.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+        version: 0.9.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.1
@@ -396,7 +396,7 @@ importers:
         version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.7.0
+        version: 0.7.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -421,7 +421,7 @@ importers:
         version: 0.3.0(@codenhub/jwt@0.1.0)
       '@codenhub/validation':
         specifier: 'catalog:'
-        version: 0.7.0
+        version: 0.7.1
       '@symbolon/core':
         specifier: workspace:*
         version: link:../core
@@ -431,10 +431,10 @@ importers:
     devDependencies:
       '@codenhub/icons':
         specifier: 'catalog:'
-        version: 0.8.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+        version: 0.9.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
       '@codenhub/styles':
         specifier: 'catalog:'
-        version: 0.16.1(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
+        version: 0.17.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.1
@@ -798,11 +798,11 @@ packages:
     resolution: {integrity: sha512-XwwgqInWWdTGknmFsm9/R2fICxSAcPSSYSiuyQQUE1OJU+pCbS3jZQFXNJudurpeEhGyT5B85oH1IoCtbmfiPw==}
     engines: {node: '>=26'}
 
-  '@codenhub/icons@0.8.0':
-    resolution: {integrity: sha512-Tqv0843Vux57tDFzZy+vM1lpm99z8MFv1wQXUoKRwNWrWmvJOElz5XvjKsNOcnYr0bx17i1dZGMNCENEPy9weQ==}
+  '@codenhub/icons@0.9.0':
+    resolution: {integrity: sha512-o3+IuOQlDkRYy4qIbUKSjVZg9aMVvcS7UGXzTMdKvmfEE0IrjPcMXq2xGNSiWSeC/aMaxT07QI3vNcO/TpVKuA==}
     engines: {node: '>=26'}
     peerDependencies:
-      frisket: ^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1
+      frisket: ^0.8.0
       tailwindcss: '>=4.0.0'
       vite: '>=5.0.0'
     peerDependenciesMeta:
@@ -823,17 +823,17 @@ packages:
     peerDependencies:
       '@codenhub/jwt': ^0.1.0
 
-  '@codenhub/styles@0.16.1':
-    resolution: {integrity: sha512-4Ym93mbpvM6pU9c9fmkrn2zOwh6M6fUmqfLf7ppZHqOsgTYk6ihS5SI6UXsYCK3RAt1R/6nZPtj7Yp0k+pr6OQ==}
+  '@codenhub/styles@0.17.0':
+    resolution: {integrity: sha512-YBly/tH6DM3JJEegleEIWnZiBe/Lr2/cUoC23EnWdpT0VsC/bC9RMQFwflHOz3TT+V4HhCc2UjMSgJbv4LISGA==}
     engines: {node: '>=24'}
     peerDependencies:
-      frisket: ^0.3.0 || ^0.4.0 || ^0.5.1
+      frisket: ^0.8.0
     peerDependenciesMeta:
       frisket:
         optional: true
 
-  '@codenhub/validation@0.7.0':
-    resolution: {integrity: sha512-uUAy6nhQ3qT3TmxCO+pXvIxX61lRs2MEGScZq0qBQV/t5xEXlHectXslZ0CUck06jzOKl+oO9k+1LaS9A4ybxA==}
+  '@codenhub/validation@0.7.1':
+    resolution: {integrity: sha512-yrvC+b0jl5H5d6ow1YOzutWhuvKO0dZIGZ3MfpUixcRdPORGjF9yGQ/xxa0m/MrpSCZfP5Lz9yRCew8kD8kr5w==}
     engines: {node: '>=26'}
 
   '@cspotcode/source-map-support@0.8.1':
@@ -3235,7 +3235,7 @@ snapshots:
 
   '@codenhub/i18n@0.7.0': {}
 
-  '@codenhub/icons@0.8.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))':
+  '@codenhub/icons@0.9.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))':
     optionalDependencies:
       frisket: 0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
@@ -3246,11 +3246,11 @@ snapshots:
     dependencies:
       '@codenhub/jwt': 0.1.0
 
-  '@codenhub/styles@0.16.1(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))':
+  '@codenhub/styles@0.17.0(frisket@0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))':
     optionalDependencies:
       frisket: 0.5.2(postcss@8.5.35)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
-  '@codenhub/validation@0.7.0': {}
+  '@codenhub/validation@0.7.1': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
